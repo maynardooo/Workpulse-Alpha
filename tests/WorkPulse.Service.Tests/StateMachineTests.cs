@@ -192,6 +192,124 @@ public sealed class StateMachineTests
         Assert.Equal(0, shutdownMarker.Dur);
     }
 
+    /// <summary>
+    /// Regresi insiden Dell 2026-12-25: interval DesktopIdle chrome.exe (nonton
+    /// YouTube pasif) terbuka sejak 01:02:48 tanpa satu baris pun — dashboard kosong,
+    /// uploader tidak mengirim apa-apa. Interval yang sudah berjalan >= ambang
+    /// harus dipecah: ditulis lalu dibuka lagi dengan state yang sama.
+    /// </summary>
+    [Fact]
+    public void OpenInterval_SplitAfterThreshold_WritesRowAndReopensSameState()
+    {
+        var writer = new MockJsonLStateWriter();
+        var clock = new FakeClock(new DateTimeOffset(2026, 12, 25, 1, 2, 48, TimeSpan.FromHours(7)));
+        var machine = new WorkPulse.Service.StateMachine(writer, clock, new TestLogger());
+
+        machine.StartBootLoginScreen();
+        machine.OnUserLogon(clock.Now);
+        machine.ApplyAgentEvent(clock.Now, ComputerState.DesktopIdle, "chrome.exe", "YouTube");
+
+        // 14 menit kemudian: belum waktunya dipecah.
+        clock.Now = clock.Now.AddMinutes(14);
+        Assert.False(machine.SplitOpenIntervalIfStale(TimeSpan.FromMinutes(15)));
+        Assert.DoesNotContain(writer.Transitions, t => t.App == "chrome.exe");
+
+        // 16 menit sejak interval dibuka: pecah.
+        clock.Now = clock.Now.AddMinutes(2);
+        Assert.True(machine.SplitOpenIntervalIfStale(TimeSpan.FromMinutes(15)));
+
+        var chromeRows = writer.Transitions.Where(t => t.App == "chrome.exe").ToList();
+        Assert.Single(chromeRows);
+        var split = chromeRows[0];
+        Assert.Equal(ComputerState.DesktopIdle, split.State);
+        Assert.Equal(new DateTimeOffset(2026, 12, 25, 1, 2, 48, TimeSpan.FromHours(7)), split.Start);
+        Assert.Equal(new DateTimeOffset(2026, 12, 25, 1, 18, 48, TimeSpan.FromHours(7)), split.End);
+        Assert.Equal(960, split.Dur);
+
+        // Interval dibuka lagi dengan state yang sama mulai waktu pecah.
+        Assert.Equal(ComputerState.DesktopIdle, machine.GetCurrentStateForTest());
+        Assert.Equal(new DateTimeOffset(2026, 12, 25, 1, 18, 48, TimeSpan.FromHours(7)), machine.GetStateStartForTest());
+
+        // Panggil lagi segera: tidak ada yang dipecah (interval baru belum cukup lama).
+        Assert.False(machine.SplitOpenIntervalIfStale(TimeSpan.FromMinutes(15)));
+        Assert.Single(writer.Transitions.Where(t => t.App == "chrome.exe"));
+    }
+
+    /// <summary>
+    /// Kasus yang sama untuk LOCKED: interval kunci raksasa (insiden 24 Des:
+    /// 14.203 detik) harus dipecah juga, bukan menunggu unlock.
+    /// </summary>
+    [Fact]
+    public void OpenInterval_LockedSplit_WritesLockedRow()
+    {
+        var writer = new MockJsonLStateWriter();
+        var clock = new FakeClock(new DateTimeOffset(2026, 12, 24, 17, 14, 16, TimeSpan.FromHours(7)));
+        var machine = new WorkPulse.Service.StateMachine(writer, clock, new TestLogger());
+
+        machine.StartBootLoginScreen();
+        machine.OnUserLogon(clock.Now);
+        machine.ApplyAgentEvent(clock.Now.AddMinutes(1), ComputerState.ActiveApp, "chrome.exe", "YouTube");
+        var lockTime = clock.Now.AddMinutes(2);
+        machine.OnScreenLocked(lockTime);
+
+        // Interval LOCKED terbuka 3 jam tanpa unlock: pecah.
+        clock.Now = lockTime.AddHours(3);
+        Assert.True(machine.SplitOpenIntervalIfStale(TimeSpan.FromMinutes(15)));
+
+        var lockedRows = writer.Transitions.Where(t => t.State == ComputerState.Locked).ToList();
+        Assert.Single(lockedRows);
+        Assert.Equal(lockTime, lockedRows[0].Start);
+        Assert.Equal(lockTime.AddHours(3), lockedRows[0].End);
+        Assert.Equal(3 * 3600, lockedRows[0].Dur);
+
+        // State tetap Locked, mulai lagi dari waktu pecah.
+        Assert.Equal(ComputerState.Locked, machine.GetCurrentStateForTest());
+        Assert.Equal(lockTime.AddHours(3), machine.GetStateStartForTest());
+    }
+
+    /// <summary>
+    /// Setelah shutdown ditulis, tidak ada lagi yang dipecah.
+    /// </summary>
+    [Fact]
+    public async Task OpenInterval_AfterShutdown_NoSplit()
+    {
+        var writer = new MockJsonLStateWriter();
+        var clock = new FakeClock(new DateTimeOffset(2026, 12, 21, 8, 30, 0, TimeSpan.FromHours(7)));
+        var machine = new WorkPulse.Service.StateMachine(writer, clock, new TestLogger());
+
+        machine.StartBootLoginScreen();
+        machine.OnUserLogon(clock.Now);
+        machine.ApplyAgentEvent(clock.Now.AddMinutes(5), ComputerState.ActiveApp, "chrome.exe", "Chrome");
+
+        var shutdownTime = clock.Now.AddMinutes(10);
+        await machine.OnSystemShutdownAsync(shutdownTime);
+        var countAfterShutdown = writer.Transitions.Count;
+
+        clock.Now = shutdownTime.AddHours(2);
+        Assert.False(machine.SplitOpenIntervalIfStale(TimeSpan.FromMinutes(15)));
+        Assert.Equal(countAfterShutdown, writer.Transitions.Count);
+    }
+
+    /// <summary>
+    /// Ambang tidak positif (mis. salah konfigurasi) tidak pernah memecah.
+    /// </summary>
+    [Fact]
+    public void OpenInterval_NonPositiveThreshold_NeverSplits()
+    {
+        var writer = new MockJsonLStateWriter();
+        var clock = new FakeClock(new DateTimeOffset(2026, 12, 21, 8, 0, 0, TimeSpan.FromHours(7)));
+        var machine = new WorkPulse.Service.StateMachine(writer, clock, new TestLogger());
+
+        machine.StartBootLoginScreen();
+        machine.OnUserLogon(clock.Now);
+        machine.ApplyAgentEvent(clock.Now.AddMinutes(1), ComputerState.ActiveApp, "chrome.exe", "Chrome");
+
+        clock.Now = clock.Now.AddHours(1);
+        Assert.False(machine.SplitOpenIntervalIfStale(TimeSpan.Zero));
+        Assert.False(machine.SplitOpenIntervalIfStale(TimeSpan.FromMinutes(-5)));
+        Assert.Single(writer.Transitions);
+    }
+
     private sealed class TestLogger : ILogger<WorkPulse.Service.StateMachine>, IDisposable
     {
         public IDisposable BeginScope<TState>(TState state) where TState : notnull => null!;

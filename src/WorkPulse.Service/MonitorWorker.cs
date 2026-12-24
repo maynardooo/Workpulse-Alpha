@@ -274,6 +274,13 @@ public sealed class MonitorWorker : BackgroundService
         catch (OperationCanceledException) { throw; }
         catch (Exception ex) { _logger.LogWarning(ex, "Watchdog check failed"); }
 
+        // Pecah interval terbuka yang sudah lama berjalan agar sesi panjang tanpa
+        // pergantian state tetap tercatat (JSONL → uploader → server → dashboard).
+        // Best-effort: kegagalan di sini tidak boleh menghentikan reconcile.
+        try { _stateMachine.SplitOpenIntervalIfStale(TimeSpan.FromMinutes(_options.IntervalSplitMinutes)); }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex) { _logger.LogWarning(ex, "Interval split check failed"); }
+
         SyncAgentsFromWatchdog();
     }
 

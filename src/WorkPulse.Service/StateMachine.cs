@@ -212,6 +212,42 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
     }
 
     /// <summary>
+    /// Pecah interval yang sedang terbuka bila sudah berjalan >= <paramref name="maxOpenDuration"/>:
+    /// tulis baris JSONL untuk [_stateStart, sekarang), lalu buka lagi interval yang sama
+    /// (state/app/title tidak berubah) mulai sekarang. Dipanggil berkala dari
+    /// <see cref="MonitorWorker"/> (tiap siklus reconcile).
+    ///
+    /// Tanpa ini, sesi panjang tanpa pergantian state tidak menghasilkan satu baris pun
+    /// sampai state berubah: Agent hanya mengirim transisi saat state/app/title berubah,
+    /// dan baris JSONL hanya ditulis saat interval menutup. Insiden Dell 2026-12-25:
+    /// interval DesktopIdle chrome.exe (nonton YouTube pasif) terbuka sejak 01:02:48
+    /// tanpa satu baris pun berjam-jam — dashboard kosong, uploader tidak mengirim
+    /// apa-apa (last_seen beku). Setelah dipecah, _stateStart = sekarang, jadi
+    /// interval yang sama tidak ditulis dua kali.
+    /// Mengembalikan true bila ada interval yang dipecah.
+    /// </summary>
+    public bool SplitOpenIntervalIfStale(TimeSpan maxOpenDuration)
+    {
+        lock (_gate)
+        {
+            if (_disposed || _shutdownWritten) return false;
+            if (maxOpenDuration <= TimeSpan.Zero) return false;
+
+            var now = _clock.Now;
+            var openFor = now - _stateStart;
+            if (openFor < maxOpenDuration) return false;
+
+            CloseCurrent(now, _currentState, _currentApp, _currentTitle);
+            _stateStart = now;
+
+            _logger.LogInformation(
+                "StateMachine: interval {State} app={App} terbuka {OpenMinutes:F1} menit — dipecah (tulis + buka lagi pada {Now:O}).",
+                _currentState, _currentApp, openFor.TotalMinutes, now);
+            return true;
+        }
+    }
+
+    /// <summary>
     /// Tangani kunci layar: tutup blok terakhir, mulai LOCKED.
     /// Hanya update state kalau timestamp valid (>= _stateStart).
     /// Jika sedang SleepHibernate, tandai lockedDuringSleep dan JANGAN menutup interval tidur.
