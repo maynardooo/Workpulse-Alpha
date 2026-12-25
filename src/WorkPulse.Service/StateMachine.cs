@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using WorkPulse.Core.Collection;
 using WorkPulse.Core.Domain;
 using WorkPulse.Core.Storage;
+using WorkPulse.Service.LiveState;
 using WorkPulse.Service.IPC;
 
 namespace WorkPulse.Service;
@@ -571,6 +572,18 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
     internal DateTimeOffset GetStateStartForTest()
     {
         lock (_gate) return _stateStart;
+    }
+
+    /// <summary>
+    /// Snapshot interval yang sedang terbuka (state/app/title/since) untuk
+    /// reporter live-state. Hanya membaca; tidak menulis JSONL.
+    /// </summary>
+    public LiveStateSnapshot GetCurrentSnapshot()
+    {
+        lock (_gate)
+        {
+            return new LiveStateSnapshot(_currentState, _currentApp, _currentTitle, _stateStart);
+        }
     }
 
     /// <summary>

@@ -1,0 +1,351 @@
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using WorkPulse.Core.Collection;
+using WorkPulse.Service.Configuration;
+using WorkPulse.Service.Uploader;
+
+namespace WorkPulse.Service.LiveState;
+
+/// <summary>
+/// Reporter live-state: mengirim status SAAT INI (state/app/title/since dari
+/// interval terbuka StateMachine) ke server, ada aktivitas atau tidak.
+/// Kalau tidak ada input ≥3 menit, Agent sudah melaporkan DesktopIdle — jadi
+/// yang dikirim adalah idle, bukan kekosongan.
+///
+/// Interval kirim TIDAK hardcoded: diambil dari server lewat
+/// GET /clients/{id}/config (default 2000 ms) dan diambil ulang berkala.
+/// Server yang menentukan — client hanya mengikuti. Nilai di luar
+/// 500–60000 ms diabaikan; kalau server tidak terjangkau, dipakai nilai
+/// terakhir yang diketahui.
+///
+/// JANGAN ganggu jalur uploader 90 detik / penulisan JSONL / interval-split:
+/// reporter ini hanya MEMBACA snapshot StateMachine dan melakukan HTTP.
+/// </summary>
+public sealed class LiveStateReporter
+{
+    public const int DefaultIntervalMs = 2000;
+    public const int MinIntervalMs = 500;
+    public const int MaxIntervalMs = 60000;
+
+    private const int SendFailureLogEvery = 30;
+
+    private static readonly JsonSerializerOptions PayloadJsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
+    };
+
+    private readonly StateMachine _stateMachine;
+    private readonly UploaderOptions _uploaderOptions;
+    private readonly LiveStateOptions _liveOptions;
+    private readonly ITokenStore _tokenStore;
+    private readonly HttpClient _httpClient;
+    private readonly IClock _clock;
+    private readonly ILogger<LiveStateReporter> _logger;
+
+    private int _currentIntervalMs;
+    private DateTimeOffset? _lastConfigFetch;
+    private int _consecutiveFailures;
+    private bool _tokenMissingLogged;
+
+    public LiveStateReporter(
+        StateMachine stateMachine,
+        IOptions<UploaderOptions> uploaderOptions,
+        IOptions<LiveStateOptions> liveOptions,
+        ITokenStore tokenStore,
+        HttpClient httpClient,
+        IClock clock,
+        ILogger<LiveStateReporter> logger)
+    {
+        _stateMachine = stateMachine ?? throw new ArgumentNullException(nameof(stateMachine));
+        _uploaderOptions = uploaderOptions?.Value ?? throw new ArgumentNullException(nameof(uploaderOptions));
+        _liveOptions = liveOptions?.Value ?? throw new ArgumentNullException(nameof(liveOptions));
+        _tokenStore = tokenStore ?? throw new ArgumentNullException(nameof(tokenStore));
+        _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
+        _clock = clock ?? throw new ArgumentNullException(nameof(clock));
+        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+
+        _currentIntervalMs = ClampInterval(_liveOptions.DefaultIntervalMs);
+    }
+
+    /// <summary>True bila ServerBaseUrl + ClientId terisi (sudah di-enroll).</summary>
+    public bool IsConfigured =>
+        !string.IsNullOrWhiteSpace(_uploaderOptions.ServerBaseUrl)
+        && !string.IsNullOrWhiteSpace(_uploaderOptions.ClientId);
+
+    /// <summary>Jeda kirim saat ini (ms): nilai terakhir dari server, atau default.</summary>
+    public int CurrentIntervalMs => _currentIntervalMs;
+
+    public TimeSpan CurrentInterval => TimeSpan.FromMilliseconds(_currentIntervalMs);
+
+    /// <summary>Batas interval ke [500, 60000] ms (untuk nilai default lokal).</summary>
+    internal static int ClampInterval(int ms) => Math.Clamp(ms, MinIntervalMs, MaxIntervalMs);
+
+    /// <summary>
+    /// Terapkan interval dari server: true bila nilai dalam [500, 60000] dan dipakai;
+    /// false bila di luar batas (diabaikan, interval lama dipertahankan).
+    /// </summary>
+    internal bool TryApplyServerInterval(int ms)
+    {
+        if (ms is < MinIntervalMs or > MaxIntervalMs)
+        {
+            return false;
+        }
+
+        _currentIntervalMs = ms;
+        return true;
+    }
+
+    /// <summary>Apakah sudah waktunya mengambil ulang interval dari server.</summary>
+    public bool IsConfigRefreshDue() =>
+        _lastConfigFetch is null
+        || (_clock.Now - _lastConfigFetch.Value) >= TimeSpan.FromSeconds(_liveOptions.ConfigRefreshSeconds);
+
+    /// <summary>Snapshot interval terbuka saat ini (state/app/title/since).</summary>
+    public LiveStateSnapshot BuildSnapshot() => _stateMachine.GetCurrentSnapshot();
+
+    /// <summary>Payload JSON live-state dari snapshot (state sebagai angka).</summary>
+    internal static string BuildPayloadJson(LiveStateSnapshot snapshot)
+    {
+        var payload = new LiveStatePayload((int)snapshot.State, snapshot.App, snapshot.Title, snapshot.Since);
+        return JsonSerializer.Serialize(payload, PayloadJsonOptions);
+    }
+
+    /// <summary>
+    /// Satu siklus: ambil ulang config bila sudah waktunya, lalu kirim live-state.
+    /// Tidak pernah throw (kecuali cancellation): kegagalan hanya dicatat.
+    /// Mengembalikan jeda sampai siklus berikutnya.
+    /// </summary>
+    public async Task<TimeSpan> SendCycleAsync(CancellationToken cancellationToken = default)
+    {
+        if (IsConfigRefreshDue())
+        {
+            try
+            {
+                await RefreshConfigAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Live state: gagal mengambil config dari server; memakai interval terakhir {IntervalMs} ms.", _currentIntervalMs);
+            }
+        }
+
+        try
+        {
+            await SendLiveAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Live state: gagal mengirim status saat ini.");
+        }
+
+        return CurrentInterval;
+    }
+
+    /// <summary>
+    /// Ambil interval dari GET /clients/{id}/config. True bila nilai baru diterapkan;
+    /// false bila tidak terkonfigurasi / server tidak terjangkau / nilai tidak valid.
+    /// Interval lama dipertahankan saat gagal.
+    /// </summary>
+    public async Task<bool> RefreshConfigAsync(CancellationToken cancellationToken = default)
+    {
+        _lastConfigFetch = _clock.Now;
+
+        if (!IsConfigured)
+        {
+            return false;
+        }
+
+        if (!Uri.TryCreate(_uploaderOptions.ServerBaseUrl, UriKind.Absolute, out var baseUri))
+        {
+            return false;
+        }
+
+        var token = ReadTokenOrLog();
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return false;
+        }
+
+        var url = new Uri(baseUri, $"clients/{Uri.EscapeDataString(_uploaderOptions.ClientId)}/config");
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        HttpResponseMessage response;
+        try
+        {
+            response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            _logger.LogWarning(ex, "Live state: server tidak terjangkau saat mengambil config ({Url}).", url);
+            return false;
+        }
+
+        using (response)
+        {
+            if (!response.IsSuccessStatusCode)
+            {
+                _logger.LogWarning("Live state: server menjawab HTTP {Status} untuk config; memakai interval terakhir {IntervalMs} ms.", (int)response.StatusCode, _currentIntervalMs);
+                return false;
+            }
+
+            var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            if (!TryParseConfigInterval(body, out var intervalMs))
+            {
+                _logger.LogWarning("Live state: response config bukan JSON valid / tanpa live_interval_ms; memakai interval terakhir {IntervalMs} ms.", _currentIntervalMs);
+                return false;
+            }
+
+            if (!TryApplyServerInterval(intervalMs))
+            {
+                _logger.LogWarning("Live state: server meminta interval {ServerMs} ms (di luar 500–60000); diabaikan, memakai {IntervalMs} ms.", intervalMs, _currentIntervalMs);
+                return false;
+            }
+
+            _logger.LogInformation("Live state: interval dari server {IntervalMs} ms.", _currentIntervalMs);
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Kirim snapshot saat ini ke POST /live/{client_id}. True bila server menerima.
+    /// </summary>
+    public async Task<bool> SendLiveAsync(CancellationToken cancellationToken = default)
+    {
+        if (!IsConfigured)
+        {
+            return false;
+        }
+
+        if (!Uri.TryCreate(_uploaderOptions.ServerBaseUrl, UriKind.Absolute, out var baseUri))
+        {
+            return false;
+        }
+
+        var token = ReadTokenOrLog();
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return false;
+        }
+
+        var snapshot = BuildSnapshot();
+        var payloadJson = BuildPayloadJson(snapshot);
+        var url = new Uri(baseUri, $"live/{Uri.EscapeDataString(_uploaderOptions.ClientId)}");
+        using var request = new HttpRequestMessage(HttpMethod.Post, url);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        request.Content = new StringContent(payloadJson, Encoding.UTF8, "application/json");
+
+        HttpResponseMessage response;
+        try
+        {
+            response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            NoteFailure();
+            LogSendFailure("Server tidak terjangkau.");
+            return false;
+        }
+
+        using (response)
+        {
+            if ((int)response.StatusCode == 401)
+            {
+                NoteFailure();
+                LogSendFailure("Server menjawab 401 (token tidak valid/dicabut).");
+                return false;
+            }
+
+            if (!response.IsSuccessStatusCode)
+            {
+                NoteFailure();
+                LogSendFailure($"Server menjawab HTTP {(int)response.StatusCode}.");
+                return false;
+            }
+
+            _consecutiveFailures = 0;
+            return true;
+        }
+    }
+
+    /// <summary>Baca token; log warning sekali bila berkas token tidak ada.</summary>
+    private string? ReadTokenOrLog()
+    {
+        string? token;
+        try
+        {
+            token = _tokenStore.ReadToken();
+        }
+        catch (Exception ex) when (ex is System.Security.Cryptography.CryptographicException or IOException or UnauthorizedAccessException)
+        {
+            _logger.LogError(ex, "Live state: berkas token tidak bisa dibaca/dibuka.");
+            return null;
+        }
+
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            if (!_tokenMissingLogged)
+            {
+                _logger.LogWarning("Live state: token belum ada (client belum di-enroll).");
+                _tokenMissingLogged = true;
+            }
+
+            return null;
+        }
+
+        _tokenMissingLogged = false;
+        return token;
+    }
+
+    private void NoteFailure() => _consecutiveFailures++;
+
+    /// <summary>
+    /// Log kegagalan kirim: Warning pada kegagalan pertama, lalu tiap ke-30
+    /// (sekitar 1 menit pada interval 2 detik) supaya log tidak dibanjiri.
+    /// </summary>
+    private void LogSendFailure(string detail)
+    {
+        if (_consecutiveFailures == 1 || _consecutiveFailures % SendFailureLogEvery == 0)
+        {
+            _logger.LogWarning("Live state: gagal mengirim status saat ini ({Detail}) — percobaan ke-{Attempt}.", detail, _consecutiveFailures);
+        }
+    }
+
+    /// <summary>Baca live_interval_ms dari body JSON config. False bila tidak ada/bukan angka.</summary>
+    internal static bool TryParseConfigInterval(string body, out int intervalMs)
+    {
+        intervalMs = 0;
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            if (!doc.RootElement.TryGetProperty("live_interval_ms", out var prop))
+            {
+                return false;
+            }
+
+            if (prop.ValueKind != JsonValueKind.Number || !prop.TryGetInt32(out intervalMs))
+            {
+                return false;
+            }
+
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private sealed record LiveStatePayload(int State, string App, string Title, DateTimeOffset Since);
+}

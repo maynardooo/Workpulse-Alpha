@@ -7,6 +7,7 @@ using WorkPulse.Service;
 using WorkPulse.Service.Agent;
 using WorkPulse.Service.Configuration;
 using WorkPulse.Service.IPC;
+using WorkPulse.Service.LiveState;
 using WorkPulse.Service.Session;
 using WorkPulse.Service.Uploader;
 using WorkPulse.Core.Collection;
@@ -46,6 +47,7 @@ try
     builder.Services.Configure<WatchdogOptions>(builder.Configuration.GetSection("Service:Watchdog"));
     builder.Services.Configure<HeartbeatOptions>(builder.Configuration.GetSection(HeartbeatOptions.SectionName));
     builder.Services.Configure<UploaderOptions>(builder.Configuration.GetSection(UploaderOptions.SectionName));
+    builder.Services.Configure<LiveStateOptions>(builder.Configuration.GetSection(LiveStateOptions.SectionName));
     builder.Services.Configure<DiscoveryOptions>(builder.Configuration.GetSection(DiscoveryOptions.SectionName));
 
     builder.Services.AddWindowsService(options =>
@@ -118,10 +120,12 @@ try
         var discoveryOptions = sp.GetRequiredService<IOptions<DiscoveryOptions>>();
         return new ClientIdentityStore(discoveryOptions.Value.ResolveIdentityFile());
     });
+    builder.Services.AddSingleton<LiveStateReporter>();
     builder.Services.AddSingleton<DiscoveryAnnouncer>();
 
     builder.Services.AddHostedService<MonitorWorker>();
     builder.Services.AddHostedService<UploaderWorker>();
+    builder.Services.AddHostedService<LiveStateWorker>();
     builder.Services.AddHostedService<DiscoveryWorker>();
 
     var host = builder.Build();
