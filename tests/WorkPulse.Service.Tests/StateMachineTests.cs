@@ -568,11 +568,13 @@ public sealed class StateMachineTests
         }
 
         /// <summary>
-        /// Regresi: Event basi di tengah jalan (state sudah bukan BootLoginScreen)
-        /// TETAP ditolak seperti biasa.
+        /// Perbaikan 1 (audit 2026-12-25): event DesktopIdle basi di tengah jalan
+        /// (state sudah bukan BootLoginScreen) DIJEPIT ke _stateStart dan diterapkan,
+        /// bukan ditolak — penolakan permanen inilah yang membuat sesi pasif
+        /// tercatat Aktif berjam-jam. Event ActiveApp basi TETAP ditolak.
         /// </summary>
         [Fact]
-        public void ApplyAgentEvent_MidSession_WithStaleTimestamp_StillRejected()
+        public void ApplyAgentEvent_MidSession_WithStaleTimestamp_IdleClamped_AppStillRejected()
         {
             var writer = new MockJsonLStateWriter();
             var clock = new FakeClock(new DateTimeOffset(2026, 12, 21, 8, 0, 0, TimeSpan.FromHours(7)));
@@ -586,19 +588,29 @@ public sealed class StateMachineTests
             var transitionCountBefore = writer.Transitions.Count;
             var stateStartBefore = clock.Now.AddMinutes(1);
 
-            // Act: Event basi di tengah jalan (mis. duplikat tertunda dari sebelum lock)
+            // Act: event DesktopIdle basi di tengah jalan (timestamp = waktu input
+            // terakhir, 30 detik sebelum _stateStart)
             var staleTimestamp = clock.Now.AddSeconds(30); // 30 detik sebelum _stateStart
-            machine.ApplyAgentEvent(staleTimestamp, ComputerState.DesktopIdle, "SYSTEM", "Idle");
+            var idleResult = machine.ApplyAgentEvent(staleTimestamp, ComputerState.DesktopIdle, "SYSTEM", "Idle");
 
-            // Assert: Event DITOLAK
-            Assert.Equal(transitionCountBefore, writer.Transitions.Count);
-
-            // Assert: Ada Warning log
-            Assert.Contains(logger.LogMessages, m => m.Contains("timestamp Agent") && m.Contains("lebih awal dari state start") && m.Contains("Event diabaikan"));
-
-            // Assert: State dan _stateStart tidak berubah
-            Assert.Equal(ComputerState.ActiveApp, machine.GetCurrentStateForTest());
+            // Assert: event DesktopIdle DITERIMA (dijepit ke _stateStart)
+            Assert.True(idleResult.Applied);
+            Assert.Equal(ComputerState.DesktopIdle, machine.GetCurrentStateForTest());
             Assert.Equal(stateStartBefore, machine.GetStateStartForTest());
+            Assert.Equal(transitionCountBefore, writer.Transitions.Count); // CloseCurrent no-op
+
+            // Assert: ada log Info tentang clamping
+            Assert.Contains(logger.LogMessages, m => m.Contains("DesktopIdle") && m.Contains("Dijepit ke state start"));
+
+            // Act: event ActiveApp basi yang sama TETAP ditolak
+            var appResult = machine.ApplyAgentEvent(staleTimestamp, ComputerState.ActiveApp, "chrome.exe", "Chrome");
+
+            // Assert: event ActiveApp DITOLAK, state tidak berubah
+            Assert.False(appResult.Applied);
+            Assert.Equal("ignored_stale_timestamp", appResult.ErrorCode);
+            Assert.Equal(ComputerState.DesktopIdle, machine.GetCurrentStateForTest());
+            Assert.Equal(stateStartBefore, machine.GetStateStartForTest());
+            Assert.Equal(transitionCountBefore, writer.Transitions.Count);
         }
 
         /// <summary>

@@ -71,6 +71,21 @@ try
 
     Log.Information("WorkPulse Agent: memulai loop state-transition ke Service.");
 
+    // H-C2: pipe perintah khusus Agent — Service mengirim shutdown ke sini
+    // (WorkPulse.Agent.Cmd.{SessionId}), bukan ke pipe Service sendiri.
+    // Perintah shutdown membatalkan token loop observasi → Agent keluar
+    // normal (kode 0), bukan dimatikan paksa.
+    await using var commandServer = new AgentCommandServer(
+        Process.GetCurrentProcess().SessionId,
+        () =>
+        {
+            Log.Information("WorkPulse Agent: perintah shutdown diterima, menghentikan loop observasi.");
+            cts.Cancel();
+            return Task.CompletedTask;
+        },
+        logger: Log.Logger);
+    await commandServer.RunAsync(cts.Token).ConfigureAwait(false);
+
     var queue = new TransitionQueue();
     var observationTask = ObservationLoopAsync(collector, sender, queue, cts.Token);
     await observationTask.ConfigureAwait(false);
@@ -136,7 +151,9 @@ async Task ObservationLoopAsync(
     string lastReportedApp = "";
     string lastReportedTitle = "";
 
-    var heartbeat = new ObservationHeartbeat(Log.Logger);
+    // Heartbeat ke Service (H-C1): sender yang sama dengan state_transition,
+    // supaya pesan heartbeat memakai pipe + monotonic sequence yang sama.
+    var heartbeat = new ObservationHeartbeat(Log.Logger, sender: sender);
     var debouncer = new ForegroundDebouncer();
 
     // Watchdog independen: mencatat timestamp iterasi loop terakhir selesai.
@@ -154,7 +171,7 @@ async Task ObservationLoopAsync(
     {
         try
         {
-            heartbeat.Tick();
+            await heartbeat.TickAsync(cancellationToken).ConfigureAwait(false);
 
             Log.Information("ObservationLoop: mulai capture foreground window.");
             var captureStartUtc = DateTimeOffset.UtcNow;
@@ -201,6 +218,20 @@ async Task ObservationLoopAsync(
                     reportApp = result.Value.App;
                     reportTitle = result.Value.Title;
                     reportState = result.Value.State;
+
+                    // Hardening (audit 2026-12-25, temuan 1): stempel event
+                    // pergantian APLIKASI dengan waktu first-seen debouncer
+                    // (ChangeTime), bukan waktu capture saat debounce matang
+                    // (~2 dtk kemudian) — menghilangkan celah sistematis yang
+                    // membuat _stateStart Service maju melewati waktu input
+                    // terakhir. Hanya saat app berganti: pada perubahan JUDUL
+                    // saja, ChangeTime adalah first-seen app-nya (timer app
+                    // tidak direset oleh judul), jadi stempel tetap `now` agar
+                    // interval judul lama tertutup di waktu yang benar.
+                    if (result.Value.App != lastReportedApp)
+                    {
+                        eventTimestamp = result.Value.ChangeTime;
+                    }
                 }
             }
             else

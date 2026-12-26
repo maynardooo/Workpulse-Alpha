@@ -10,7 +10,7 @@ namespace WorkPulse.Service.Tests;
 ///
 /// Regresi Dell 24 Des 2026: pipe dibuat dengan ACL default (SYSTEM +
 /// Administrators FullControl, Everyone/Anonymous Read) karena jalur P/Invoke
-/// CreateNamedPipe berada di balik #if WINDOWS — dan simbol WINDOWS hanya
+/// CreateNamedPipe berada di balik direktif prakondisi WINDOWS — dan simbol WINDOWS hanya
 /// didefinisikan bila properti MSBuild OS adalah Windows_NT. Build di viculus
 /// (Linux) tidak pernah mengompilasi jalur itu meski target -r win-x64, sehingga
 /// pipe tidak pernah punya ACE untuk SID user dan Agent selalu ditolak

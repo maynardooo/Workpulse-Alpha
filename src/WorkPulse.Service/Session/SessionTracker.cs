@@ -15,7 +15,7 @@ namespace WorkPulse.Service.Session;
 public sealed class SessionTracker : ISessionTracker
 {
     private readonly ILogger<SessionTracker> _logger;
-    private readonly SessionWindow _window;
+    private readonly SessionWindow? _window;
     private readonly ConcurrentDictionary<int, SessionInfo> _sessions = new();
     private readonly object _lock = new();
     private bool _isRunning;
@@ -25,9 +25,21 @@ public sealed class SessionTracker : ISessionTracker
     public bool IsRunning => _isRunning;
 
     public SessionTracker(ILogger<SessionTracker> logger)
+        : this(logger, createWindow: true)
+    {
+    }
+
+    /// <summary>
+    /// Konstruktor khusus tes (H-T1): <paramref name="createWindow"/> false
+    /// melewati pembuatan SessionWindow (user32.dll + WTSRegisterSessionNotification)
+    /// yang tidak ada di Linux, agar lifecycle dan logika cache sesi kelas
+    /// ASLI ini bisa diuji di viculus. Perilaku produksi (ctor publik) tidak
+    /// berubah: jendela selalu dibuat.
+    /// </summary>
+    internal SessionTracker(ILogger<SessionTracker> logger, bool createWindow)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-        _window = new SessionWindow(OnSessionChangeCallback);
+        _window = createWindow ? new SessionWindow(OnSessionChangeCallback) : null;
     }
 
     public async Task StartAsync(CancellationToken cancellationToken = default)
@@ -45,7 +57,7 @@ public sealed class SessionTracker : ISessionTracker
         if (!_isRunning) return;
         _logger.LogInformation("Stopping session tracker");
         _isRunning = false;
-        _window.Dispose();
+        _window?.Dispose();
         // Close all token handles on stop
         foreach (var s in _sessions.Values)
         {
@@ -231,12 +243,34 @@ public sealed class SessionTracker : ISessionTracker
         catch { return $"UNKNOWN-{userName.GetHashCode()}"; }
     }
 
+    // ---------- seam tes (H-T1) ----------
+
+    /// <summary>
+    /// Menyuntikkan satu sesi ke cache (tanpa WTS) agar transisi cache
+    /// (Lock/Unlock/Logoff) bisa diuji di Linux. Di produksi cache hanya
+    /// diisi lewat <see cref="RefreshSessionInfo"/> (WTS, Windows-only).
+    /// </summary>
+    internal void InjectSessionForTest(SessionInfo session)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        _sessions[session.SessionId] = session;
+    }
+
+    /// <summary>
+    /// Memicu jalur callback perubahan sesi yang sama seperti yang dipanggil
+    /// SessionWindow saat WTS mengirim WM_WTSSESSION_CHANGE — agar logika
+    /// <c>UpdateSessionCache</c> + event <see cref="SessionChanged"/> bisa
+    /// diuji di Linux tanpa jendela Windows.
+    /// </summary>
+    internal void SimulateSessionChangeForTest(int sessionId, SessionChangeReason reason)
+        => OnSessionChangeCallback(sessionId, reason);
+
     public void Dispose()
     {
         if (_disposed) return;
         _disposed = true;
         try { StopAsync(CancellationToken.None).Wait(TimeSpan.FromSeconds(5)); } catch { }
-        _window.Dispose();
+        _window?.Dispose();
     }
 
     public async ValueTask DisposeAsync()
@@ -244,6 +278,6 @@ public sealed class SessionTracker : ISessionTracker
         if (_disposed) return;
         _disposed = true;
         try { await StopAsync(CancellationToken.None); } catch { }
-        _window.Dispose();
+        _window?.Dispose();
     }
 }

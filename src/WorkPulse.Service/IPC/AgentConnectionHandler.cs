@@ -255,7 +255,12 @@ public sealed class AgentHeartbeatNotifier : IAgentHeartbeatNotifier
     {
         try
         {
-            await _watchdog.UpdateHeartbeatAsync(sessionId, DateTime.UtcNow).ConfigureAwait(false);
+            // Pakai waktu kirim dari pesan bila ada (Agent dan Service jalan
+            // di mesin yang sama, jadi jamnya sama): kesegaran heartbeat
+            // diukur dari saat Agent mengirimnya, bukan saat Service sempat
+            // memprosesnya — dan ini membuat rantai ini bisa diuji dengan
+            // jam palsu. Fallback ke waktu terima bila pesan tanpa sent_at.
+            await _watchdog.UpdateHeartbeatAsync(sessionId, sentAt ?? DateTime.UtcNow).ConfigureAwait(false);
             _logger.LogDebug("Heartbeat received for {SessionId}: sequence={Sequence}", sessionId, sequence);
         }
         catch (Exception ex)

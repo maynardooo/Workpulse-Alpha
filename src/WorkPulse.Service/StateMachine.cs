@@ -181,6 +181,36 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
                     return ApplyAgentResult.AppliedResult;
                 }
 
+                // Khusus untuk event DesktopIdle: timestamp-nya adalah waktu input
+                // terakhir, yang bisa lebih awal dari _stateStart bila judul/aplikasi
+                // berubah setelah input terakhir (mis. autoplay ganti episode atau
+                // badge notifikasi berubah). Waktu input terakhir tidak berubah
+                // selama tidak ada input, jadi penolakan akan berulang selamanya
+                // dan sesi pasif tercatat Aktif. Jepit ke _stateStart lalu lanjutkan
+                // seperti biasa: CloseCurrent(_stateStart, ...) adalah no-op
+                // (guard end <= _stateStart), jadi interval aktif berakhir tepat
+                // di _stateStart dan idle mulai di sana. Aman: event DesktopIdle
+                // yang basi berarti tidak ada input setelah _stateStart (kalau ada,
+                // Agent akan melapor ActiveApp, bukan idle).
+                if (state == ComputerState.DesktopIdle)
+                {
+                    var clampedTimestamp = _stateStart;
+                    _logger.LogInformation(
+                        "StateMachine: timestamp Agent {Ts:O} lebih awal dari state start {Start:O} (delta={Delta}) pada event DesktopIdle. Dijepit ke state start {ClampedTs:O}.",
+                        timestamp, _stateStart, delta, clampedTimestamp);
+
+                    CloseCurrent(clampedTimestamp, state, app, title);
+                    _currentState = state;
+                    _stateStart = clampedTimestamp;
+                    _currentApp = app;
+                    _currentTitle = title;
+
+                    _logger.LogDebug(
+                        "StateMachine: Agent event {State} app={App} title={Title} pada {Ts:O} (dijepit dari {OriginalTs:O})",
+                        state, app, title, clampedTimestamp, timestamp);
+                    return ApplyAgentResult.AppliedResult;
+                }
+
                 // Untuk state lain (bukan BootLoginScreen): tolak event basi seperti biasa
                 _logger.LogWarning(
                     "StateMachine: timestamp Agent {Ts:O} lebih awal dari state start {Start:O} (delta={Delta}). state={State}, app={App}. Event diabaikan - waktu tidak konsisten.",
@@ -584,14 +614,5 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
         {
             return new LiveStateSnapshot(_currentState, _currentApp, _currentTitle, _stateStart);
         }
-    }
-
-    /// <summary>
-    /// Hanya untuk unit test / fallback: mengembalikan waktu terakhir state ditulis.
-    /// Digunakan oleh ShutdownEventLogFallback untuk menentukan batas waktu pencarian Event Log.
-    /// </summary>
-    internal DateTimeOffset GetLastWriteTimeForTest()
-    {
-        lock (_gate) return _stateStart;
     }
 }

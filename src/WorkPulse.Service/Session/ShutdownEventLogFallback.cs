@@ -62,25 +62,51 @@ public sealed class ShutdownEventLogFallback : IDisposable
         }
     }
 
-    private DateTimeOffset? FindLastShutdownEventTime(DateTimeOffset afterTime)
+    /// <summary>
+    /// Susun query XPath Event Log untuk event shutdown setelah
+    /// <paramref name="afterTime"/>.
+    /// TimeCreated/@SystemTime adalah UTC, jadi ambang batas harus diformat
+    /// sebagai jam UTC (sufiks 'Z'), bukan jam lokal.
+    /// </summary>
+    internal static string BuildShutdownQuery(DateTimeOffset afterTime)
     {
-#if WINDOWS
-        try
-        {
-            // Event ID shutdown: 1074 (User32), 6006 (EventLog clean stop),
-            // 6008 (unexpected), 41 (Kernel-Power)
-            var eventIds = new[] { 1074, 6006, 6008, 41 };
-            var eventIdFilter = string.Join(" or ", eventIds.Select(id => $"[System[(EventID={id})]]"));
+        // Event ID shutdown: 1074 (User32), 6006 (EventLog clean stop),
+        // 6008 (unexpected), 41 (Kernel-Power)
+        var eventIds = new[] { 1074, 6006, 6008, 41 };
+        var eventIdFilter = string.Join(" or ", eventIds.Select(id => $"[System[(EventID={id})]]"));
 
-            var xpath = $@"
+        // TimeCreated/@SystemTime adalah UTC: format sebagai jam UTC.
+        // Format lama memakai jam lokal dengan literal 'Z' (7 jam telat di WIB).
+        var afterTimeUtc = afterTime.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
+
+        return $@"
                 <QueryList>
                   <Query Id=""0"" Path=""System"">
                     <Select Path=""System"">
                       *[{eventIdFilter}] and
-                      [System[TimeCreated[@SystemTime &gt;= '{afterTime:yyyy-MM-ddTHH:mm:ss.fffZ}']]]
+                      [System[TimeCreated[@SystemTime &gt;= '{afterTimeUtc}']]]
                     </Select>
                   </Query>
                 </QueryList>";
+    }
+
+    private DateTimeOffset? FindLastShutdownEventTime(DateTimeOffset afterTime)
+    {
+        // Dulu: direktif prakondisi WINDOWS. Simbol WINDOWS hanya didefinisikan bila build
+        // berjalan di Windows_NT, jadi build silang di viculus (Linux)
+        // mengkompilasi cabang #else dan fallback selalu return null di DLL
+        // hasil deploy (jebakan yang sama dengan bug pipe 3b18c0e).
+        // Sekarang: pengecekan runtime, pola yang sama dengan
+        // AgentPipeServer.CreatePipeWithAcl.
+        if (!OperatingSystem.IsWindows())
+        {
+            _logger.LogDebug("ShutdownEventLogFallback: Event Log tidak tersedia pada platform non-Windows");
+            return null;
+        }
+
+        try
+        {
+            var xpath = BuildShutdownQuery(afterTime);
 
             using var reader = new EventLogReader(xpath);
             EventRecord? lastRecord = null;
@@ -99,11 +125,6 @@ public sealed class ShutdownEventLogFallback : IDisposable
             _logger.LogDebug(ex, "ShutdownEventLogFallback: tidak bisa membaca Event Log");
             return null;
         }
-#else
-        // Event Log hanya tersedia di Windows; pada platform lain, skip fallback
-        _logger.LogDebug("ShutdownEventLogFallback: Event Log tidak tersedia pada platform non-Windows");
-        return null;
-#endif
     }
 
     public void Dispose()

@@ -162,7 +162,7 @@ public sealed class AgentPipeServer : IDisposable, IAsyncDisposable
     ///
     /// Karena itu implementasi ini memakai API .NET (NamedPipeServerStreamAcl.Create)
     /// yang memasang PipeSecurity pada saat pembuatan — BUKAN P/Invoke CreateNamedPipe
-    /// di balik #if WINDOWS. Alasannya: simbol WINDOWS hanya didefinisikan bila
+    /// di balik direktif prakondisi WINDOWS. Alasannya: simbol WINDOWS hanya didefinisikan bila
     /// properti MSBuild OS adalah Windows_NT. Build di viculus (Linux) tidak
     /// mendefinisikannya meski target -r win-x64, sehingga jalur P/Invoke lama
     /// tidak pernah terkompilasi di build viculus dan pipe selalu dibuat dengan

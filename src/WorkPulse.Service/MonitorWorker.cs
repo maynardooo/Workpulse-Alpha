@@ -7,6 +7,7 @@ using WorkPulse.Service.Agent;
 using WorkPulse.Service.Configuration;
 using WorkPulse.Service.IPC;
 using WorkPulse.Service.Session;
+using WorkPulse.Service.Uploader;
 using WorkPulse.Core.Domain;
 using WorkPulse.Core.Storage;
 
@@ -22,6 +23,7 @@ public sealed class MonitorWorker : BackgroundService
     private readonly ServiceOptions _options;
     private readonly ILogger<MonitorWorker> _logger;
     private readonly ShutdownEventLogFallback _shutdownFallback;
+    private readonly JsonlTailReader _tailReader;
     private readonly ConcurrentDictionary<int, AgentProcessInfo> _agents = new();
     private CancellationToken _stoppingToken;
 
@@ -36,6 +38,7 @@ public sealed class MonitorWorker : BackgroundService
         IPipeServer pipeServer,
         StateMachine stateMachine,
         ShutdownEventLogFallback shutdownFallback,
+        JsonlTailReader tailReader,
         IOptions<ServiceOptions> options,
         ILogger<MonitorWorker> logger)
     {
@@ -45,8 +48,22 @@ public sealed class MonitorWorker : BackgroundService
         _pipeServer = pipeServer ?? throw new ArgumentNullException(nameof(pipeServer));
         _stateMachine = stateMachine ?? throw new ArgumentNullException(nameof(stateMachine));
         _shutdownFallback = shutdownFallback ?? throw new ArgumentNullException(nameof(shutdownFallback));
+        _tailReader = tailReader ?? throw new ArgumentNullException(nameof(tailReader));
         _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+    }
+
+    /// <summary>
+    /// Batas bawah pencarian Event Log untuk ShutdownEventLogFallback:
+    /// akhir record JSONL terakhir (baca ekor file activity_*.jsonl terbaru
+    /// di data dir); fallback ke _stateStart hanya bila belum ada file JSONL.
+    /// Nilai lama (_stateStart = waktu start Service) membuat query mencari
+    /// shutdown setelah Service start — tidak pernah cocok, secara konstruksi.
+    /// </summary>
+    internal DateTimeOffset ResolveFallbackAfterTime()
+    {
+        return _tailReader.GetLastRecordEndTime(_options.DataDirectory)
+            ?? _stateMachine.GetStateStartForTest();
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -94,7 +111,7 @@ public sealed class MonitorWorker : BackgroundService
                 try
                 {
                     await _shutdownFallback.ReconcileMissingShutdownMarkerAsync(
-                        _stateMachine.GetLastWriteTimeForTest(), stoppingToken).ConfigureAwait(false);
+                        ResolveFallbackAfterTime(), stoppingToken).ConfigureAwait(false);
                 }
                 catch (Exception ex)
                 {
@@ -192,16 +209,45 @@ public sealed class MonitorWorker : BackgroundService
         }
     }
 
+    /// <summary>
+    /// Delegasi tipis ke <see cref="HandleSessionEnding"/> (internal, bisa diuji).
+    /// </summary>
     [SupportedOSPlatform("windows")]
     private void OnSessionEnding(object? sender, Microsoft.Win32.SessionEndingEventArgs e)
+        => HandleSessionEnding(e);
+
+    /// <summary>
+    /// Handler SessionEnding: saat sistem shutdown, marker shutdown HARUS
+    /// tertulis sebelum handler kembali (H-C3).
+    ///
+    /// Dua bug lama di sini:
+    /// 1. <c>_ = OnShutdownAsync(e.Cancel)</c> fire-and-forget — proses bisa
+    ///    mati sebelum penulisan marker selesai.
+    /// 2. <c>cancel = true</c> di finally OnShutdownAsync hanya mengeset
+    ///    parameter lokal — tidak berpengaruh ke apa pun.
+    ///
+    /// Perbaikan: handler ini sinkron (void) dan MENUNGGU penulisan selesai
+    /// (dibatasi 10 detik — tulis JSONL lokal normalnya milidetik; handler
+    /// tidak boleh menggantung shutdown selamanya bila disk macet).
+    /// Sync-over-async di sini disengaja dan didokumentasikan: tidak ada
+    /// bentuk async dari event handler ini, tidak ada SynchronizationContext
+    /// di Windows Service (jadi tidak ada risiko deadlock), dan penulisan
+    /// memakai CancellationToken.None di StateMachine sehingga tidak bisa
+    /// dibatalkan di tengah jalan.
+    ///
+    /// e.Cancel SENGAJA tidak disentuh: menurut Microsoft Learn,
+    /// Cancel=true berarti MEMINTA sesi terus berjalan (mem-veto
+    /// shutdown/logoff) dan tidak ada jaminan dipenuhi — itu bukan sinyal
+    /// "sedang menangani". Layanan monitoring tidak boleh mem-veto shutdown
+    /// pengguna; yang dibutuhkan adalah menunggu tulis selesai, bukan
+    /// membatalkan shutdown.
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    internal void HandleSessionEnding(Microsoft.Win32.SessionEndingEventArgs e)
     {
         try
         {
-            if (e.Reason == Microsoft.Win32.SessionEndReasons.SystemShutdown)
-            {
-                _logger.LogInformation("SessionEnding: SYSTEM_SHUTDOWN detected");
-                _ = OnShutdownAsync(e.Cancel);
-            }
+            HandleSessionEndReason(e.Reason);
         }
         catch (Exception ex)
         {
@@ -209,22 +255,57 @@ public sealed class MonitorWorker : BackgroundService
         }
     }
 
-    private async Task OnShutdownAsync(bool cancel)
+    /// <summary>
+    /// Isi handler SessionEnding berdasarkan alasan berakhirnya sesi.
+    /// Dipisah dari <see cref="HandleSessionEnding"/> agar bisa diuji dari
+    /// WorkPulse.Service.Tests tanpa membangun SessionEndingEventArgs —
+    /// konstruktornya melempar PlatformNotSupportedException di luar Windows.
+    /// e.Cancel tidak pernah disentuh di jalur ini (lihat komentar di
+    /// <see cref="HandleSessionEnding"/>): tidak ada penugasan ke e.Cancel
+    /// di file ini.
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    internal void HandleSessionEndReason(Microsoft.Win32.SessionEndReasons reason)
+    {
+        if (reason != Microsoft.Win32.SessionEndReasons.SystemShutdown)
+            return;
+
+        _logger.LogInformation("SessionEnding: SYSTEM_SHUTDOWN detected");
+        WriteShutdownMarkerSynchronously();
+    }
+
+    /// <summary>
+    /// Tulis marker shutdown dan TUNGGU sampai selesai (atau timeout 10 detik).
+    /// Internal agar bisa diuji dari WorkPulse.Service.Tests
+    /// (InternalsVisibleTo sudah ada di csproj).
+    /// </summary>
+    internal void WriteShutdownMarkerSynchronously()
+    {
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        try
+        {
+            HandleSystemShutdownAsync(cts.Token).GetAwaiter().GetResult();
+        }
+        catch (OperationCanceledException)
+        {
+            _logger.LogWarning("Shutdown marker tidak selesai dalam 10 detik; melanjutkan shutdown tanpa menunggu.");
+        }
+    }
+
+    /// <summary>
+    /// Tulis interval terakhir + marker SHUTDOWN ke JSONL.
+    /// Internal agar bisa diuji dari WorkPulse.Service.Tests.
+    /// </summary>
+    internal async Task HandleSystemShutdownAsync(CancellationToken cancellationToken = default)
     {
         try
         {
-            // Allow up to 30 seconds for graceful shutdown
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            await _stateMachine.OnSystemShutdownAsync(DateTimeOffset.Now, cts.Token).ConfigureAwait(false);
+            await _stateMachine.OnSystemShutdownAsync(DateTimeOffset.Now, cancellationToken).ConfigureAwait(false);
             _logger.LogInformation("Shutdown completed: last interval and SHUTDOWN marker written");
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error during shutdown: {Message}", ex.Message);
-        }
-        finally
-        {
-            cancel = true; // Signal that we're handling it
         }
     }
 

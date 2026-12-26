@@ -33,7 +33,7 @@ public sealed class ObservationHeartbeatTests
     /// Tidak menunggu waktu nyata — IClock palsu digunakan.
     /// </summary>
     [Fact]
-    public void Heartbeat_WritesEvery60Iterations()
+    public async Task Heartbeat_WritesEvery60Iterations()
     {
         var sink = new TestSink();
         var logger = new LoggerConfiguration()
@@ -44,7 +44,7 @@ public sealed class ObservationHeartbeatTests
         var heartbeat = new ObservationHeartbeat(logger, clock);
 
         for (int i = 1; i <= 60; i++)
-            heartbeat.Tick();
+            await heartbeat.TickAsync();
 
         Assert.Single(sink.Events);
         var msg = Render(sink.Events[0]);
@@ -56,7 +56,7 @@ public sealed class ObservationHeartbeatTests
     /// Sebelum iterasi ke-60 tidak boleh ada heartbeat.
     /// </summary>
     [Fact]
-    public void Heartbeat_NotWrittenBefore60Iterations()
+    public async Task Heartbeat_NotWrittenBefore60Iterations()
     {
         var sink = new TestSink();
         var logger = new LoggerConfiguration()
@@ -67,7 +67,7 @@ public sealed class ObservationHeartbeatTests
         var heartbeat = new ObservationHeartbeat(logger, clock);
 
         for (int i = 1; i < 60; i++)
-            heartbeat.Tick();
+            await heartbeat.TickAsync();
 
         Assert.Empty(sink.Events);
     }
@@ -76,7 +76,7 @@ public sealed class ObservationHeartbeatTests
     /// Heartbeat ditulis berulang setiap 60 iterasi (60, 120, 180, dst.).
     /// </summary>
     [Fact]
-    public void Heartbeat_WrittenEvery60IterationsRepeatedly()
+    public async Task Heartbeat_WrittenEvery60IterationsRepeatedly()
     {
         var sink = new TestSink();
         var logger = new LoggerConfiguration()
@@ -87,7 +87,7 @@ public sealed class ObservationHeartbeatTests
         var heartbeat = new ObservationHeartbeat(logger, clock);
 
         for (int i = 1; i <= 120; i++)
-            heartbeat.Tick();
+            await heartbeat.TickAsync();
 
         Assert.Equal(2, sink.Events.Count);
     }
@@ -97,7 +97,7 @@ public sealed class ObservationHeartbeatTests
     /// dan dicatat sebagai Error, tidak dibiarkan meluasi sebagai exception tak tertangani.
     /// </summary>
     [Fact]
-    public void Heartbeat_LogsErrorWhenInformationWriteFails()
+    public async Task Heartbeat_LogsErrorWhenInformationWriteFails()
     {
         var logger = new ThrowingLogger();
         var clock = new TestClock(new DateTimeOffset(2026, 12, 21, 8, 0, 0, TimeSpan.FromHours(7)));
@@ -107,7 +107,7 @@ public sealed class ObservationHeartbeatTests
         Assert.Throws<InvalidOperationException>(() => logger.Information("tpl {0}", (object)"val"));
 
         for (int i = 1; i <= 60; i++)
-            heartbeat.Tick();
+            await heartbeat.TickAsync();
 
         // Information throw → catch block memanggil Error → ErrorLogged harus true
         Assert.True(logger.ErrorLogged, "Catch block harus mencatat Error saat Information gagal");
@@ -116,6 +116,118 @@ public sealed class ObservationHeartbeatTests
     private static string Render(LogEvent evt)
     {
         return evt.MessageTemplate.Render(evt.Properties);
+    }
+
+    // ---------- H-C1: pengiriman heartbeat ke Service ----------
+
+    private sealed class FakeHeartbeatSender : WorkPulse.Agent.Ipc.IHeartbeatSender
+    {
+        public int SendCount { get; private set; }
+        public bool ReturnValue { get; set; } = true;
+        public bool ThrowOnSend { get; set; }
+
+        public Task<bool> SendHeartbeatAsync(CancellationToken cancellationToken = default)
+        {
+            SendCount++;
+            if (ThrowOnSend)
+                throw new InvalidOperationException("pengiriman gagal (simulasi)");
+            return Task.FromResult(ReturnValue);
+        }
+    }
+
+    private static Serilog.ILogger SilentLogger()
+        => new LoggerConfiguration().MinimumLevel.Debug().WriteTo.Sink(new TestSink()).CreateLogger();
+
+    /// <summary>
+    /// H-C1: heartbeat dikirim ke Service begitu interval berlalu (jam palsu
+    /// dimajukan 15 detik), bukan hanya ditulis ke log lokal.
+    /// </summary>
+    [Fact]
+    public async Task Heartbeat_SendsToService_WhenIntervalElapsed()
+    {
+        var clock = new TestClock(new DateTimeOffset(2026, 12, 21, 8, 0, 0, TimeSpan.FromHours(7)));
+        var sender = new FakeHeartbeatSender();
+        var heartbeat = new ObservationHeartbeat(SilentLogger(), clock, sender, TimeSpan.FromSeconds(15));
+
+        await heartbeat.TickAsync();
+        Assert.Equal(0, sender.SendCount);
+
+        clock.Now += TimeSpan.FromSeconds(15);
+        await heartbeat.TickAsync();
+        Assert.Equal(1, sender.SendCount);
+    }
+
+    /// <summary>
+    /// H-C1: sebelum interval berlalu tidak ada pengiriman — Tick tiap iterasi
+    /// loop (~1 detik) tidak boleh membanjiri pipe dengan heartbeat.
+    /// </summary>
+    [Fact]
+    public async Task Heartbeat_DoesNotSend_BeforeIntervalElapsed()
+    {
+        var clock = new TestClock(new DateTimeOffset(2026, 12, 21, 8, 0, 0, TimeSpan.FromHours(7)));
+        var sender = new FakeHeartbeatSender();
+        var heartbeat = new ObservationHeartbeat(SilentLogger(), clock, sender, TimeSpan.FromSeconds(15));
+
+        clock.Now += TimeSpan.FromSeconds(14);
+        await heartbeat.TickAsync();
+        Assert.Equal(0, sender.SendCount);
+    }
+
+    /// <summary>
+    /// H-C1: pengiriman berulang tiap interval, dan kegagalan kirim tidak
+    /// menghentikan pengiriman berikutnya (interval berikutnya tetap mencoba).
+    /// </summary>
+    [Fact]
+    public async Task Heartbeat_RetriesAfterFailedSend_OnNextInterval()
+    {
+        var clock = new TestClock(new DateTimeOffset(2026, 12, 21, 8, 0, 0, TimeSpan.FromHours(7)));
+        var sender = new FakeHeartbeatSender { ReturnValue = false };
+        var heartbeat = new ObservationHeartbeat(SilentLogger(), clock, sender, TimeSpan.FromSeconds(15));
+
+        clock.Now += TimeSpan.FromSeconds(15);
+        await heartbeat.TickAsync();
+        Assert.Equal(1, sender.SendCount);
+
+        sender.ReturnValue = true;
+        clock.Now += TimeSpan.FromSeconds(15);
+        await heartbeat.TickAsync();
+        Assert.Equal(2, sender.SendCount);
+    }
+
+    /// <summary>
+    /// H-C1: sender yang melempar tidak boleh membunuh Tick — loop observasi
+    /// harus tetap jalan meski Service tidak terjangkau.
+    /// </summary>
+    [Fact]
+    public async Task Heartbeat_DoesNotThrow_WhenSenderThrows()
+    {
+        var clock = new TestClock(new DateTimeOffset(2026, 12, 21, 8, 0, 0, TimeSpan.FromHours(7)));
+        var sender = new FakeHeartbeatSender { ThrowOnSend = true };
+        var heartbeat = new ObservationHeartbeat(SilentLogger(), clock, sender, TimeSpan.FromSeconds(15));
+
+        clock.Now += TimeSpan.FromSeconds(15);
+        await heartbeat.TickAsync();
+        Assert.Equal(1, sender.SendCount);
+    }
+
+    /// <summary>
+    /// H-C1: tanpa sender, Tick hanya menulis log (perilaku lama tetap jalan).
+    /// </summary>
+    [Fact]
+    public async Task Heartbeat_WorksWithoutSender()
+    {
+        var sink = new TestSink();
+        var logger = new LoggerConfiguration()
+            .MinimumLevel.Debug()
+            .WriteTo.Sink(sink)
+            .CreateLogger();
+        var clock = new TestClock(new DateTimeOffset(2026, 12, 21, 8, 0, 0, TimeSpan.FromHours(7)));
+        var heartbeat = new ObservationHeartbeat(logger, clock);
+
+        for (int i = 1; i <= 60; i++)
+            await heartbeat.TickAsync();
+
+        Assert.Single(sink.Events);
     }
 
     /// <summary>

@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Security.Principal;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using WorkPulse.Service.Agent;
 using WorkPulse.Service.Configuration;
 using System.Runtime.Versioning;
 
@@ -15,6 +16,7 @@ public sealed class PipeServerManager : IPipeServer
     private readonly ILogger<PipeServerManager> _logger;
     private readonly IStateTransitionHandler _handler;
     private readonly MonotonicSequenceValidator _validator;
+    private readonly IAgentHeartbeatNotifier _heartbeatNotifier;
     private readonly ConcurrentDictionary<string, AgentPipeServer> _servers = new();
     private bool _disposed;
 
@@ -24,13 +26,20 @@ public sealed class PipeServerManager : IPipeServer
         IOptions<ServiceOptions> options,
         ILoggerFactory loggerFactory,
         IStateTransitionHandler handler,
-        MonotonicSequenceValidator validator)
+        MonotonicSequenceValidator validator,
+        IAgentWatchdog watchdog)
     {
         _options = options ?? throw new ArgumentNullException(nameof(options));
         _loggerFactory = loggerFactory ?? throw new ArgumentNullException(nameof(loggerFactory));
         _logger = loggerFactory.CreateLogger<PipeServerManager>();
         _handler = handler ?? throw new ArgumentNullException(nameof(handler));
         _validator = validator ?? throw new ArgumentNullException(nameof(validator));
+        ArgumentNullException.ThrowIfNull(watchdog);
+        // H-C1: notifier ASLI yang meneruskan heartbeat ke watchdog — sebelumnya
+        // handler memakai NullAgentHeartbeatNotifier karena SetHeartbeatNotifier
+        // tidak pernah dipanggil, sehingga IsHeartbeatTimeout() selalu false.
+        _heartbeatNotifier = new AgentHeartbeatNotifier(
+            watchdog, loggerFactory.CreateLogger<AgentHeartbeatNotifier>());
     }
 
     public void EnsurePipeForSession(string sessionId, string userSid)
@@ -59,8 +68,41 @@ public sealed class PipeServerManager : IPipeServer
     {
         if (string.IsNullOrWhiteSpace(userSid)) return false;
         if (userSid.StartsWith("UNKNOWN-", StringComparison.OrdinalIgnoreCase)) return false;
+        if (!OperatingSystem.IsWindows())
+        {
+            // H-T2: di luar Windows (tes di viculus) SecurityIdentifier tidak
+            // tersedia — konstruktornya melempar PlatformNotSupportedException
+            // sehingga SID valid pun selalu "tidak valid" dan jalur launch
+            // MonitorWorker tidak pernah jalan di Linux. Validasi struktural
+            // format SID (S-1-...) saja. Perilaku di Windows tidak berubah.
+            return IsWellFormedSidString(userSid);
+        }
         try { _ = new SecurityIdentifier(userSid); return true; }
         catch { return false; }
+    }
+
+    /// <summary>
+    /// Validasi struktural format SID (S-1-{authority}-{subauthority}...,
+    /// semua komponen desimal). Data murni tanpa API Windows agar bisa diuji
+    /// di Linux; di Windows <see cref="IsValidUserSid"/> memakai
+    /// <see cref="SecurityIdentifier"/> dan metode ini tidak dipakai.
+    /// </summary>
+    internal static bool IsWellFormedSidString(string userSid)
+    {
+        if (string.IsNullOrWhiteSpace(userSid)) return false;
+        if (!userSid.StartsWith("S-1-", StringComparison.Ordinal)) return false;
+        var parts = userSid.Split('-');
+        if (parts.Length < 4) return false;
+        for (var i = 1; i < parts.Length; i++)
+        {
+            var part = parts[i];
+            if (part.Length == 0) return false;
+            foreach (var c in part)
+            {
+                if (c is < '0' or > '9') return false;
+            }
+        }
+        return true;
     }
 
     public void RemovePipeForSession(string sessionId)
@@ -104,12 +146,26 @@ public sealed class PipeServerManager : IPipeServer
         return ValueTask.CompletedTask;
     }
 
+    /// <summary>
+    /// Membuat handler koneksi Agen dengan notifier heartbeat ASLI terpasang.
+    /// Internal agar wiring produksi ini bisa diuji langsung dari
+    /// WorkPulse.Service.Tests (InternalsVisibleTo sudah ada di csproj):
+    /// handler yang dibuat di sini harus meneruskan heartbeat ke watchdog,
+    /// bukan ke NullAgentHeartbeatNotifier.
+    /// </summary>
+    internal AgentConnectionHandler CreateConnectionHandler()
+    {
+        var handlerLogger = _loggerFactory.CreateLogger<AgentConnectionHandler>();
+        var handler = new AgentConnectionHandler(_handler, handlerLogger, _validator);
+        handler.SetHeartbeatNotifier(_heartbeatNotifier);
+        return handler;
+    }
+
     private AgentPipeServer CreatePipeServer(string sessionId, string userSid)
     {
         var pipeName = $"WorkPulse.Agent.{sessionId}";
-        var handlerLogger = _loggerFactory.CreateLogger<AgentConnectionHandler>();
         var pipeLogger = _loggerFactory.CreateLogger<AgentPipeServer>();
-        var handler = new AgentConnectionHandler(_handler, handlerLogger, _validator);
+        var handler = CreateConnectionHandler();
         return new AgentPipeServer(
             pipeName, _options, pipeLogger, userSid,
             async (stream, ct) => await handler.RunAsync(stream, sessionId, ct).ConfigureAwait(false));

@@ -1,12 +1,17 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using System.Runtime.Versioning;
+using System;
+using System.IO;
+using System.Threading.Tasks;
 using WorkPulse.Core.Collection;
+using WorkPulse.Core.Domain;
+using WorkPulse.Core.Storage;
 using WorkPulse.Service;
 using WorkPulse.Service.Agent;
 using WorkPulse.Service.Configuration;
 using WorkPulse.Service.IPC;
 using WorkPulse.Service.Session;
+using WorkPulse.Service.Uploader;
 using Xunit;
 
 namespace WorkPulse.Service.Tests;
@@ -151,6 +156,30 @@ public sealed class MonitorWorkerTests
             => new Dictionary<int, AgentProcessInfo>();
     }
 
+    private sealed class CapturingWatchdog : IAgentWatchdog
+    {
+        public Func<SessionInfo, CancellationToken, Task<AgentProcessInfo>>? LaunchFunc { get; private set; }
+        public bool IsRunning => true;
+
+        public Task RegisterAsync(AgentProcessInfo processInfo, SessionInfo sessionInfo, Func<SessionInfo, CancellationToken, Task<AgentProcessInfo>> launchFunc, CancellationToken cancellationToken = default)
+        {
+            LaunchFunc = launchFunc;
+            return Task.CompletedTask;
+        }
+
+        public Task UnregisterAsync(int processId, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+
+        public Task CheckAndRestartAsync(CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+
+        public Task UpdateHeartbeatAsync(string sessionId, DateTimeOffset receivedAt, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+
+        public IReadOnlyDictionary<int, AgentProcessInfo> GetTrackedProcesses()
+            => new Dictionary<int, AgentProcessInfo>();
+    }
+
     // ---------- helpers ----------
 
     private static SessionInfo TestSession(int sessionId, nint userToken) => SessionInfo.Create(
@@ -172,10 +201,18 @@ public sealed class MonitorWorkerTests
         FakeSessionTracker tracker, IAgentLauncher launcher, IAgentWatchdog watchdog,
         ILogger<MonitorWorker>? logger = null)
     {
+        return CreateWorkerWithMachine(tracker, launcher, watchdog, logger: logger).Worker;
+    }
+
+    private static (MonitorWorker Worker, StateMachine Machine) CreateWorkerWithMachine(
+        FakeSessionTracker tracker, IAgentLauncher launcher, IAgentWatchdog watchdog,
+        ServiceOptions? serviceOptions = null, ILogger<MonitorWorker>? logger = null)
+    {
         var (machine, fallback) = CreateStateDeps();
-        return new MonitorWorker(
-            tracker, launcher, watchdog, new FakePipeServer(), machine, fallback,
-            Options.Create(new ServiceOptions()), logger ?? NullLogger<MonitorWorker>.Instance);
+        var worker = new MonitorWorker(
+            tracker, launcher, watchdog, new FakePipeServer(), machine, fallback, new JsonlTailReader(),
+            Options.Create(serviceOptions ?? new ServiceOptions()), logger ?? NullLogger<MonitorWorker>.Instance);
+        return (worker, machine);
     }
 
     private static async Task<bool> WaitUntilAsync(Func<bool> condition, TimeSpan timeout)
@@ -226,16 +263,17 @@ public sealed class MonitorWorkerTests
     /// Token tangkapan sudah mati karena SessionTracker menutup handle token
     /// lama tiap enumerasi 30 detik — retry dengan token itu selalu gagal
     /// DuplicateTokenEx Win32 Error 6 (insiden Dell 2026-12-24).
+    ///
+    /// H-T2: tes ini dulu lolos vakum di Linux (early return bila bukan
+    /// Windows) karena <c>PipeServerManager.IsValidUserSid</c> selalu false
+    /// di luar Windows (SecurityIdentifier melempar) sehingga Logon tidak
+    /// pernah meluncurkan Agent. Sekarang IsValidUserSid memvalidasi format
+    /// SID di luar Windows, jadi jalur penuh (Logon → launch → registrasi →
+    /// mati → Unlock → restart token segar) benar-benar jalan di viculus.
     /// </summary>
     [Fact]
-    [SupportedOSPlatform("windows")]
     public async Task WatchdogRestart_UsesFreshSessionToken()
     {
-        if (!OperatingSystem.IsWindows())
-            return; // IsValidUserSid (SecurityIdentifier) hanya jalan di Windows;
-                    // jalur launch MonitorWorker tidak bisa diuji di Linux.
-                    // Logika refresh-nya diuji oleh LaunchAgentWithFreshSession_UsesFreshToken.
-
         var tracker = new FakeSessionTracker();
         var launcher = new FakeLauncher();
         var restartPolicy = Options.Create(new RestartPolicyOptions
@@ -308,5 +346,108 @@ public sealed class MonitorWorkerTests
         Assert.Equal((nint)222, launcher.LaunchedSessions[0].UserToken);
         Assert.Equal(1000, info.ProcessId);
         Assert.Equal(2, info.SessionId);
+    }
+
+    /// <summary>
+    /// Wiring refresh token (H-T2): func yang didaftarkan MonitorWorker ke
+    /// watchdog HARUS me-query ulang sesi dari tracker — bukan memakai
+    /// SessionInfo tangkapan saat registrasi. Tes memanggil func hasil
+    /// registrasi dengan sesi BASI (token 111) padahal tracker sudah
+    /// mengembalikan sesi segar (token 222): bila wiring benar, peluncuran
+    /// memakai 222. Bila wiring regresi ke tangkapan basi, tes ini GAGAL
+    /// (111) — inilah yang membedakannya dari tes metode
+    /// LaunchAgentWithFreshSession di atas, dan yang membuat tes ini bisa
+    /// jalan di Linux (tanpa menunggu restart watchdog sungguhan).
+    /// </summary>
+    [Fact]
+    public async Task WatchdogRegisteredLaunchFunc_RequeriesFreshSession()
+    {
+        var tracker = new FakeSessionTracker();
+        var launcher = new FakeLauncher();
+        var watchdog = new CapturingWatchdog();
+        var worker = CreateWorker(tracker, launcher, watchdog);
+
+        var stale = TestSession(2, (nint)111);
+        tracker.SessionToReturn = stale;
+        using var cts = new CancellationTokenSource();
+        await worker.StartAsync(cts.Token);
+        Assert.True(await Task.WhenAny(tracker.Started.Task, Task.Delay(5000)) == tracker.Started.Task);
+
+        tracker.Raise(SessionChangeReason.Logon, 2);
+        Assert.True(await WaitUntilAsync(() => launcher.LaunchedSessions.Count >= 1, TimeSpan.FromSeconds(5)));
+        Assert.Equal((nint)111, launcher.LaunchedSessions[0].UserToken);
+
+        // Token dirotasi tracker; func hasil registrasi dipanggil langsung
+        // dengan sesi BASI yang ditangkap saat registrasi.
+        var fresh = TestSession(2, (nint)222);
+        tracker.SessionToReturn = fresh;
+        Assert.NotNull(watchdog.LaunchFunc);
+        var relaunched = await watchdog.LaunchFunc!(stale, CancellationToken.None);
+
+        Assert.Equal(2, launcher.LaunchedSessions.Count);
+        Assert.Equal((nint)222, launcher.LaunchedSessions[1].UserToken);
+        Assert.Equal(2, relaunched.SessionId);
+
+        var stopTask = worker.StopAsync(CancellationToken.None);
+        Assert.True(await Task.WhenAny(stopTask, Task.Delay(5000)) == stopTask);
+    }
+
+    // ---------- ResolveFallbackAfterTime (perbaikan 2b) ----------
+
+    /// <summary>
+    /// Batas waktu fallback harus akhir record JSONL terakhir, bukan waktu
+    /// start Service (_stateStart) — nilai lama membuat query Event Log
+    /// mencari shutdown setelah Service start dan tidak pernah cocok.
+    /// </summary>
+    [Fact]
+    public async Task ResolveFallbackAfterTime_ReturnsLastJsonlEnd_WhenFileExists()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "wpfb-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var expectedEnd = new DateTimeOffset(2026, 12, 25, 15, 30, 0, TimeSpan.FromHours(7));
+            using (var jsonl = new JsonLStateWriter(dir))
+            {
+                await jsonl.WriteTransitionAsync(StateTransition.Create(
+                    new DateTimeOffset(2026, 12, 25, 15, 0, 0, TimeSpan.FromHours(7)),
+                    expectedEnd, ComputerState.ActiveApp, "chrome.exe", "A"));
+            }
+
+            var (worker, machine) = CreateWorkerWithMachine(
+                new FakeSessionTracker(), new FakeLauncher(), new RecordingWatchdog(),
+                new ServiceOptions { DataDirectory = dir });
+
+            // _stateStart (waktu start Service) sengaja LEBIH BARU dari akhir
+            // JSONL, supaya test membedakan keduanya.
+            Assert.True(machine.GetStateStartForTest() > expectedEnd);
+            Assert.Equal(expectedEnd, worker.ResolveFallbackAfterTime());
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Bila belum ada file JSONL sama sekali, batas fallback adalah _stateStart.
+    /// </summary>
+    [Fact]
+    public void ResolveFallbackAfterTime_FallsBackToStateStart_WhenNoJsonl()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "wpfb-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var (worker, machine) = CreateWorkerWithMachine(
+                new FakeSessionTracker(), new FakeLauncher(), new RecordingWatchdog(),
+                new ServiceOptions { DataDirectory = dir });
+
+            Assert.Equal(machine.GetStateStartForTest(), worker.ResolveFallbackAfterTime());
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
     }
 }

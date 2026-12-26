@@ -16,12 +16,13 @@ namespace WorkPulse.Agent.Ipc;
 /// Fitur:
 /// - Retry dengan backoff eksponensial saat Service belum siap / pipe belum ada.
 /// - Reconnect otomatis saat pipe putus (Service restart), tanpa crash Agent.
-/// - Monotonic sequence per pengiriman state_transition (diawali dari 1).
+/// - Monotonic sequence per pengiriman (state_transition dan heartbeat
+///   berbagi satu counter agar urutan per sesi tetap monotonik).
 /// - Semua kegagalan di-log dan ditangkap internal; tidak melempar exception ke luar
 ///   agar Agent tidak crash saat Service tidak tersedia.
 /// </summary>
 [SupportedOSPlatform("windows")]
-public sealed class StateTransitionSender : IAsyncDisposable
+public sealed class StateTransitionSender : IAsyncDisposable, IHeartbeatSender
 {
     private readonly string _pipeName;
     private readonly int _sessionId;
@@ -47,6 +48,22 @@ public sealed class StateTransitionSender : IAsyncDisposable
         _pipeName = pipeName;
         _log = log;
         _sequence = 0;
+    }
+
+    /// <summary>
+    /// Konstruktor khusus tes (H-T1): pipe sudah terhubung — NamedPipeClientStream
+    /// yang sudah Connect ke pipe bernama .NET asli di tes. Melewati guard
+    /// Windows dan pembuatan pipe agar logika pengiriman (framing, sequence
+    /// monotonik, penanganan respons) bisa diuji di Linux; perilaku produksi
+    /// (ctor publik) tidak berubah. <paramref name="pipeName"/> tetap disimpan
+    /// agar ConnectAsync bisa menyambung ulang setelah invalid_sequence.
+    /// </summary>
+    internal StateTransitionSender(NamedPipeClientStream connectedPipe, int sessionId, string pipeName, Action<string>? log = null)
+    {
+        _pipe = connectedPipe ?? throw new ArgumentNullException(nameof(connectedPipe));
+        _sessionId = sessionId;
+        _pipeName = pipeName;
+        _log = log;
     }
 
     public async Task ConnectAsync(CancellationToken cancellationToken = default)
@@ -127,6 +144,74 @@ public sealed class StateTransitionSender : IAsyncDisposable
             ErrorMessage = errorMessage
         };
         public static SendResult ForFailure(string? message) => new() { Success = false, ErrorMessage = message };
+    }
+
+    /// <summary>
+    /// Kirim pesan heartbeat ke Service (H-C1). Memakai monotonic sequence
+    /// yang sama dengan state_transition agar urutan per sesi tetap monotonik.
+    /// Best-effort dan tidak pernah melempar: bila pipe belum terhubung,
+    /// langsung false TANPA mencoba reconnect — reconnect adalah urusan
+    /// pengiriman state_transition / ConnectAsync di awal loop, supaya
+    /// heartbeat tidak memblokir loop observasi dalam retry connect.
+    /// True hanya bila Service menjawab heartbeat_ack.
+    /// </summary>
+    public async Task<bool> SendHeartbeatAsync(CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        try
+        {
+            NamedPipeClientStream pipe;
+            lock (_pipeLock)
+            {
+                if (_pipe is not { IsConnected: true })
+                    return false;
+                pipe = _pipe;
+            }
+
+            var sequence = Interlocked.Increment(ref _sequence);
+            var message = new
+            {
+                protocol_version = 1,
+                type = "heartbeat",
+                session_id = _sessionId.ToString(),
+                monotonic_sequence = sequence,
+                sent_at = DateTimeOffset.UtcNow
+            };
+
+            var payload = JsonSerializer.SerializeToUtf8Bytes(message, _jsonOptions);
+
+            // Timeout pengiriman pipe 5 detik, sama seperti state_transition.
+            using var writeCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, writeCts.Token);
+
+            await LengthPrefixedFraming.WriteAsync(pipe, payload, linkedCts.Token)
+                .ConfigureAwait(false);
+
+            var frame = await LengthPrefixedFraming.ReadAsync(pipe, linkedCts.Token)
+                .ConfigureAwait(false);
+            if (frame is null)
+                throw new EndOfStreamException("Service menutup koneksi saat membaca respons heartbeat.");
+
+            var response = JsonSerializer.Deserialize<PipeResponse>(frame, _jsonOptions);
+            if (response is null || !response.Accepted || response.Type != "heartbeat_ack")
+            {
+                _log?.Invoke($"Heartbeat ditolak Service: {response?.ErrorCode} - {response?.ErrorMessage}");
+                if (response?.ErrorCode == "invalid_sequence")
+                {
+                    Interlocked.Exchange(ref _sequence, 0);
+                    await DisconnectInternalAsync().ConfigureAwait(false);
+                }
+                return false;
+            }
+
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _log?.Invoke($"Gagal mengirim heartbeat ke Service: {ex.Message}");
+            return false;
+        }
     }
 
     public async ValueTask<SendResult> SendStateTransitionAsync(

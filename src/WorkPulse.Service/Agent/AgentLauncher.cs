@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using WorkPulse.Core.Serialization;
 using WorkPulse.Service.Configuration;
+using WorkPulse.Service.IPC;
 using WorkPulse.Service.Session;
 
 namespace WorkPulse.Service.Agent;
@@ -300,10 +301,15 @@ public sealed class AgentLauncher : IAgentLauncher
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            // Try graceful shutdown via named pipe first
-            // Agent is connected to pipe named "WorkPulse.Agent.{SessionId}"
-            var pipeName = $"WorkPulse.Agent.{processInfo.SessionId}";
-            var shutdownSent = await SendShutdownViaPipeAsync(pipeName, processInfo.ProcessId, cancellationToken);
+            // Try graceful shutdown via named pipe first.
+            // H-C2: perintah shutdown dikirim ke pipe PERINTAH milik Agent
+            // (WorkPulse.Agent.Cmd.{SessionId}), BUKAN ke pipe Service sendiri
+            // (WorkPulse.Agent.{SessionId}) — pengiriman ke pipe Service
+            // jatuh ke default: handler → ArgumentException → selalu gagal.
+            // TerminateProcess di bawah tetap ada, hanya sebagai fallback
+            // bila graceful gagal.
+            var pipeName = CommandPipeName(processInfo.SessionId);
+            var shutdownSent = await SendShutdownViaPipeAsync(pipeName, processInfo.SessionId, processInfo.ProcessId, cancellationToken).ConfigureAwait(false);
 
             if (!shutdownSent)
             {
@@ -627,11 +633,24 @@ public sealed class AgentLauncher : IAgentLauncher
     }
 
     /// <summary>
-    /// Kirim perintah shutdown ke Agent via Named Pipe.
-    /// Protocol: JSON {type: "shutdown", protocol_version: 1, session_id: "..."}
-    /// Returns true jika berhasil terkirim dan ack diterima.
+    /// Nama pipe perintah milik Agent untuk satu sesi. Satu definisi di sisi
+    /// Service — harus sama dengan
+    /// <c>WorkPulse.Agent.Ipc.AgentCommandServer.CommandPipeName</c> di sisi
+    /// Agent (diuji silang di AgentCommandTests).
     /// </summary>
-    private async Task<bool> SendShutdownViaPipeAsync(string pipeName, int processId, CancellationToken cancellationToken)
+    internal static string CommandPipeName(int sessionId) => $"WorkPulse.Agent.Cmd.{sessionId}";
+
+    /// <summary>
+    /// Kirim perintah shutdown ke pipe perintah milik Agent via Named Pipe.
+    /// Protocol: JSON {type: "shutdown", protocol_version: 1, session_id: "..."}
+    /// dengan framing length-prefixed yang sama seperti jalur Agent→Service.
+    /// Returns true jika berhasil terkirim dan ack diterima.
+    /// Internal (bukan private) agar bisa diuji langsung dari
+    /// WorkPulse.Service.Tests (InternalsVisibleTo sudah ada di csproj).
+    /// session_id di sini adalah ID SESI (bukan PID): Agent menolak perintah
+    /// yang session_id-nya tidak cocok dengan sesinya sendiri.
+    /// </summary>
+    internal async Task<bool> SendShutdownViaPipeAsync(string pipeName, int sessionId, int processId, CancellationToken cancellationToken)
     {
         try
         {
@@ -642,31 +661,24 @@ public sealed class AgentLauncher : IAgentLauncher
             {
                 protocol_version = 1,
                 type = "shutdown",
-                session_id = processId.ToString()
+                session_id = sessionId.ToString()
             };
 
             var payload = JsonSerializer.SerializeToUtf8Bytes(shutdownMsg,
                 WorkPulse.Core.Serialization.AgentProtocolJsonOptions.Options);
 
-            // Write with length prefix (4 bytes little-endian)
-            var lengthBytes = BitConverter.GetBytes(payload.Length);
-            await pipeClient.WriteAsync(lengthBytes, cancellationToken).ConfigureAwait(false);
-            await pipeClient.WriteAsync(payload, cancellationToken).ConfigureAwait(false);
-            await pipeClient.FlushAsync(cancellationToken).ConfigureAwait(false);
+            // Batas 5 detik untuk pertukaran perintah+balasan, supaya
+            // StopAgentAsync tidak menggantung sebelum WaitForSingleObject.
+            using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutCts.Token);
 
-            // Read response
-            var lengthBuf = new byte[4];
-            var read = await pipeClient.ReadAsync(lengthBuf, cancellationToken).ConfigureAwait(false);
-            if (read != 4) return false;
+            await LengthPrefixedFraming.WriteAsync(pipeClient, payload, linkedCts.Token).ConfigureAwait(false);
 
-            var respLength = BitConverter.ToInt32(lengthBuf, 0);
-            if (respLength <= 0 || respLength > 1024 * 1024) return false;
+            var frame = await LengthPrefixedFraming.ReadAsync(pipeClient, linkedCts.Token).ConfigureAwait(false);
+            if (frame is null)
+                return false;
 
-            var respBuf = new byte[respLength];
-            read = await pipeClient.ReadAsync(respBuf, cancellationToken).ConfigureAwait(false);
-            if (read != respLength) return false;
-
-            var response = JsonSerializer.Deserialize<PipeShutdownResponse>(respBuf,
+            var response = JsonSerializer.Deserialize<PipeShutdownResponse>(frame,
                 WorkPulse.Core.Serialization.AgentProtocolJsonOptions.Options);
 
             return response?.Accepted == true;

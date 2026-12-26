@@ -68,6 +68,15 @@ public sealed class AgentWatchdog : IAgentWatchdog
             RestartTimes = new List<DateTime>()
         };
 
+        // H-C1: benih heartbeat = waktu registrasi. Tanpa ini, Agent yang
+        // tidak pernah sekalipun mengirim heartbeat tidak pernah timeout
+        // (IsHeartbeatTimeout mengembalikan false bila belum ada entri) —
+        // watchdog buta terhadap Agent yang hidup tapi tidak pernah terhubung.
+        // Agent normal mengirim heartbeat pertama ~15 detik setelah start,
+        // jauh di bawah timeout 45 detik, jadi benih ini tidak memicu
+        // restart palsu.
+        _lastHeartbeatByPid[processInfo.ProcessId] = _timeProvider.GetUtcNow();
+
         _logger.LogInformation(
             "Watchdog: registered Agent PID={ProcessId} SessionId={SessionId} UserSid={UserSid}",
             processInfo.ProcessId, processInfo.SessionId, processInfo.UserSid);
@@ -81,6 +90,7 @@ public sealed class AgentWatchdog : IAgentWatchdog
 
         if (_tracked.TryRemove(processId, out var removed))
         {
+            _lastHeartbeatByPid.TryRemove(processId, out _);
             _logger.LogInformation(
                 "Watchdog: unregistered Agent PID={ProcessId} SessionId={SessionId}",
                 processId, removed.ProcessInfo.SessionId);
@@ -301,6 +311,12 @@ public sealed class AgentWatchdog : IAgentWatchdog
 
             _tracked.TryRemove(oldPid, out _);
             _tracked[restarted.ProcessId] = tracked;
+
+            // Benih heartbeat untuk PID baru (alasan sama seperti RegisterAsync):
+            // tanpa ini Agent hasil restart yang tidak pernah heartbeat
+            // tidak pernah timeout.
+            _lastHeartbeatByPid.TryRemove(oldPid, out _);
+            _lastHeartbeatByPid[restarted.ProcessId] = _timeProvider.GetUtcNow();
 
             _logger.LogInformation(
                 "Watchdog: restarted Agent for SessionId={SessionId}: PID {OldPid} -> {NewPid} " +

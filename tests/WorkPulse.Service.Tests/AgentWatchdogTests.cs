@@ -308,4 +308,85 @@ public sealed class AgentWatchdogTests
         await watchdog.CheckAndRestartAsync();
         Assert.Equal(3, launcher.LaunchCount);
     }
+
+    // ---------- H-C1: timeout heartbeat (45 detik) ----------
+
+    /// <summary>
+    /// H-C1: Agent hidup tapi heartbeat berhenti → setelah 45 detik tanpa
+    /// heartbeat, watchdog me-restart-nya (proses hang, bukan mati).
+    /// </summary>
+    [Fact]
+    public async Task HeartbeatTimeout_RestartsLiveButSilentAgent()
+    {
+        var (time, launcher, _, watchdog) = await SetupAsync();
+
+        // Heartbeat terakhir saat registrasi + 0 detik; Agent tetap hidup.
+        time.Advance(TimeSpan.FromSeconds(30));
+        await watchdog.CheckAndRestartAsync();
+        Assert.Equal(0, launcher.LaunchCount);
+
+        time.Advance(TimeSpan.FromSeconds(16)); // total 46 detik tanpa heartbeat
+        await watchdog.CheckAndRestartAsync();
+        Assert.Equal(1, launcher.LaunchCount);
+    }
+
+    /// <summary>
+    /// H-C1: heartbeat yang datang me-reset jam timeout — Agent yang
+    /// heartbeat tiap 15 detik tidak pernah di-restart.
+    /// </summary>
+    [Fact]
+    public async Task HeartbeatReceived_ResetsTimeoutClock()
+    {
+        var (time, launcher, _, watchdog) = await SetupAsync();
+
+        // Heartbeat tiap 15 detik selama 90 detik: tidak ada restart.
+        for (var i = 0; i < 6; i++)
+        {
+            time.Advance(TimeSpan.FromSeconds(15));
+            await watchdog.UpdateHeartbeatAsync("2", time.GetUtcNow());
+            await watchdog.CheckAndRestartAsync();
+        }
+        Assert.Equal(0, launcher.LaunchCount);
+
+        // Lalu heartbeat berhenti: 46 detik kemudian restart.
+        time.Advance(TimeSpan.FromSeconds(46));
+        await watchdog.CheckAndRestartAsync();
+        Assert.Equal(1, launcher.LaunchCount);
+    }
+
+    /// <summary>
+    /// H-C1: Agent yang tidak pernah sekalipun mengirim heartbeat tetap
+    /// timeout — benih heartbeat di RegisterAsync membuat jalur ini hidup
+    /// (sebelumnya IsHeartbeatTimeout selalu false bila belum ada entri).
+    /// </summary>
+    [Fact]
+    public async Task NoHeartbeatEver_TimesOutAfterRegistration()
+    {
+        var (time, launcher, _, watchdog) = await SetupAsync();
+
+        time.Advance(TimeSpan.FromSeconds(44));
+        await watchdog.CheckAndRestartAsync();
+        Assert.Equal(0, launcher.LaunchCount);
+
+        time.Advance(TimeSpan.FromSeconds(2)); // total 46 detik sejak registrasi
+        await watchdog.CheckAndRestartAsync();
+        Assert.Equal(1, launcher.LaunchCount);
+    }
+
+    /// <summary>
+    /// H-C1: heartbeat untuk sesi yang tidak dikenal diabaikan (tidak melempar,
+    /// tidak me-restart apa pun).
+    /// </summary>
+    [Fact]
+    public async Task HeartbeatForUnknownSession_IsIgnored()
+    {
+        var (time, launcher, _, watchdog) = await SetupAsync();
+
+        await watchdog.UpdateHeartbeatAsync("999", time.GetUtcNow());
+        time.Advance(TimeSpan.FromSeconds(60));
+        await watchdog.CheckAndRestartAsync();
+        // Restart yang terjadi di sini HANYA karena benih registrasi (46 detik
+        // tanpa heartbeat untuk sesi 2), bukan karena heartbeat sesi 999.
+        Assert.Equal(1, launcher.LaunchCount);
+    }
 }
