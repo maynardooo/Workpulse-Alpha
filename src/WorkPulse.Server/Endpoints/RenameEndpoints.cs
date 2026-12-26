@@ -1,4 +1,6 @@
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using WorkPulse.Server.Storage;
 
 namespace WorkPulse.Server.Endpoints;
@@ -31,10 +33,12 @@ public sealed class RenameEndpoints
     public const int MaxDisplayNameLength = 64;
 
     private readonly SqliteStorage _sqlite;
+    private readonly ILogger<RenameEndpoints> _logger;
 
-    public RenameEndpoints(SqliteStorage sqlite)
+    public RenameEndpoints(SqliteStorage sqlite, ILogger<RenameEndpoints>? logger = null)
     {
         _sqlite = sqlite;
+        _logger = logger ?? NullLogger<RenameEndpoints>.Instance;
     }
 
     public async Task<IResult> RenameAsync(string clientId, HttpRequest request)
@@ -67,6 +71,7 @@ public sealed class RenameEndpoints
             // String kosong = hapus alias, kembali ke hostname.
             _sqlite.DeleteDisplayName(clientId);
             displayName = null;
+            _logger.LogInformation("Alias client dihapus: {ClientId}", clientId);
         }
         else
         {
@@ -76,6 +81,7 @@ public sealed class RenameEndpoints
             }
             _sqlite.SetDisplayName(clientId, name);
             displayName = name;
+            _logger.LogInformation("Client di-rename: {ClientId} -> {DisplayName}", clientId, displayName);
         }
 
         var hostname = _sqlite.GetDiscoveredHostname(clientId);

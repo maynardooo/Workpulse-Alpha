@@ -1,4 +1,6 @@
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using WorkPulse.Server.Models;
 using WorkPulse.Server.Storage;
 
@@ -19,10 +21,12 @@ namespace WorkPulse.Server.Endpoints;
 public sealed class RulesEndpoints
 {
     private readonly SqliteStorage _sqlite;
+    private readonly ILogger<RulesEndpoints> _logger;
 
-    public RulesEndpoints(SqliteStorage sqlite)
+    public RulesEndpoints(SqliteStorage sqlite, ILogger<RulesEndpoints>? logger = null)
     {
         _sqlite = sqlite;
+        _logger = logger ?? NullLogger<RulesEndpoints>.Instance;
     }
 
     // ---------- GET /rules ----------
@@ -120,6 +124,7 @@ public sealed class RulesEndpoints
                         var category = RequiredString(body, "category");
                         _sqlite.EnsureProductivitySeeded();
                         _sqlite.UpsertAppRule(kind, pattern, category);
+                        _logger.LogInformation("Aturan produktivitas diubah: upsert {Kind}:{Pattern} -> {Category}", kind, pattern, category);
                         break;
                     }
                 case "delete":
@@ -131,6 +136,7 @@ public sealed class RulesEndpoints
                         {
                             return Results.NotFound(new { error = $"Aturan '{kind}:{pattern}' tidak ditemukan." });
                         }
+                        _logger.LogInformation("Aturan produktivitas dihapus: {Kind}:{Pattern}", kind, pattern);
                         break;
                     }
                 case "replace":
@@ -139,13 +145,15 @@ public sealed class RulesEndpoints
                         {
                             return Results.BadRequest(new { error = "action=replace butuh field 'rules' berisi dokumen aturan lengkap." });
                         }
-                        ReplaceFromDocument(rulesEl);
+                        var count = ReplaceFromDocument(rulesEl);
+                        _logger.LogInformation("Aturan produktivitas diganti (replace): {Count} aturan", count);
                         break;
                     }
                 case null:
                     {
                         // Dokumen lengkap tanpa action -> replace.
-                        ReplaceFromDocument(body);
+                        var count = ReplaceFromDocument(body);
+                        _logger.LogInformation("Aturan produktivitas diganti (replace): {Count} aturan", count);
                         break;
                     }
                 default:
@@ -160,7 +168,7 @@ public sealed class RulesEndpoints
         return Results.Ok(BuildDocument());
     }
 
-    private void ReplaceFromDocument(JsonElement doc)
+    private int ReplaceFromDocument(JsonElement doc)
     {
         _sqlite.EnsureProductivitySeeded();
         var rules = new List<AppRuleRow>();
@@ -210,6 +218,7 @@ public sealed class RulesEndpoints
             PutWhitelist(settings, wl, "domains", "trainingWhitelistDomains");
         }
         _sqlite.ReplaceProductivityRules(rules, settings);
+        return rules.Count;
     }
 
     private static void PutSetting(List<KeyValuePair<string, string>> settings, JsonElement obj, string jsonKey, string settingKey)

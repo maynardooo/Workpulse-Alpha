@@ -19,6 +19,9 @@ var app = builder.Build();
 // dari middleware/endpoint mana pun.
 AppBuilder.UseGlobalExceptionHandler(app);
 
+// Header keamanan (H-D2/M-D9) di SEMUA respons, termasuk 401/302.
+AppBuilder.UseSecurityHeaders(app);
+
 // Auth admin HARUS sebelum file statis: kalau tidak, wwwroot (index.html,
 // app.js, ...) lolos tanpa login. Middleware melindungi semua route + file
 // statis kecuali /health, /login(+POST), /login.html, dan endpoint client
@@ -30,8 +33,18 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 
 // Rebuild SQLite read-model dari JSONL saat startup (JSONL adalah sumber kebenaran)
+// H-S2: rebuild yang gagal total (di luar baris beracun yang sudah dilewati
+// per baris di SqliteStorage) tidak boleh crash-loop server saat start —
+// catat dan lanjut dengan data yang sudah termuat.
 var sqlite = app.Services.GetRequiredService<SqliteStorage>();
-sqlite.RebuildFromJsonl(dataRoot);
+try
+{
+    sqlite.RebuildFromJsonl(dataRoot);
+}
+catch (Exception ex)
+{
+    app.Logger.LogError(ex, "RebuildFromJsonl gagal; server tetap start dengan data yang ada");
+}
 
 AppBuilder.MapEndpoints(app);
 
@@ -45,10 +58,27 @@ public static class AppBuilder
         // start saat WORKPULSE_ADMIN_PASSWORD_HASH kosong/tidak valid — bukan
         // baru gagal saat request pertama masuk.
         builder.Services.AddSingleton(new AdminAuthService());
+
+        // H-D2: flag Secure cookie sesi — default MATI. Hanya true bila
+        // aplikasi dikonfigurasi untuk HTTPS/TLS (M-O2); di HTTP polos
+        // cookie Secure tidak pernah dikirim browser. Konfigurasi:
+        // WorkPulse:CookieSecure (appsettings) atau WORKPULSE_COOKIE_SECURE.
+        var cookieSecure = false;
+        if (bool.TryParse(builder.Configuration["WorkPulse:CookieSecure"], out var configuredSecure))
+        {
+            cookieSecure = configuredSecure;
+        }
+        else if (bool.TryParse(Environment.GetEnvironmentVariable("WORKPULSE_COOKIE_SECURE"), out var envSecure))
+        {
+            cookieSecure = envSecure;
+        }
+        builder.Services.AddSingleton(new AdminCookieOptions(cookieSecure));
         builder.Services.AddSingleton<LoginEndpoints>();
         builder.Services.AddSingleton<TokenStore>(_ => new TokenStore(tokensFile));
         builder.Services.AddSingleton<JsonlStorage>(_ => new JsonlStorage(dataRoot));
-        builder.Services.AddSingleton<SqliteStorage>(sp => new SqliteStorage(Path.Combine(dataRoot, "workpulse.db")));
+        builder.Services.AddSingleton<SqliteStorage>(sp => new SqliteStorage(
+            Path.Combine(dataRoot, "workpulse.db"),
+            sp.GetService<ILogger<SqliteStorage>>()));
         builder.Services.AddSingleton<LockManager>();
         builder.Services.AddSingleton<ReadEndpoints>();
         builder.Services.AddSingleton<IngestEndpoint>();
@@ -94,6 +124,24 @@ public static class AppBuilder
         }));
     }
 
+    /// <summary>
+    /// H-D2/M-D9: header keamanan di SEMUA respons — CSP + X-Frame-Options.
+    /// login.html memakai CSS+JS inline dan dashboard memakai skrip lokal,
+    /// jadi script/style 'unsafe-inline' diperlukan sampai inline itu
+    /// dipindah ke file. frame-ancestors 'none' + X-Frame-Options DENY
+    /// melarang dashboard di-iframe (clickjacking).
+    /// </summary>
+    public static void UseSecurityHeaders(WebApplication app)
+    {
+        app.Use(async (context, next) =>
+        {
+            context.Response.Headers["Content-Security-Policy"] =
+                "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+            context.Response.Headers["X-Frame-Options"] = "DENY";
+            await next();
+        });
+    }
+
     /// <summary>Pasang middleware auth admin. Dipanggil SEBELUM UseStaticFiles
     /// (Program.cs) dan SEBELUM MapEndpoints (tes memakai jalur yang sama).</summary>
     public static void UseAdminAuth(WebApplication app)
@@ -110,6 +158,17 @@ public static class AppBuilder
             HttpRequest request,
             LoginEndpoints endpoints,
             CancellationToken ct) => await endpoints.HandleLoginAsync(request, ct));
+
+        // Logout admin: cabut sesi di sisi server (H-D2). Dijaga CSRF oleh
+        // middleware — butuh cookie sesi + header X-CSRF-Token.
+        app.MapPost("/logout", (HttpRequest request) =>
+            app.Services.GetRequiredService<LoginEndpoints>().HandleLogout(request));
+
+        // GET /csrf: token CSRF sesi saat ini untuk dashboard (H-D2 wiring).
+        // Dashboard memuatnya saat start supaya tidak bergantung pada
+        // login.html; tanpa cookie sesi valid → 401 JSON (middleware).
+        app.MapGet("/csrf", (HttpRequest request) =>
+            app.Services.GetRequiredService<LoginEndpoints>().HandleGetCsrf(request));
 
         app.MapPost("/ingest/{clientId}/{artifactType}/{date}", async (
             string clientId,

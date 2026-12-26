@@ -12,6 +12,9 @@ namespace WorkPulse.Server.Auth;
 ///   FixedTimeEquals, mengikuti pola TokenStore.
 /// - Sesi: token acak 32 byte (hex), disimpan in-memory saja, berlaku 7 hari.
 ///   Cookie HttpOnly "wp_admin_session". Restart server = semua sesi hangus.
+/// - Tiap sesi membawa token CSRF acak (32 byte hex) yang dikembalikan POST
+///   /login; POST state-changing wajib mengirimnya di header X-CSRF-Token
+///   (H-D2). Sesi dapat dicabut via RevokeSession (POST /logout).
 /// - Rate limit login: 5 kegagalan per IP per 15 menit, lalu kunci sementara
 ///   (429) — mengikuti pola archive (5 failures per IP per 15 min).
 /// - FAIL-CLOSED: bila env var kosong / tidak ada / bukan SHA256-hex 64
@@ -33,7 +36,10 @@ public sealed class AdminAuthService
         + "Lihat README-deploy.md bagian 'Login admin'.";
 
     private readonly string _passwordHashHex;
-    private readonly ConcurrentDictionary<string, DateTimeOffset> _sessions = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, SessionRecord> _sessions = new(StringComparer.Ordinal);
+
+    /// <summary>Satu sesi admin: kapan kedaluwarsa + token CSRF milik sesi itu.</summary>
+    private sealed record SessionRecord(DateTimeOffset Expires, string CsrfToken);
     private readonly ConcurrentDictionary<string, List<DateTimeOffset>> _failures = new(StringComparer.Ordinal);
 
     /// <summary>Baca hash dari env var. Melempar bila kosong/tidak valid (fail-closed).</summary>
@@ -77,13 +83,66 @@ public sealed class AdminAuthService
             Encoding.UTF8.GetBytes(_passwordHashHex));
     }
 
-    /// <summary>Buat sesi baru, kembalikan tokennya. Berlaku 7 hari.</summary>
+    /// <summary>Buat sesi baru, kembalikan tokennya. Berlaku 7 hari.
+    /// Token CSRF sesi dibuat di sini; ambil via TryGetCsrfToken.</summary>
     public string CreateSession()
     {
         var tokenBytes = RandomNumberGenerator.GetBytes(32);
         var token = Convert.ToHexString(tokenBytes).ToLowerInvariant();
-        _sessions[token] = DateTimeOffset.UtcNow.Add(SessionLifetime);
+        var csrfBytes = RandomNumberGenerator.GetBytes(32);
+        var csrfToken = Convert.ToHexString(csrfBytes).ToLowerInvariant();
+        _sessions[token] = new SessionRecord(DateTimeOffset.UtcNow.Add(SessionLifetime), csrfToken);
         return token;
+    }
+
+    /// <summary>Token CSRF milik sesi ini (dikembalikan POST /login).
+    /// False bila sesi tidak ada / sudah kedaluwarsa (lalu dibuang).</summary>
+    public bool TryGetCsrfToken(string? sessionToken, out string? csrfToken)
+    {
+        csrfToken = null;
+        if (string.IsNullOrEmpty(sessionToken))
+        {
+            return false;
+        }
+        if (!_sessions.TryGetValue(sessionToken, out var session))
+        {
+            return false;
+        }
+        if (session.Expires <= DateTimeOffset.UtcNow)
+        {
+            _sessions.TryRemove(sessionToken, out _);
+            return false;
+        }
+        csrfToken = session.CsrfToken;
+        return true;
+    }
+
+    /// <summary>Validasi header X-CSRF-Token terhadap token yang disimpan
+    /// bersama sesi (FixedTimeEquals). False bila sesi/token hilang.</summary>
+    public bool ValidateCsrfToken(string? sessionToken, string? csrfToken)
+    {
+        if (string.IsNullOrEmpty(csrfToken))
+        {
+            return false;
+        }
+        if (!TryGetCsrfToken(sessionToken, out var expected) || expected is null)
+        {
+            return false;
+        }
+        return CryptographicOperations.FixedTimeEquals(
+            Encoding.UTF8.GetBytes(csrfToken),
+            Encoding.UTF8.GetBytes(expected));
+    }
+
+    /// <summary>Cabut satu sesi (logout / revokasi): cookie itu tidak lagi
+    /// berlaku. True bila sesi memang ada dan terhapus.</summary>
+    public bool RevokeSession(string? token)
+    {
+        if (string.IsNullOrEmpty(token))
+        {
+            return false;
+        }
+        return _sessions.TryRemove(token, out _);
     }
 
     /// <summary>Validasi token sesi dari cookie. Sesi kedaluwarsa dibuang.</summary>
@@ -94,12 +153,12 @@ public sealed class AdminAuthService
             return false;
         }
 
-        if (!_sessions.TryGetValue(token, out var expires))
+        if (!_sessions.TryGetValue(token, out var session))
         {
             return false;
         }
 
-        if (expires <= DateTimeOffset.UtcNow)
+        if (session.Expires <= DateTimeOffset.UtcNow)
         {
             _sessions.TryRemove(token, out _);
             return false;
@@ -166,9 +225,15 @@ public sealed class AdminAuthService
 ///   Keputusan sadar: memblokir /ingest akan mematikan seluruh monitoring.
 ///
 /// Tanpa cookie sesi yang valid:
-/// - route API dashboard (/clients..., /config) → 401 JSON (kontrak untuk
-///   app.js: apiFetch mengarahkan ke /login saat menerima 401),
+/// - route API dashboard (/clients..., /config, /rules, /inventory, /csrf,
+///   /logout) → 401 JSON (kontrak untuk app.js: apiFetch mengarahkan ke
+///   /login saat menerima 401),
 /// - sisanya (/, file statis) → redirect 302 ke /login.
+/// Dengan cookie valid, POST state-changing (/rules, /config,
+/// /clients/{id}/rename, /clients/{id}/config, /logout) wajib membawa
+/// header X-CSRF-Token yang cocok dengan token sesi (H-D2) — hilang/salah
+/// → 403 JSON. POST /ingest dan POST /live tidak kena CSRF: mereka memakai
+/// auth Bearer, bukan cookie.
 /// </summary>
 public sealed class AdminAuthMiddleware
 {
@@ -184,29 +249,76 @@ public sealed class AdminAuthMiddleware
     public async Task InvokeAsync(HttpContext context)
     {
         var path = context.Request.Path.Value ?? string.Empty;
+        var method = context.Request.Method;
 
-        if (IsPublic(path, context.Request.Method)
-            || IsClientAuthenticated(path, context.Request.Method)
-            || _auth.ValidateSession(context.Request.Cookies[AdminAuthService.CookieName]))
+        if (IsPublic(path, method) || IsClientAuthenticated(path, method))
         {
             await _next(context);
             return;
         }
 
-        // Route API dashboard → 401 JSON (kontrak 401 untuk apiFetch).
-        if (path.StartsWith("/clients", StringComparison.OrdinalIgnoreCase)
-            || path.StartsWith("/config", StringComparison.OrdinalIgnoreCase)
-            || path.StartsWith("/rules", StringComparison.OrdinalIgnoreCase)
-            || path.StartsWith("/inventory", StringComparison.OrdinalIgnoreCase))
+        var sessionToken = context.Request.Cookies[AdminAuthService.CookieName];
+        if (!_auth.ValidateSession(sessionToken))
         {
-            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-            context.Response.ContentType = "application/json";
-            await context.Response.WriteAsync("""{"error":"Unauthorized"}""");
+            // Route API dashboard → 401 JSON (kontrak 401 untuk apiFetch).
+            if (IsApiPath(path))
+            {
+                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                context.Response.ContentType = "application/json";
+                await context.Response.WriteAsync("""{"error":"Unauthorized"}""");
+                return;
+            }
+
+            // Halaman / file statis → arahkan ke halaman login.
+            context.Response.Redirect("/login");
             return;
         }
 
-        // Halaman / file statis → arahkan ke halaman login.
-        context.Response.Redirect("/login");
+        // H-D2: POST state-changing di balik cookie wajib membawa
+        // X-CSRF-Token yang cocok dengan token sesi — SameSite=Lax saja
+        // tidak cukup (cookie Lax masih terkirim pada navigasi top-level).
+        if (IsCsrfProtectedPost(path, method)
+            && !_auth.ValidateCsrfToken(sessionToken, context.Request.Headers["X-CSRF-Token"].ToString()))
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            context.Response.ContentType = "application/json";
+            await context.Response.WriteAsync("""{"error":"CSRF token tidak valid."}""");
+            return;
+        }
+
+        await _next(context);
+    }
+
+    private static bool IsApiPath(string path)
+    {
+        return path.StartsWith("/clients", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith("/config", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith("/rules", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith("/inventory", StringComparison.OrdinalIgnoreCase)
+            || path.Equals("/logout", StringComparison.OrdinalIgnoreCase)
+            || path.Equals("/csrf", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsCsrfProtectedPost(string path, string method)
+    {
+        if (!HttpMethods.IsPost(method))
+        {
+            return false;
+        }
+        if (path.Equals("/rules", StringComparison.OrdinalIgnoreCase)
+            || path.Equals("/config", StringComparison.OrdinalIgnoreCase)
+            || path.Equals("/logout", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+        // POST /clients/{id}/rename dan POST /clients/{id}/config.
+        if (path.StartsWith("/clients/", StringComparison.OrdinalIgnoreCase)
+            && (path.EndsWith("/rename", StringComparison.OrdinalIgnoreCase)
+                || path.EndsWith("/config", StringComparison.OrdinalIgnoreCase)))
+        {
+            return true;
+        }
+        return false;
     }
 
     private static bool IsPublic(string path, string method)

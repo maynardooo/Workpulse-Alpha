@@ -2,6 +2,8 @@ using System.Data.Common;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using WorkPulse.Server.Models;
 
 namespace WorkPulse.Server.Storage;
@@ -30,9 +32,20 @@ public sealed class SqliteStorage : IDisposable
     /// </summary>
     private readonly object _gate = new();
     private bool _disposed;
+    private readonly ILogger<SqliteStorage> _logger;
 
+    /// <summary>Konstruktor lama (tanpa logger): log rebuild dibuang.</summary>
     public SqliteStorage(string dbPath)
+        : this(dbPath, null)
     {
+    }
+
+    /// <summary>Konstruktor dengan logger (H-S2): baris JSONL beracun yang
+    /// dilewati saat rebuild dicatat lewat logger ini.</summary>
+    public SqliteStorage(string dbPath, ILogger<SqliteStorage>? logger)
+    {
+        _logger = logger ?? NullLogger<SqliteStorage>.Instance;
+
         var dir = Path.GetDirectoryName(dbPath)!;
         Directory.CreateDirectory(dir);
 
@@ -383,24 +396,67 @@ public sealed class SqliteStorage : IDisposable
             PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
             PropertyNameCaseInsensitive = true,
             DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
-            Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower) }
+            // H-S2: tolak nilai integer (mis. "state":99) saat deserialize —
+            // pola yang sama seperti IngestEndpoint (T1). Tanpa ini, state
+            // tak dikenal lolos lalu meledak di StateToString saat insert.
+            Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower, allowIntegerValues: false) }
         };
 
-        foreach (var line in File.ReadAllLines(path))
+        var lines = File.ReadAllLines(path);
+        for (var i = 0; i < lines.Length; i++)
         {
+            var line = lines[i];
             if (string.IsNullOrWhiteSpace(line)) continue;
             try
             {
                 var activityLine = JsonSerializer.Deserialize<ActivityLine>(line, jsonOptions);
-                if (activityLine is not null)
-                    result.Add(activityLine);
+                if (activityLine is null)
+                {
+                    _logger.LogWarning("Baris JSONL dilewati di {Path}:{LineNumber}: hasil deserialize null", path, i + 1);
+                    continue;
+                }
+                if (!IsValidRebuildLine(activityLine, out var reason))
+                {
+                    _logger.LogWarning("Baris JSONL dilewati di {Path}:{LineNumber}: {Reason}", path, i + 1, reason);
+                    continue;
+                }
+                result.Add(activityLine);
             }
-            catch
+            catch (JsonException ex)
             {
-                // Baris rusak diabaikan
+                // H-S2: baris rusak dilewati + dicatat, bukan menggagalkan rebuild.
+                _logger.LogWarning(ex, "Baris JSONL dilewati di {Path}:{LineNumber}: JSON tidak valid", path, i + 1);
             }
         }
         return result;
+    }
+
+    /// <summary>
+    /// Validasi baris rebuild sebelum insert. State tak dikenal tidak boleh
+    /// mencapai StateToString (di sana ia melempar dan me-rollback seluruh
+    /// file); app/title null lolos deserialize (required hanya anotasi)
+    /// lalu kena NOT NULL di SQLite. Baris yang gagal di sini dilewati,
+    /// bukan menggagalkan rebuild.
+    /// </summary>
+    private static bool IsValidRebuildLine(ActivityLine line, out string reason)
+    {
+        if (!Enum.IsDefined(line.State))
+        {
+            reason = $"state tak dikenal: {(int)line.State}";
+            return false;
+        }
+        if (line.App is null)
+        {
+            reason = "app null";
+            return false;
+        }
+        if (line.Title is null)
+        {
+            reason = "title null";
+            return false;
+        }
+        reason = string.Empty;
+        return true;
     }
 
     public void InsertLinesBulk(string clientId, IEnumerable<ActivityLine> lines)
@@ -414,6 +470,13 @@ public sealed class SqliteStorage : IDisposable
             {
                 foreach (var line in lines)
                 {
+                    // H-S2: satu baris beracun tidak boleh me-rollback
+                    // seluruh file — lewati + catat, baris baik tetap masuk.
+                    if (!IsValidRebuildLine(line, out var reason))
+                    {
+                        _logger.LogWarning("Baris bulk dilewati untuk client {ClientId}: {Reason}", clientId, reason);
+                        continue;
+                    }
                     InsertLineInTransaction(transaction, clientId, line);
                 }
                 transaction.Commit();

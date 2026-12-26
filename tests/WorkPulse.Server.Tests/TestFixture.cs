@@ -37,6 +37,10 @@ public sealed class TestFixture : IAsyncLifetime
     public HttpClient HttpClient { get; private set; } = null!;
     public HttpClient AnonymousHttpClient { get; private set; } = null!;
 
+    /// <summary>Token CSRF sesi admin fixture (dari POST /login di
+    /// InitializeAsync) — dikirim sebagai header X-CSRF-Token di HttpClient.</summary>
+    public string TestCsrfToken { get; private set; } = string.Empty;
+
     public async Task InitializeAsync()
     {
         DataRoot = Path.Combine(Path.GetTempPath(), $"workpulse-test-{Guid.NewGuid():N}");
@@ -63,6 +67,7 @@ public sealed class TestFixture : IAsyncLifetime
         // Urutan sama seperti Program.cs: exception handler dulu, lalu auth,
         // lalu file statis, lalu endpoint.
         AppBuilder.UseGlobalExceptionHandler(app);
+        AppBuilder.UseSecurityHeaders(app);
         AppBuilder.UseAdminAuth(app);
         app.UseDefaultFiles();
         app.UseStaticFiles();
@@ -87,6 +92,13 @@ public sealed class TestFixture : IAsyncLifetime
         loginResp.EnsureSuccessStatusCode();
         var setCookie = loginResp.Headers.GetValues("Set-Cookie").First();
         HttpClient.DefaultRequestHeaders.Add("Cookie", setCookie.Split(';')[0]);
+        // CSRF (H-D2): POST state-changing wajib membawa X-CSRF-Token yang
+        // cocok dengan sesi — tempel token dari respons login di sini supaya
+        // tes lama yang POST /rules, /rename, /config tetap lolos.
+        var loginBody = await loginResp.Content.ReadAsStringAsync();
+        using var loginDoc = System.Text.Json.JsonDocument.Parse(loginBody);
+        TestCsrfToken = loginDoc.RootElement.GetProperty("csrfToken").GetString() ?? string.Empty;
+        HttpClient.DefaultRequestHeaders.Add("X-CSRF-Token", TestCsrfToken);
     }
 
     public Task DisposeAsync()
