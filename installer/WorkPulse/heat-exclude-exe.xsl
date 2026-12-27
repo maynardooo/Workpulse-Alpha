@@ -12,7 +12,7 @@
   sementara ComponentRef-nya tertinggal di ComponentGroup, linker gagal
   dengan WIX0094 (run 52121140655).
 
-  Dipakai via item HarvestDirectory di WorkPulse.Installer.wixproj
+  Dipakai via item HarvestDirectory di WorkPulse.wixproj
   (metadata Transforms), untuk KEDUA harvest (ServiceFiles memakai
   INSTALLFOLDER, AgentFiles memakai AgentFolder). Di WiX v4/v5 TIDAK ADA
   subcommand `wix heat` — jangan kembalikan langkah heat CLI.

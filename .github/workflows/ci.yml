@@ -128,8 +128,8 @@ jobs:
   # Hasil: artifact `WorkPulse-1.0.N-x64.msi` (file .msi di dalamnya bernama
   # sama), retensi 90 hari. Lihat di Actions -> run ini -> Artifacts.
   #
-  # Kontrak dengan authoring WiX (file di installer/WorkPulse.Installer/):
-  #   WorkPulse.Installer.wixproj (SDK 5.0.2, tidak masuk workpulse.sln;
+  # Kontrak dengan authoring WiX (file di installer/WorkPulse/):
+  #   WorkPulse.wixproj (SDK 5.0.2, tidak masuk workpulse.sln;
   #   berisi item HarvestDirectory + PackageReference WixToolset.Heat
   #   5.0.2), Package.wxs / Service.wxs / Agent.wxs / Config.wxs,
   #   heat-exclude-exe.xsl. Daftar file publish (grup ServiceFiles /
@@ -179,12 +179,12 @@ jobs:
       - name: Publish Service
         env:
           VERSION: ${{ steps.version.outputs.version }}
-        run: dotnet publish src/WorkPulse.Service -c Release -r win-x64 --self-contained -o installer/WorkPulse.Installer/publish/service /p:Version=$env:VERSION /p:AssemblyVersion=$env:VERSION /p:FileVersion=$env:VERSION
+        run: dotnet publish src/WorkPulse.Service -c Release -r win-x64 --self-contained -o installer/WorkPulse/publish/service /p:Version=$env:VERSION /p:AssemblyVersion=$env:VERSION /p:FileVersion=$env:VERSION
 
       - name: Publish Agent
         env:
           VERSION: ${{ steps.version.outputs.version }}
-        run: dotnet publish src/WorkPulse.Agent -c Release -r win-x64 --self-contained -o installer/WorkPulse.Installer/publish/agent /p:Version=$env:VERSION /p:AssemblyVersion=$env:VERSION /p:FileVersion=$env:VERSION
+        run: dotnet publish src/WorkPulse.Agent -c Release -r win-x64 --self-contained -o installer/WorkPulse/publish/agent /p:Version=$env:VERSION /p:AssemblyVersion=$env:VERSION /p:FileVersion=$env:VERSION
 
       # Build MSI — Heat (WixToolset.Heat, HarvestDirectory di .wixproj)
       # jalan otomatis di dalam langkah ini; tidak ada langkah heat
@@ -192,15 +192,15 @@ jobs:
       - name: Build MSI
         env:
           VERSION: ${{ steps.version.outputs.version }}
-        run: dotnet build installer/WorkPulse.Installer/WorkPulse.Installer.wixproj -c Release -p:WorkPulseVersion=$env:VERSION -p:PublishServiceDir="$env:GITHUB_WORKSPACE\installer\WorkPulse.Installer\publish\service" -p:PublishAgentDir="$env:GITHUB_WORKSPACE\installer\WorkPulse.Installer\publish\agent"
+        run: dotnet build installer/WorkPulse/WorkPulse.wixproj -c Release -p:WorkPulseVersion=$env:VERSION -p:PublishServiceDir="$env:GITHUB_WORKSPACE\installer\WorkPulse\publish\service" -p:PublishAgentDir="$env:GITHUB_WORKSPACE\installer\WorkPulse\publish\agent"
 
       - name: Siapkan artifact MSI
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          $msi = Get-ChildItem installer/WorkPulse.Installer/bin/Release -Recurse -Filter *.msi -File |
+          $msi = Get-ChildItem installer/WorkPulse/bin/Release -Recurse -Filter *.msi -File |
             Select-Object -First 1
-          if (-not $msi) { throw 'Tidak ada .msi hasil build di installer/WorkPulse.Installer/bin/Release' }
+          if (-not $msi) { throw 'Tidak ada .msi hasil build di installer/WorkPulse/bin/Release' }
           New-Item -ItemType Directory -Force -Path msi-artifact | Out-Null
           $dest = "msi-artifact/WorkPulse-$env:VERSION-x64.msi"
           Copy-Item $msi.FullName $dest

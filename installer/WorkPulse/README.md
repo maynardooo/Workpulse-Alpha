@@ -47,7 +47,7 @@ Tanpa stempel, `agent_version` tetap `1.0.0.0` dan mekanisme update
 Job `build-msi` di `.github/workflows/ci.yml` (`windows-latest`):
 
 1. Publish Service + Agent self-contained `win-x64` dengan stempel versi
-   ke `installer/WorkPulse.Installer/publish/service` dan
+   ke `installer/WorkPulse/publish/service` dan
    `.../publish/agent`.
 2. `dotnet build` proyek ini dengan properti:
    `-p:WorkPulseVersion=1.0.N -p:PublishServiceDir=... -p:PublishAgentDir=...`
@@ -63,17 +63,17 @@ Job `build-msi` di `.github/workflows/ci.yml` (`windows-latest`):
 # Dari root repo, di PowerShell (Windows):
 dotnet publish src/WorkPulse.Service -c Release -r win-x64 --self-contained `
   /p:Version=1.0.40 /p:AssemblyVersion=1.0.40 /p:FileVersion=1.0.40 `
-  -o installer/WorkPulse.Installer/publish/service
+  -o installer/WorkPulse/publish/service
 dotnet publish src/WorkPulse.Agent -c Release -r win-x64 --self-contained `
   /p:Version=1.0.40 /p:AssemblyVersion=1.0.40 /p:FileVersion=1.0.40 `
-  -o installer/WorkPulse.Installer/publish/agent
+  -o installer/WorkPulse/publish/agent
 
 # TIDAK perlu `dotnet tool install wix` dan TIDAK ADA perintah `wix heat`:
 # harvesting jalan otomatis di dalam `dotnet build` (HarvestDirectory).
-dotnet build installer/WorkPulse.Installer/WorkPulse.Installer.wixproj `
+dotnet build installer/WorkPulse/WorkPulse.wixproj `
   -p:WorkPulseVersion=1.0.40 `
-  -p:PublishServiceDir="$PWD\installer\WorkPulse.Installer\publish\service" `
-  -p:PublishAgentDir="$PWD\installer\WorkPulse.Installer\publish\agent"
+  -p:PublishServiceDir="$PWD\installer\WorkPulse\publish\service" `
+  -p:PublishAgentDir="$PWD\installer\WorkPulse\publish\agent"
 ```
 
 ## Layout instalasi
