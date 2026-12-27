@@ -102,7 +102,7 @@ via Named Pipe.
 
 ## 5. Collection dan Agent (User Session)
 
-`WindowsMonitoringCollector` mengisolasi Win32 API:
+`WindowsActivityCollector` mengisolasi Win32 API:
 
 - `GetForegroundWindow` serta query proses/judul jendela;
 - `GetLastInputInfo` untuk idle (durasi sejak input terakhir);
@@ -283,7 +283,7 @@ Pipe ACL (P/Invoke `CreateNamedPipe` dengan `SECURITY_ATTRIBUTES`):
 src/WorkPulse.Agent/
 ├── Program.cs                    # Loop state-transition, debounce 2 detik
 ├── AgentObservation.cs           # Record: observasi dari collector
-├── WindowsMonitoringCollector.cs # Win32: foreground window + GetLastInputInfo
+├── WindowsActivityCollector.cs # Win32: foreground window + GetLastInputInfo
 ├── Ipc/
 │   ├── StateTransitionSender.cs  # IPC client: hello + state_transition
 │   └── LengthPrefixedFraming.cs  # Framing: 4-byte length-prefixed

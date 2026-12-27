@@ -64,7 +64,7 @@ Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
 
 try
 {
-    var collector = new WindowsMonitoringCollector(Log.Logger);
+    var collector = new WindowsActivityCollector(Log.Logger);
     var sender = new StateTransitionSender(
         pipeName: $"WorkPulse.Agent.{Process.GetCurrentProcess().SessionId}",
         log: msg => Log.Information("[service-pipe] {Message}", msg));
@@ -114,7 +114,7 @@ finally
 /// Tidak ada polling per detik.
 /// </summary>
 async Task ObservationLoopAsync(
-    WindowsMonitoringCollector collector,
+    WindowsActivityCollector collector,
     StateTransitionSender sender,
     TransitionQueue queue,
     CancellationToken cancellationToken)

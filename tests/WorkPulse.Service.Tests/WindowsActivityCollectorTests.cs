@@ -7,12 +7,12 @@ using Xunit;
 namespace WorkPulse.Service.Tests;
 
 /// <summary>
-/// Pengujian <see cref="WindowsMonitoringCollector"/>.
+/// Pengujian <see cref="WindowsActivityCollector"/>.
 /// Semua test di kelas ini memerlukan Windows (P/Invoke user32.dll) dan
 /// akan di-skip pada platform non-Windows (Linux/CI).
 /// </summary>
 [SupportedOSPlatform("windows")]
-public sealed class WindowsMonitoringCollectorTests
+public sealed class WindowsActivityCollectorTests
 {
     private static bool IsWindows => RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
 
@@ -28,7 +28,7 @@ public sealed class WindowsMonitoringCollectorTests
         if (!IsWindows)
             return; // Skip test on non-Windows platforms
 
-        var collector = new WindowsMonitoringCollector();
+        var collector = new WindowsActivityCollector();
 
         // Act: CaptureAsync selesai synchronously (ValueTask).
         var result = collector.CaptureAsync(System.Threading.CancellationToken.None);
@@ -47,7 +47,7 @@ public sealed class WindowsMonitoringCollectorTests
         if (!IsWindows)
             return; // Skip test on non-Windows platforms
 
-        var collector = new WindowsMonitoringCollector();
+        var collector = new WindowsActivityCollector();
         Assert.Equal(0, collector.CaptureTimeoutCount);
     }
 
@@ -65,7 +65,7 @@ public sealed class WindowsMonitoringCollectorTests
         if (!IsWindows)
             return; // Skip test on non-Windows platforms
 
-        var collector = new WindowsMonitoringCollector(
+        var collector = new WindowsActivityCollector(
             readTitle: static (_, _) => throw new Win32Exception(1460, "timeout simulasi"));
 
         var obs = await collector.CaptureAsync(System.Threading.CancellationToken.None);

@@ -13,7 +13,7 @@ namespace WorkPulse.Agent;
 /// Mengumpulkan observasi aktivitas lokal: foreground window, idle time,
 /// dan sinyal meeting. Digunakan oleh WorkPulse Agent v2 (state-transition).
 /// </summary>
-public sealed class WindowsMonitoringCollector
+public sealed class WindowsActivityCollector
 {
     private const int CaptureTimeoutMilliseconds = 3000;
 
@@ -32,7 +32,7 @@ public sealed class WindowsMonitoringCollector
 
     /// <param name="logger">Logger opsional (Serilog Agent); bila null, tidak ada log.</param>
     /// <param name="readTitle">Pembaca judul jendela (untuk test); bila null, pakai SendMessageTimeout.</param>
-    public WindowsMonitoringCollector(Serilog.ILogger? logger = null, Func<IntPtr, uint, string>? readTitle = null)
+    public WindowsActivityCollector(Serilog.ILogger? logger = null, Func<IntPtr, uint, string>? readTitle = null)
     {
         _logger = logger;
         _readTitle = readTitle ?? ReadWindowTitleWithTimeout;
