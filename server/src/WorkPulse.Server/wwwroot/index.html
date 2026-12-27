@@ -13,7 +13,7 @@
   <span id="healthDot" class="health-dot">Server OK</span>
 </div>
 <nav class="topnav" aria-label="Navigasi utama">
-  <a class="topnav-link active" href="index.html" data-nav="dashboard">Dashboard</a>
+  <a class="topnav-link active" href="index.html" data-nav="dashboard" aria-current="page">Dashboard</a>
   <a class="topnav-link" href="laporan.html" data-nav="laporan">Laporan</a>
   <a class="topnav-link" href="pc-agent.html" data-nav="pc-agent">PC &amp; Agent</a>
 </nav>
@@ -52,7 +52,6 @@
 
 <!-- ============ MAIN ============ -->
 <main class="main">
-  <div class="ticks" aria-hidden="true"><span>| 0</span><span>|</span><span>|</span><span>|</span><span>| 6</span><span>|</span><span>|</span><span>|</span><span>| 12</span><span>|</span><span>|</span><span>|</span><span>| 18</span><span>|</span><span>|</span><span>|</span><span>| 24</span></div>
   <div id="ptr" class="ptr"><span id="ptrText">↓ Tarik untuk memuat ulang</span></div>
   <header class="topbar">
     <div class="crumb"><span class="crumb-path">Pages&nbsp;&nbsp;/&nbsp;&nbsp;Dashboard</span><h1>Denyut kantor hari ini.</h1><p class="sub">Status live per PC — diperbarui tiap 2 detik</p></div>
@@ -120,13 +119,13 @@
   <section class="grid-row">
     <div class="card clients-card">
       <div class="card-head">
-        <div><div class="card-title">PC / Klien</div><div class="card-sub">Klik baris untuk melihat timeline · % aktif dari total tercatat</div></div>
+        <div><div class="card-title">PC / Klien</div><div class="card-sub">Klik baris untuk melihat timeline · skor sama dengan Laporan</div></div>
         <span class="chip" id="clientsCount">0 PC</span>
       </div>
       <div class="clients-cards" id="clientsCards"></div>
       <button class="view-toggle" id="clientsViewToggle">Lihat sebagai tabel</button>
       <div class="tbl-wrap"><table class="tbl">
-        <thead><tr><th>PC</th><th>IP</th><th>Status</th><th>Status live</th><th>Aktivitas terakhir</th><th>Aktif hari ini</th><th>% aktif</th></tr></thead>
+        <thead><tr><th>PC</th><th>IP</th><th>Status</th><th>Status live</th><th>Aktivitas terakhir</th><th>Aktif hari ini</th><th>Skor</th></tr></thead>
         <tbody id="clientsBody"></tbody>
       </table></div>
     </div>

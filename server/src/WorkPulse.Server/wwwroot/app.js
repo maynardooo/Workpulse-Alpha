@@ -44,6 +44,22 @@ let state = { clients: [], discovered: [], timelines: {}, live: {}, rules: null,
 function wibDate(d = new Date()) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 }
+/* Tanggal TAMPIL selalu DD/MM/YYYY (WIB) — item 6 Ziko: format Amerika
+   MM/DD/YYYY dilarang di semua teks tampilan. wibDate() tetap YYYY-MM-DD:
+   itu nilai API (?date=) + input type="date", bukan teks tampilan.
+   fmtDateID: string "YYYY-MM-DD" -> "DD/MM/YYYY". fmtDateWib: Date ->
+   "DD/MM/YYYY" WIB. Jam TIDAK diubah (tetap formatter id-ID yang ada). */
+function fmtDateWib(d) {
+  return new Intl.DateTimeFormat("id-ID", { timeZone: TZ, day: "2-digit", month: "2-digit", year: "numeric" }).format(d instanceof Date ? d : new Date(d));
+}
+function fmtDateID(isoDate) {
+  if (!isoDate) return "—";
+  const m = String(isoDate).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return m[3] + "/" + m[2] + "/" + m[1];
+  const d = new Date(isoDate);
+  if (isNaN(d.getTime())) return String(isoDate);
+  return fmtDateWib(d);
+}
 function wibTime(iso) {
   return new Intl.DateTimeFormat("id-ID", { timeZone: TZ, hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 }
@@ -52,14 +68,14 @@ function wibTimeSec(iso) {
   return new Intl.DateTimeFormat("id-ID", { timeZone: TZ, hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(new Date(iso));
 }
 /* Sejak kapan (WIB, 24 jam): hari ini -> "HH:MM", kemarin -> "kemarin HH:MM",
-   lebih lama -> "12 Des 2026 HH:MM". Dipakai kartu "Agent bermasalah". */
+   lebih lama -> "12/12/2026 HH:MM" (DD/MM/YYYY, item 6 Ziko). Dipakai kartu "Agent bermasalah". */
 function sinceText(tsMs) {
   const d = new Date(tsMs);
   const time = new Intl.DateTimeFormat("id-ID", { timeZone: TZ, hour: "2-digit", minute: "2-digit" }).format(d);
   const day = wibDate(d);
   if (day === wibDate()) return time;
   if (day === wibDate(new Date(Date.now() - 86400000))) return "kemarin " + time;
-  return new Intl.DateTimeFormat("id-ID", { timeZone: TZ, day: "numeric", month: "short", year: "numeric" }).format(d) + " " + time;
+  return fmtDateWib(d) + " " + time;
 }
 function fmtDur(sec) {
   sec = Math.max(0, Math.round(sec));
@@ -301,12 +317,25 @@ function statusPill(c) {
   return '<span class="pill ' + HEALTH_PILL_CLASS[h.status] + '">' + h.label + "</span>" + reason;
 }
 
+/* Skor produktivitas per PC — RUMUS SAMA DENGAN LAPORAN (item 7 Ziko):
+   category.js computeMetrics: skor = min(100, round((kerja + rapat +
+   pelatihan) / detikJamKerja * 100)); detikJamKerja = workMinutesPerDay
+   x 1 hari x 1 PC (Dashboard satu hari, satu baris = satu PC).
+   RUMUS LAMA (salah, menyesatkan): pct = aktif(state 2) / total tercatat
+   semua state seharian — penyebutnya bisa ~24 jam (termasuk tidur/
+   shutdown/idle), jadi PC yang kerja 15 menit dari 24 jam tercatat tampil
+   "1%". Tanpa aturan/kategori, skor null -> "—" (sama seperti Laporan),
+   bukan 0% dan bukan tebakan. */
 function clientStats(c) {
   const tl = state.timelines[c.client_id] || [];
   const last = tl.length ? tl[tl.length - 1] : null;
   const act = sumByState(tl, [2]);
   const tot = tl.reduce((a, r) => a + (r.dur || 0), 0);
-  const pct = tot ? Math.round((act / tot) * 100) : 0;
+  let pct = null;
+  if (window.WorkPulseCategory && state.rules) {
+    const perDay = (state.rules.workHours && state.rules.workHours.workMinutesPerDay) || 480;
+    pct = WorkPulseCategory.computeMetrics(tl, state.rules, { workMinutes: perDay }).score;
+  }
   const isOnline = healthOf(c).status === "online";
   const status = statusPill(c);
   return { tl, last, act, tot, pct, isOnline, status };
@@ -402,7 +431,7 @@ function render() {
         '<div class="ft stale-note">' + esc(lastSeenTxt) + (h.reason ? " · " + esc(h.reason) : "") + "</div></div></div>";
     }
     const elapsed = fmtDur(Math.floor((Date.now() - new Date(l.since).getTime()) / 1000));
-    // Penanda live Bekerja / Tidak bekerja / Belum dikategorikan (Toshi 13:52).
+    // Penanda live Bekerja / Non-produktif / Belum dikategorikan (Toshi 13:52).
     // Hanya bila ada snapshot live segar; baris "tidak live" tidak dapat pill.
     let workPill = "";
     if (window.WorkPulseCategory && state.rules) {
@@ -411,8 +440,10 @@ function render() {
       workPill = ' <span class="work-pill ' + cls + '">' + w + "</span>";
     }
     return '<div class="live-now-row"><span class="smark" style="color:' + stateColor(l.state) + '" aria-hidden="true">' + stateShape(l.state) + "</span>" +
+      // DESIGN.md: judul jendela HANYA di tampilan detail — panel Sekarang
+      // (ringkasan) menampilkan nama aplikasi saja, tanpa judul.
       '<div class="feed-body"><b>' + esc(host) + "</b>" + workPill + " · " + STATE_NAMES[l.state] + " · <b>" + esc(l.app || "—") + "</b>" + hostSub +
-      '<div class="ft">' + esc(l.title || "") + "</div></div>" +
+      "</div>" +
       '<span class="feed-time">sejak ' + wibTime(l.since) + "<br>" + elapsed + "</span></div>";
   }).join("");
   els.liveNow.innerHTML = liveRows || '<div class="empty">Belum ada data hari ini. PC akan muncul setelah agen pertama kali melapor.</div>';
@@ -444,12 +475,12 @@ function render() {
   if (!editingInTable) {
     els.clientsBody.innerHTML = shown.length ? shown.map((c) => {
       const s = clientStats(c);
-      const lastAct = s.last
-        ? "<b>" + esc(s.last.app || "—") + "</b><br><span style='font-size:12px'>" + esc((s.last.title || "").slice(0, 48)) + "</span>"
-        : "—";
+      // Kolom "Aktivitas terakhir": hanya nama aplikasi (DESIGN.md —
+      // judul jendela hanya di tampilan detail, bukan ringkasan).
+      const lastAct = s.last ? "<b>" + esc(s.last.app || "—") + "</b>" : "—";
       return '<tr class="clickable' + (state.selected === c.client_id ? " selected" : "") + (state.filterPc === c.client_id ? " filtered" : "") + '" data-cid="' + esc(c.client_id) + '">' +
         "<td>" + clientNameCell(c) + "</td><td>" + esc(c.lan_ip || "—") + "</td><td>" + s.status + "</td><td>" + liveWorkCell(c) + "</td><td>" + lastAct + "</td>" +
-        "<td>" + fmtDur(s.act) + '</td><td><span class="pct-num">' + s.pct + "%</span></td></tr>";
+        "<td>" + fmtDur(s.act) + '</td><td><span class="pct-num">' + (s.pct === null ? "—" : s.pct + "%") + "</span></td></tr>";
     }).join("") : '<tr><td colspan="7"><div class="empty">' + (clients.length ? "Tidak ada PC yang cocok." : "Belum ada data hari ini. PC akan muncul setelah agen pertama kali melapor.") + "</div></td></tr>";
     els.clientsBody.querySelectorAll("tr.clickable").forEach((tr) =>
       tr.addEventListener("click", () => { if (state.renaming) return; selectClient(tr.dataset.cid); }));
@@ -462,7 +493,7 @@ function render() {
       return '<div class="device-card' + (state.selected === c.client_id ? " selected" : "") + (state.filterPc === c.client_id ? " filtered" : "") + '" data-cid="' + esc(c.client_id) + '">' +
         '<div class="dc-top"><b>' + esc(effName(c)) + "</b>" + s.status + '<span class="chev"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6" /></svg></span></div>' +
         '<div class="dc-sub">' + (hasAlias(c) ? esc(c.hostname) + " · " : "") + esc(c.lan_ip || "—") + (s.last ? " · " + esc(s.last.app || "—") : "") + "</div>" +
-        '<div class="dc-meta"><span>Aktif hari ini <b>' + fmtDur(s.act) + "</b> · " + s.pct + "%</span></div>" +
+        '<div class="dc-meta"><span>Skor <b>' + (s.pct === null ? "—" : s.pct + "%") + "</b> · aktif hari ini " + fmtDur(s.act) + "</span></div>" +
         "</div>";
     }).join("") : '<div class="empty">' + (clients.length ? "Tidak ada PC yang cocok." : "Belum ada data hari ini. PC akan muncul setelah agen pertama kali melapor.") + "</div>";
     cardsEl.querySelectorAll(".device-card").forEach((el) =>
@@ -491,8 +522,10 @@ function render() {
     const stShape = stateShape(st);
     const host = effName(clients.find((c) => c.client_id === r.client_id) || { client_id: r.client_id });
     return '<div class="feed-item' + (fresh ? " fresh" : "") + '"><span class="smark" style="color:' + stColor + '" aria-hidden="true">' + stShape + "</span>" +
+      // DESIGN.md: judul jendela HANYA di tampilan detail — feed Aktivitas
+      // Terakhir (ringkasan) menampilkan aplikasi + status + waktu saja.
       '<div class="feed-body"><b>' + esc(host) + "</b> · " + stName + " · <b>" + esc(r.app || "—") + "</b>" +
-      '<div class="ft">' + esc(r.title || "") + '</div></div><span class="feed-time">' + wibTime(r.end) + "<br>" + fmtDur(r.dur) + "</span></div>";
+      '</div><span class="feed-time">' + wibTime(r.end) + "<br>" + fmtDur(r.dur) + "</span></div>";
   }).join("") : '<div class="empty">Belum ada data hari ini. PC akan muncul setelah agen pertama kali melapor.</div>';
   state.feedPrimed = true;
 
@@ -511,7 +544,7 @@ function renderDetail() {
   if (!c) { els.detailCard.hidden = true; return; }
   const tl = state.timelines[c.client_id] || [];
   els.detailTitle.textContent = "Timeline — " + effName(c);
-  els.detailSub.textContent = state.date + " · " + tl.length + " interval · " + fmtDur(tl.reduce((a, r) => a + (r.dur || 0), 0)) + (hasAlias(c) ? " · " + c.hostname : "");
+  els.detailSub.textContent = fmtDateID(state.date) + " · " + tl.length + " interval · " + fmtDur(tl.reduce((a, r) => a + (r.dur || 0), 0)) + (hasAlias(c) ? " · " + c.hostname : "");
   const chips = STATE_NAMES.map((n, i) => {
     const sec = sumByState(tl, [i]);
     return sec ? '<span class="chip st-' + i + '">' + n + ": <b>" + fmtDur(sec) + "</b></span>" : "";

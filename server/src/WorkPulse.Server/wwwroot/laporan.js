@@ -60,6 +60,22 @@ let state = {
 function wibDate(d = new Date()) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 }
+/* Tanggal TAMPIL selalu DD/MM/YYYY (WIB) — item 6 Ziko: format Amerika
+   MM/DD/YYYY dilarang di semua teks tampilan. wibDate() tetap YYYY-MM-DD:
+   itu nilai API (?date=) + input type="date", bukan teks tampilan.
+   fmtDateID: string "YYYY-MM-DD" -> "DD/MM/YYYY". fmtDateWib: Date ->
+   "DD/MM/YYYY" WIB. Jam TIDAK diubah (tetap formatter id-ID yang ada). */
+function fmtDateWib(d) {
+  return new Intl.DateTimeFormat("id-ID", { timeZone: TZ, day: "2-digit", month: "2-digit", year: "numeric" }).format(d instanceof Date ? d : new Date(d));
+}
+function fmtDateID(isoDate) {
+  if (!isoDate) return "—";
+  const m = String(isoDate).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return m[3] + "/" + m[2] + "/" + m[1];
+  const d = new Date(isoDate);
+  if (isNaN(d.getTime())) return String(isoDate);
+  return fmtDateWib(d);
+}
 function wibTime(iso) {
   return new Intl.DateTimeFormat("id-ID", { timeZone: TZ, hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 }
@@ -386,7 +402,7 @@ function render() {
   if (state.rules) {
     const wh = state.rules.workHours || {};
     els.rulesLine.innerHTML = "Aturan <b>" + esc(state.rules.version || "—") + "</b> berlaku sejak <b>" +
-      esc(state.rules.effectiveDate || "—") + "</b> · Jam kerja <b>" +
+      esc(fmtDateID(state.rules.effectiveDate)) + "</b> · Jam kerja <b>" +
       esc(wh.start || "08:00") + "–" + esc(wh.end || "17:00") + "</b>" +
       (wh.breakStart ? " (istirahat " + esc(wh.breakStart) + "–" + esc(wh.breakEnd || "") + ")" : "") +
       " · Rapat dihitung kerja penuh · Media tidak pernah masuk skor";
@@ -482,7 +498,7 @@ function render() {
   }
   if (busiest) {
     els.statHariTersibuk.textContent = new Intl.DateTimeFormat("id-ID", { timeZone: TZ, weekday: "long" }).format(new Date(busiest.day + "T12:00:00+07:00"));
-    els.statHariTersibukSub.textContent = busiest.day + " · " + fmtDur(busiest.sec) + " kerja";
+    els.statHariTersibukSub.textContent = fmtDateID(busiest.day) + " · " + fmtDur(busiest.sec) + " kerja";
   } else {
     els.statHariTersibuk.textContent = "—";
     els.statHariTersibukSub.textContent = "belum ada interval pada rentang ini";
@@ -588,13 +604,13 @@ function renderTrend() {
   els.trendEmpty.hidden = true;
   // Padanan tabel/teks untuk chart (DESIGN §6) + ringkasan tren.
   els.trendAltBody.innerHTML = points.map((p, i) =>
-    "<tr><td><b>" + esc(days[i]) + "</b></td><td>" + (p.y === null ? "—" : p.y + "%") + "</td></tr>"
+    "<tr><td><b>" + esc(fmtDateID(days[i])) + "</b></td><td>" + (p.y === null ? "—" : p.y + "%") + "</td></tr>"
   ).join("");
   const filledSorted = filled.slice().sort((a, b) => a.y - b.y);
   els.trendNote.textContent = "Skor tertinggi " + filledSorted[filledSorted.length - 1].y + "% pada " +
-    new Intl.DateTimeFormat("id-ID", { timeZone: TZ, day: "2-digit", month: "short" }).format(new Date(filledSorted[filledSorted.length - 1].x)) +
+    fmtDateWib(new Date(filledSorted[filledSorted.length - 1].x)) +
     " · terendah " + filledSorted[0].y + "% pada " +
-    new Intl.DateTimeFormat("id-ID", { timeZone: TZ, day: "2-digit", month: "short" }).format(new Date(filledSorted[0].x)) + ".";
+    fmtDateWib(new Date(filledSorted[0].x)) + ".";
   els.trendNote.style.display = "block";
   if (typeof ApexCharts === "undefined") {
     els.trendChart.innerHTML = '<div class="empty">Grafik tidak dapat dimuat — apexcharts.min.js tidak ditemukan. <button class="btn-retry" type="button" data-retry="1">Coba lagi</button></div>';
@@ -612,11 +628,12 @@ function renderTrend() {
     grid: { borderColor: theme.grid, strokeDashArray: 4, padding: { top: 4, right: 10, bottom: 0, left: 6 } },
     xaxis: {
       type: "datetime",
-      labels: { style: { colors: theme.label, fontSize: "11px" }, datetimeFormatter: { day: "dd MMM" }, datetimeUTC: false },
+      /* Sumbu + tooltip tanggal DD/MM (item 6 Ziko): "27/12", bukan "27 Dec". */
+      labels: { style: { colors: theme.label, fontSize: "11px" }, datetimeFormatter: { day: "dd/MM" }, datetimeUTC: false },
       axisBorder: { show: false }, axisTicks: { show: false },
     },
     yaxis: { min: 0, max: 100, tickAmount: 4, labels: { style: { colors: theme.label, fontSize: "11px" }, formatter: (v) => v + "%" } },
-    tooltip: { theme: "dark", intersect: false, x: { format: "dd MMM yyyy" }, y: { formatter: (v) => (v === null || v === undefined ? "tidak ada data" : v + "%") } },
+    tooltip: { theme: "dark", intersect: false, x: { format: "dd/MM/yyyy" }, y: { formatter: (v) => (v === null || v === undefined ? "tidak ada data" : v + "%") } },
     noData: { text: "Belum ada data", style: { color: theme.label, fontSize: "13px" } },
   };
   if (!state.trendChart) { state.trendChart = new ApexCharts(els.trendChart, options); state.trendChart.render(); }
@@ -829,8 +846,8 @@ function renderDetail(intervals, clients) {
     .sort((a, b) => new Date(b.start) - new Date(a.start))
     .slice(0, 100);
   els.detailSub.textContent = state.days.length === 1
-    ? state.days[0] + " · " + intervals.length + " interval" + (intervals.length > 100 ? " (ditampilkan 100 terbaru)" : "")
-    : state.days[0] + " s/d " + state.days[state.days.length - 1] + " · " + intervals.length + " interval" + (intervals.length > 100 ? " (ditampilkan 100 terbaru)" : "");
+    ? fmtDateID(state.days[0]) + " · " + intervals.length + " interval" + (intervals.length > 100 ? " (ditampilkan 100 terbaru)" : "")
+    : fmtDateID(state.days[0]) + " s/d " + fmtDateID(state.days[state.days.length - 1]) + " · " + intervals.length + " interval" + (intervals.length > 100 ? " (ditampilkan 100 terbaru)" : "");
   els.detailCount.textContent = rows.length + " aktivitas";
   els.detailBody.innerHTML = rows.length ? rows.map((r) => {
     const cat = CAT.categorize(r, state.rules);
@@ -847,9 +864,11 @@ const CAT_OPTIONS = [
   ["belum-dikategorikan", "Belum dikategorikan"],
 ];
 const CAT_LABEL = Object.fromEntries(CAT_OPTIONS);
+/* "Terakhir terlihat" inventaris: DD/MM/YYYY HH:MM (item 6 Ziko) —
+   sebelumnya "27 Des 16:42". Jam tetap formatter id-ID yang sama. */
 function fmtDateTime(iso) {
   if (!iso) return "—";
-  return new Intl.DateTimeFormat("id-ID", { timeZone: TZ, day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+  return fmtDateWib(new Date(iso)) + " " + wibTime(iso);
 }
 /* H-D2: POST state-changing di halaman ini (POST /rules dan
    POST /clients/{id}/rename). Token CSRF diambil dari GET /csrf via

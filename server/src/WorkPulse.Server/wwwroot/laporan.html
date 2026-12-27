@@ -105,8 +105,11 @@
 /* Judul halaman serif seperti prototipe; sub-judul tenang. */
 .page-title-serif { font-family: Georgia, "Times New Roman", serif; font-size: 34px; font-weight: 600; line-height: 1.25; letter-spacing: -0.3px; color: var(--text); margin: 0; }
 .page-sub { font-size: 13px; color: var(--body); margin: 6px 0 0; }
-/* Kaki sidebar: brand + tempat, mengikuti prototipe. */
-.sidebar-foot { margin-top: auto; padding: 16px 12px 0; font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--label); line-height: 1.9; }
+/* Kaki sidebar: brand + tempat, mengikuti prototipe — 2 baris rapi.
+   Sama seperti styles.css: letter-spacing .14em membuat tiap frasa
+   membungkus (lebar sidebar hanya 186px); letter-spacing 0 + tanpa
+   padding dalam + nowrap = nama di baris 1, Kabupaten di baris 2. */
+.sidebar-foot { margin-top: auto; padding: 16px 0 0; font-size: 10px; letter-spacing: 0; text-transform: uppercase; color: var(--label); line-height: 1.8; white-space: nowrap; }
 .sidebar-foot .copy { font-size: 14px; color: var(--text); letter-spacing: 0; }
 /* Indikator Live / polling gagal (DESIGN §7 butir 5). */
 .live-badge { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 500; color: var(--body); white-space: nowrap; }
@@ -151,7 +154,7 @@
 </div>
 <nav class="topnav" aria-label="Navigasi utama">
   <a class="topnav-link" href="index.html" data-nav="dashboard">Dashboard</a>
-  <a class="topnav-link active" href="laporan.html" data-nav="laporan">Laporan</a>
+  <a class="topnav-link active" href="laporan.html" data-nav="laporan" aria-current="page">Laporan</a>
   <a class="topnav-link" href="pc-agent.html" data-nav="pc-agent">PC &amp; Agent</a>
 </nav>
 <div class="backdrop" id="backdrop"></div>

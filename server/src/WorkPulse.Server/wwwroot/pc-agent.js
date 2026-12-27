@@ -43,8 +43,9 @@ function setHealth(ok) {
 const timeFmt = new Intl.DateTimeFormat('id-ID', {
   timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', hour12: false,
 });
-const dayFmt = new Intl.DateTimeFormat('id-ID', {
-  timeZone: 'Asia/Jakarta', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false,
+/* Tanggal tampil DD/MM/YYYY (item 6 Ziko) — jam tetap timeFmt di atas. */
+const dateFmt = new Intl.DateTimeFormat('id-ID', {
+  timeZone: 'Asia/Jakarta', day: '2-digit', month: '2-digit', year: 'numeric',
 });
 
 function parseTime(iso) {
@@ -53,7 +54,8 @@ function parseTime(iso) {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
-/* "baru saja" / "12 menit lalu" / "kemarin 16:42" / "12 Jan 16:42". */
+/* "baru saja" / "12 menit lalu" / "kemarin 16:42" / "12/01/2026 16:42"
+   (DD/MM/YYYY, item 6 Ziko — sebelumnya "12 Jan 16:42"). */
 function formatSince(iso) {
   const d = parseTime(iso);
   if (!d) return '—';
@@ -70,7 +72,7 @@ function formatSince(iso) {
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
   if (d.toDateString() === yesterday.toDateString()) return 'kemarin ' + timeFmt.format(d);
-  return dayFmt.format(d);
+  return dateFmt.format(d) + ' ' + timeFmt.format(d);
 }
 
 function isTodayWib(iso) {

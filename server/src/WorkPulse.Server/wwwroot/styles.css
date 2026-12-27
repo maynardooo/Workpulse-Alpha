@@ -104,10 +104,19 @@ button, select, input { -webkit-tap-highlight-color: transparent; }
 .brand em { font-style: normal; color: var(--primary); }
 .place { font-family: var(--mono); font-size: 10px; letter-spacing: .18em; text-transform: uppercase; color: var(--ink-subtle); }
 .contour-decor { position: absolute; right: -70px; bottom: -40px; width: 260px; opacity: .5; pointer-events: none; }
+/* Kaki sidebar — 2 baris rapi, bukan 4 baris acak (perbaikan 2026-12-27).
+   Hitungan lebar: sidebar 218px − padding 2×16px = 186px tersedia. Mono
+   10px = 6px/karakter: baris 1 "© 2026 ADALBERT MAYHARD TIWA" = © 14px
+   (~8,4px) + 28×6px ≈ 176px; baris 2 "KABUPATEN KEPULAUAN SANGIHE" =
+   26×6px = 156px — keduanya muat HANYA bila letter-spacing .14em
+   (7,4px/karakter → ~216px) dan padding dalam 2×12px dihapus. Karena itu
+   letter-spacing 0, padding 0, dan white-space: nowrap supaya frasa tidak
+   pernah membungkus di tengah. Berlaku untuk huruf mono standar (advance
+   0,6em: JetBrains Mono, ui-monospace, Menlo, Consolas). */
 .sidebar-foot {
   margin-top: auto; position: relative; z-index: 1;
-  font-family: var(--mono); font-size: 10px; letter-spacing: .14em; text-transform: uppercase;
-  color: var(--ink-subtle); line-height: 1.9; padding: 0 12px;
+  font-family: var(--mono); font-size: 10px; letter-spacing: 0; text-transform: uppercase;
+  color: var(--ink-subtle); line-height: 1.8; padding: 0; white-space: nowrap;
 }
 .sidebar-foot .copy { font-size: 14px; color: var(--ink); }
 .logo-mark {
@@ -141,12 +150,10 @@ button, select, input { -webkit-tap-highlight-color: transparent; }
 
 /* ---------- Main ---------- */
 .main { flex: 1; min-width: 0; max-width: 1440px; margin-inline: auto; position: relative; z-index: 1; padding: 24px 24px 16px; }
-/* Ticks jam di atas main, seperti prototipe. */
-.ticks {
-  display: flex; justify-content: space-between; color: var(--ink-subtle);
-  font-family: var(--mono); font-size: 10px;
-  border-bottom: 1px solid var(--hairline); padding-bottom: 6px; margin-bottom: 22px;
-}
+/* .ticks (penggaris jam prototipe) DIHAPUS 2026-12-27: tidak dipakai timeline/
+   data mana pun — di <main> ia hanya tampil sebagai teks telanjang
+   "| 0|||| 6|||| 12…" di atas judul. Sumbu jam yang benar adalah milik
+   timeline detail (DESIGN.md §5), bukan elemen pertama halaman. */
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
 .crumb { font-size: 13px; color: var(--body); }
 .crumb-path { font-size: 12px; color: var(--ink-subtle); }
@@ -214,8 +221,12 @@ button, select, input { -webkit-tap-highlight-color: transparent; }
 }
 .chip b { color: var(--text); font-weight: 500; }
 
-/* Stats — kartu angka saja: label, angka besar, sub-baris. */
-.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px; }
+/* Stats — kartu angka saja: label, angka besar, sub-baris.
+   minmax(0, 1fr): trek boleh menyusut di bawah min-content isinya, jadi
+   kartu ke-4 tidak pernah terdorong ke baris kedua sendiri; nilai panjang
+   membungkus/dipotong di dalam kartu, bukan memperlebar trek. */
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 24px; }
+.stat { min-width: 0; }
 .stat-label { font-size: 12px; font-weight: 500; letter-spacing: .2px; color: var(--ink-subtle); }
 .stat-value { font-size: 28px; font-weight: 600; line-height: 1.15; letter-spacing: -.5px; margin: 8px 0; font-variant-numeric: tabular-nums; }
 .stat-value.small { font-size: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -354,8 +365,13 @@ html, body { overscroll-behavior-y: none; }
 
 /* Responsive */
 @media (max-width: 1200px) {
-  .stats { grid-template-columns: repeat(2, 1fr); }
   .grid-row { grid-template-columns: 1fr; }
+}
+/* KPI tetap empat sejajar sampai 1100px: pada lebar desktop normal (1280/
+   1366/1440) keempat kartu muat satu baris — 4 × ~196px pada 1100px masih
+   cukup untuk nilai 28px + padding. Baru di bawah 1100px menumpuk 2+2. */
+@media (max-width: 1100px) {
+  .stats { grid-template-columns: repeat(2, 1fr); }
 }
 @media (max-width: 900px) {
   body { display: block; }
@@ -396,18 +412,20 @@ html, body { overscroll-behavior-y: none; }
   .logo-mini { display: flex; align-items: center; gap: 8px; font-weight: 500; font-size: 14px; }
   .logo-mini > span:last-child { color: var(--label); font-size: 12px; }
   .logo-mark.small { width: 32px; height: 32px; flex: 0 0 32px; font-size: 15px; border-radius: 8px; }
-  /* Top nav menggantikan sidebar di layar sempit. */
+  /* Top nav menggantikan sidebar di layar sempit. Harus terbaca sebagai
+     bilah navigasi, bukan teks polos: latar surface-2 membedakannya dari
+     kanvas, tautan aktif berupa tab terisi dengan aksen oranye di atas. */
   .topnav {
     display: flex; gap: 4px; align-items: stretch;
-    background: var(--surface-1); border-bottom: 1px solid var(--hairline);
-    padding: 0 12px; overflow-x: auto;
+    background: var(--surface-2); border-bottom: 1px solid var(--hairline);
+    padding: 6px 12px 0; overflow-x: auto;
   }
   .topnav-link {
-    display: inline-flex; align-items: center; height: 44px; padding: 0 12px;
+    display: inline-flex; align-items: center; height: 44px; padding: 0 14px;
     font-size: 14px; color: var(--ink-subtle); white-space: nowrap;
-    border-bottom: 2px solid transparent;
+    border: 1px solid transparent; border-bottom: none; border-radius: 6px 6px 0 0;
   }
-  .topnav-link.active { color: var(--ink); font-weight: 500; border-bottom-color: var(--primary); }
+  .topnav-link.active { color: var(--ink); font-weight: 500; background: var(--surface-3); border-color: var(--hairline); box-shadow: inset 0 2px 0 var(--primary); }
   .topbar { flex-direction: column; align-items: stretch; gap: 12px; }
   .top-actions { gap: 8px; }
   .search { flex: 1 1 100%; height: 44px; }
@@ -531,9 +549,11 @@ html, body { overscroll-behavior-y: none; }
 .seg { display: flex; border: 1px solid var(--hairline); border-radius: 6px; overflow: hidden; }
 .seg button { background: transparent; border: 0; color: var(--ink-subtle); padding: 8px 16px; font-size: 13px; font-family: inherit; cursor: pointer; }
 .seg button.on { background: var(--primary); color: var(--on-primary); font-weight: 600; }
-/* KPI: 4 kartu. */
-.pc-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px; }
-@media (max-width: 1200px) { .pc-stats { grid-template-columns: repeat(2, 1fr); } }
+/* KPI: 4 kartu. minmax(0, 1fr) seperti .stats: kartu ke-4 tidak terdorong
+   ke baris kedua sendiri. */
+.pc-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 24px; }
+.pc-stats .stat { min-width: 0; }
+@media (max-width: 1100px) { .pc-stats { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 560px) { .pc-stats { grid-template-columns: repeat(2, 1fr); gap: 12px; } }
 /* Status endpoint: warna token + BENTUK berbeda per status (DESIGN §2).
    Bentuk: ● online, ▲ bermasalah, ○ tidak melapor, ◇ belum terdaftar. */

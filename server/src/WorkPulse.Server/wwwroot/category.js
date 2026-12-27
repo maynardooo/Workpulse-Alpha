@@ -310,15 +310,17 @@
     };
   }
 
-  /* Penanda live "Bekerja / Tidak bekerja" (Toshi, 25 Des 2026 ~13:52 WIB).
+  /* Penanda live "Bekerja / Non-produktif" (Toshi, 25 Des 2026 ~13:52 WIB;
+     label diubah dari "Tidak bekerja" menjadi "Non-produktif" atas perintah
+     Toshi, 27 Des 2026 ~14:03 WIB — "Tidak bekerja" membingungkan).
      Dihitung dari SATU snapshot live (state + app + title dari GET /live)
      lewat categorize() yang sama — bukan dari interval yang sudah menutup.
        state 1 (Idle) / 3 (Terkunci) / 4 (Tidur) / 0 (Boot) / 5 (Shutdown)
-         -> "Tidak bekerja", apa pun aplikasinya.
+         -> "Non-produktif", apa pun aplikasinya.
        state 2 (Aktif) -> petakan kategori: Kerja/Rapat/Pelatihan -> "Bekerja";
-         Media/Non-kerja/Netral -> "Tidak bekerja";
+         Media/Non-kerja/Netral -> "Non-produktif";
          Belum dikategorikan -> "Belum dikategorikan" (label sendiri — JANGAN
-         ditampilkan sebagai "Tidak bekerja", karena itu penilaian yang belum
+         ditampilkan sebagai "Non-produktif", karena itu penilaian yang belum
          berdasar).
      Dipakai kartu SEKARANG + tabel PC di Dashboard utama (diperbarui tiap
      polling 2 detik). Bila tidak ada snapshot live sama sekali, pemanggil
@@ -326,7 +328,7 @@
      PERHATIAN (ketegangan dengan DESAIN 2.1, dicatat untuk koordinator):
      untuk METRIK interval, rapat idle tetap dihitung Rapat bila flag rapat
      menyala. Untuk PENANDA LIVE ini, spesifikasi 13:52 menetapkan state
-     yang menang — idle + flag rapat tetap "Tidak bekerja" di penanda live.
+     yang menang — idle + flag rapat tetap "Non-produktif" di penanda live.
      Bila Toshi ingin rapat idle tampil "Bekerja" juga di live, urutan di
      fungsi ini harus dibalik (flag rapat diperiksa sebelum state).
      CATATAN: Rapat-live di sini hanya berasal dari flag meeting (ekstensi
@@ -339,12 +341,12 @@
     snapshot = snapshot || {};
     var state = normalizeState(snapshot.state);
     if (state === 1 || state === 3 || state === 4 || state === 0 || state === 5) {
-      return "Tidak bekerja";
+      return "Non-produktif";
     }
     var cat = categorize(snapshot, rules).category;
     if (cat === "kerja" || cat === "rapat" || cat === "pelatihan") return "Bekerja";
     if (cat === "belum-dikategorikan") return "Belum dikategorikan";
-    return "Tidak bekerja";
+    return "Non-produktif";
   }
 
   /* Nama tampilan client (alias) — SATU tempat, dipakai Dashboard (app.js)
