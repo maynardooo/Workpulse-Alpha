@@ -5,13 +5,16 @@ using System.Text;
 namespace WorkPulse.Server.Auth;
 
 /// <summary>
-/// Login admin tunggal untuk dashboard (item 5).
+/// Login admin tunggal untuk dashboard (item 5) — jalur LEGACY via hash env.
+/// (Fase 2.3: akun DB ber-salt tinggal di AdminAccountService; LoginEndpoints
+/// memilih jalur akun bila body membawa username, jalur ini bila tidak.)
 ///
 /// - Kata sandi admin TIDAK disimpan: server hanya membaca SHA256-hex dari
 ///   env var WORKPULSE_ADMIN_PASSWORD_HASH dan membandingkannya dengan
 ///   FixedTimeEquals, mengikuti pola TokenStore.
 /// - Sesi: token acak 32 byte (hex), disimpan in-memory saja, berlaku 7 hari.
 ///   Cookie HttpOnly "wp_admin_session". Restart server = semua sesi hangus.
+///   Sesi membawa nama akun DB yang login (null = legacy, lihat CreateSession).
 /// - Tiap sesi membawa token CSRF acak (32 byte hex) yang dikembalikan POST
 ///   /login; POST state-changing wajib mengirimnya di header X-CSRF-Token
 ///   (H-D2). Sesi dapat dicabut via RevokeSession (POST /logout).
@@ -38,8 +41,10 @@ public sealed class AdminAuthService
     private readonly string _passwordHashHex;
     private readonly ConcurrentDictionary<string, SessionRecord> _sessions = new(StringComparer.Ordinal);
 
-    /// <summary>Satu sesi admin: kapan kedaluwarsa + token CSRF milik sesi itu.</summary>
-    private sealed record SessionRecord(DateTimeOffset Expires, string CsrfToken);
+    /// <summary>Satu sesi admin: kapan kedaluwarsa + token CSRF milik sesi itu.
+    /// Username = akun DB yang login (null = login legacy via hash env,
+    /// Fase 2.3: sesi tanpa username memakai kata sandi env lama).</summary>
+    private sealed record SessionRecord(DateTimeOffset Expires, string CsrfToken, string? Username);
     private readonly ConcurrentDictionary<string, List<DateTimeOffset>> _failures = new(StringComparer.Ordinal);
 
     /// <summary>Baca hash dari env var. Melempar bila kosong/tidak valid (fail-closed).</summary>
@@ -84,15 +89,53 @@ public sealed class AdminAuthService
     }
 
     /// <summary>Buat sesi baru, kembalikan tokennya. Berlaku 7 hari.
-    /// Token CSRF sesi dibuat di sini; ambil via TryGetCsrfToken.</summary>
-    public string CreateSession()
+    /// Token CSRF sesi dibuat di sini; ambil via TryGetCsrfToken.
+    /// username = akun DB yang login (Fase 2.3); null = login legacy via
+    /// hash env (tanpa nama akun).</summary>
+    public string CreateSession(string? username = null)
     {
         var tokenBytes = RandomNumberGenerator.GetBytes(32);
         var token = Convert.ToHexString(tokenBytes).ToLowerInvariant();
         var csrfBytes = RandomNumberGenerator.GetBytes(32);
         var csrfToken = Convert.ToHexString(csrfBytes).ToLowerInvariant();
-        _sessions[token] = new SessionRecord(DateTimeOffset.UtcNow.Add(SessionLifetime), csrfToken);
+        _sessions[token] = new SessionRecord(DateTimeOffset.UtcNow.Add(SessionLifetime), csrfToken, username);
         return token;
+    }
+
+    /// <summary>Nama akun DB milik sesi ini (null = sesi legacy via hash env).
+    /// False bila sesi tidak ada / sudah kedaluwarsa (lalu dibuang).</summary>
+    public bool TryGetSessionUsername(string? sessionToken, out string? username)
+    {
+        username = null;
+        if (string.IsNullOrEmpty(sessionToken))
+        {
+            return false;
+        }
+        if (!_sessions.TryGetValue(sessionToken, out var session))
+        {
+            return false;
+        }
+        if (session.Expires <= DateTimeOffset.UtcNow)
+        {
+            _sessions.TryRemove(sessionToken, out _);
+            return false;
+        }
+        username = session.Username;
+        return true;
+    }
+
+    /// <summary>Cabut SEMUA sesi milik satu identitas (dipakai ganti password,
+    /// Fase 2.3: sesi lain akun itu ikut mati, pemiliknya harus login ulang).
+    /// username null = cabut semua sesi legacy (login via hash env).</summary>
+    public void RevokeSessionsForUser(string? username)
+    {
+        foreach (var (token, session) in _sessions)
+        {
+            if (string.Equals(session.Username, username, StringComparison.Ordinal))
+            {
+                _sessions.TryRemove(token, out _);
+            }
+        }
     }
 
     /// <summary>Token CSRF milik sesi ini (dikembalikan POST /login).
@@ -224,13 +267,19 @@ public sealed class AdminAuthService
 ///   tidak punya cookie admin; mereka sudah diautentikasi token client.
 ///   Keputusan sadar: memblokir /ingest akan mematikan seluruh monitoring.
 ///
+/// Pencocokan path untuk pengecualian client adalah EKSKAK (Fase 2.1,
+/// S-2/WP-AUTH-008): dulu GET path APA PUN yang berakhiran "/config"
+/// lolos tanpa sesi; kini hanya GET /clients/{id}/config persis (3 segmen)
+/// yang dibebaskan — GET /x/config, GET /config, dan sejenisnya wajib
+/// sesi admin (401 JSON, karena path berakhiran /config dianggap API).
+///
 /// Tanpa cookie sesi yang valid:
 /// - route API dashboard (/clients..., /config, /rules, /inventory, /csrf,
-///   /logout) → 401 JSON (kontrak untuk app.js: apiFetch mengarahkan ke
+///   /logout, /admin...) → 401 JSON (kontrak untuk app.js: apiFetch mengarahkan ke
 ///   /login saat menerima 401),
 /// - sisanya (/, file statis) → redirect 302 ke /login.
 /// Dengan cookie valid, POST state-changing (/rules, /config,
-/// /clients/{id}/rename, /clients/{id}/config, /logout) wajib membawa
+/// /clients/{id}/rename, /clients/{id}/config, /logout, /admin/...) wajib membawa
 /// header X-CSRF-Token yang cocok dengan token sesi (H-D2) — hilang/salah
 /// → 403 JSON. POST /ingest dan POST /live tidak kena CSRF: mereka memakai
 /// auth Bearer, bukan cookie.
@@ -261,11 +310,12 @@ public sealed class AdminAuthMiddleware
         if (!_auth.ValidateSession(sessionToken))
         {
             // Route API dashboard → 401 JSON (kontrak 401 untuk apiFetch).
+            // Kode WP-AUTH-008: akses tanpa sesi admin yang valid.
             if (IsApiPath(path))
             {
                 context.Response.StatusCode = StatusCodes.Status401Unauthorized;
                 context.Response.ContentType = "application/json";
-                await context.Response.WriteAsync("""{"error":"Unauthorized"}""");
+                await context.Response.WriteAsync("""{"error":"Unauthorized","code":"WP-AUTH-008"}""");
                 return;
             }
 
@@ -277,12 +327,13 @@ public sealed class AdminAuthMiddleware
         // H-D2: POST state-changing di balik cookie wajib membawa
         // X-CSRF-Token yang cocok dengan token sesi — SameSite=Lax saja
         // tidak cukup (cookie Lax masih terkirim pada navigasi top-level).
+        // Kode WP-AUTH-003: CSRF tidak valid / hilang.
         if (IsCsrfProtectedPost(path, method)
             && !_auth.ValidateCsrfToken(sessionToken, context.Request.Headers["X-CSRF-Token"].ToString()))
         {
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
             context.Response.ContentType = "application/json";
-            await context.Response.WriteAsync("""{"error":"CSRF token tidak valid."}""");
+            await context.Response.WriteAsync("""{"error":"CSRF token tidak valid.","code":"WP-AUTH-003"}""");
             return;
         }
 
@@ -295,8 +346,13 @@ public sealed class AdminAuthMiddleware
             || path.StartsWith("/config", StringComparison.OrdinalIgnoreCase)
             || path.StartsWith("/rules", StringComparison.OrdinalIgnoreCase)
             || path.StartsWith("/inventory", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith("/admin", StringComparison.OrdinalIgnoreCase)
             || path.Equals("/logout", StringComparison.OrdinalIgnoreCase)
-            || path.Equals("/csrf", StringComparison.OrdinalIgnoreCase);
+            || path.Equals("/csrf", StringComparison.OrdinalIgnoreCase)
+            // Jalur berakhiran /config apa pun dianggap API (bukan halaman):
+            // GET /x/config tanpa sesi dijawab 401 JSON, bukan 302 — lihat
+            // IsClientAuthenticated (hanya /clients/{id}/config yang bebas).
+            || path.EndsWith("/config", StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool IsCsrfProtectedPost(string path, string method)
@@ -311,14 +367,38 @@ public sealed class AdminAuthMiddleware
         {
             return true;
         }
-        // POST /clients/{id}/rename dan POST /clients/{id}/config.
-        if (path.StartsWith("/clients/", StringComparison.OrdinalIgnoreCase)
-            && (path.EndsWith("/rename", StringComparison.OrdinalIgnoreCase)
-                || path.EndsWith("/config", StringComparison.OrdinalIgnoreCase)))
+        // Semua POST /admin/... mengubah state (akun, token) — wajib CSRF.
+        if (path.StartsWith("/admin/", StringComparison.OrdinalIgnoreCase)
+            || path.Equals("/admin", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+        // POST /clients/{id}/rename dan POST /clients/{id}/config — pola
+        // eksak 3 segmen (Fase 2.1, S-2): jangan EndsWith sembarangan.
+        if (IsClientConfigPath(path) || IsClientRenamePath(path))
         {
             return true;
         }
         return false;
+    }
+
+    /// <summary>True bila path persis /clients/{id}/config (3 segmen).
+    /// Pencocokan eksak, bukan EndsWith — S-2 (Fase 2.1).</summary>
+    internal static bool IsClientConfigPath(string path)
+    {
+        var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        return segments.Length == 3
+            && segments[0].Equals("clients", StringComparison.OrdinalIgnoreCase)
+            && segments[2].Equals("config", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>True bila path persis /clients/{id}/rename (3 segmen).</summary>
+    internal static bool IsClientRenamePath(string path)
+    {
+        var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        return segments.Length == 3
+            && segments[0].Equals("clients", StringComparison.OrdinalIgnoreCase)
+            && segments[2].Equals("rename", StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool IsPublic(string path, string method)
@@ -381,8 +461,10 @@ public sealed class AdminAuthMiddleware
         }
 
         // GET /clients/{id}/config — auth Bearer (TokenStore), dipakai Agent.
-        if (path.EndsWith("/config", StringComparison.OrdinalIgnoreCase)
-            && HttpMethods.IsGet(method))
+        // EKSKAK 3 segmen (Fase 2.1, S-2): dulu EndsWith("/config") membuat
+        // GET path APA PUN berakhiran /config (mis. /x/config) lolos tanpa
+        // sesi — kini hanya pola ini yang dibebaskan.
+        if (IsClientConfigPath(path) && HttpMethods.IsGet(method))
         {
             return true;
         }

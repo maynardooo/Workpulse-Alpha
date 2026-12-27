@@ -107,7 +107,8 @@ public sealed class IngestEndpoint
 
         if (!_tokenStore.TryValidate(clientId, token, out var isValid) || !isValid)
         {
-            return Results.Json(new { error = "Unauthorized" }, statusCode: 401);
+            // WP-UPL-001: token client tidak valid / belum enroll.
+            return Results.Json(new { error = "Unauthorized", code = "WP-UPL-001" }, statusCode: 401);
         }
 
         using var reader = new StreamReader(request.Body);

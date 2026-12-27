@@ -12,11 +12,12 @@ namespace WorkPulse.Server.Endpoints;
 /// - POST /live/{client_id} (auth Bearer, sama seperti /ingest)
 /// - GET /clients/{client_id}/live (tanpa auth, seperti read endpoint lain)
 /// - GET /clients/{client_id}/config (auth Bearer)
-/// - POST /clients/{client_id}/config dan POST /config: TANPA auth tambahan —
-///   keputusan sadar: server LAN-only tanpa login, sama seperti dashboard
-///   yang saat ini tanpa login (MVP). Siapa pun di LAN bisa mengubah
-///   interval; auth admin adalah pekerjaan lanjutan. JANGAN menganggap
-///   endpoint ubah ini aman dari LAN.
+/// - POST /clients/{client_id}/config dan POST /config: WAJIB sesi admin +
+///   CSRF (WP-AUTH-007, DIPUTUSKAN Fase 2.1 — sesuai AdminAuthMiddleware).
+///   Komentar lama ("TANPA auth tambahan ... Siapa pun di LAN bisa mengubah
+///   interval") sudah kedaluwarsa dan dihapus: middleware TIDAK pernah
+///   membebaskan kedua POST ini. Selain itu client_id yang dituju harus
+///   terdaftar (S-3/WP-AUTH-010): client arbitrer ditolak 400.
 /// </summary>
 public sealed class LiveEndpoints
 {
@@ -59,7 +60,8 @@ public sealed class LiveEndpoints
     {
         if (!IsAuthorized(clientId, request))
         {
-            return Results.Json(new { error = "Unauthorized" }, statusCode: 401);
+            // WP-UPL-001: token client tidak valid / belum enroll.
+            return Results.Json(new { error = "Unauthorized", code = "WP-UPL-001" }, statusCode: 401);
         }
 
         using var reader = new StreamReader(request.Body);
@@ -110,7 +112,8 @@ public sealed class LiveEndpoints
     {
         if (!IsAuthorized(clientId, request))
         {
-            return Results.Json(new { error = "Unauthorized" }, statusCode: 401);
+            // WP-UPL-001: token client tidak valid / belum enroll.
+            return Results.Json(new { error = "Unauthorized", code = "WP-UPL-001" }, statusCode: 401);
         }
 
         var (intervalMs, source) = GetEffectiveInterval(clientId);
@@ -139,6 +142,14 @@ public sealed class LiveEndpoints
             return Results.Json(new { error }, statusCode: 400);
         }
 
+        // S-3/WP-AUTH-010: client_id di route harus terdaftar (ter-enroll).
+        // Tanpa ini siapa pun (admin yang salah ketik sekalipun) bisa
+        // membuat baris live_config untuk client yang tidak ada.
+        if (!_tokenStore.IsKnownClient(clientId))
+        {
+            return Results.Json(new { error = $"Client '{clientId}' tidak dikenal (belum terdaftar).", code = "WP-AUTH-010" }, statusCode: 400);
+        }
+
         _sqliteStorage.SetLiveIntervalMs(clientId, intervalMs);
         return Results.Ok(new { client_id = clientId, live_interval_ms = intervalMs, scope = "client" });
     }
@@ -160,34 +171,49 @@ public sealed class LiveEndpoints
         using var reader = new StreamReader(request.Body);
         var body = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
 
-        string? targetClientId = null;
+        // Body di-parse SEKALI (dulu 2x: sekali untuk client_id, sekali
+        // untuk interval — temuan S-3).
+        JsonDocument doc;
         try
         {
-            using var doc = JsonDocument.Parse(body);
-            if (doc.RootElement.TryGetProperty("client_id", out var clientProp)
-                && clientProp.ValueKind == JsonValueKind.String)
-            {
-                targetClientId = clientProp.GetString();
-            }
+            doc = JsonDocument.Parse(body);
         }
         catch (JsonException)
         {
             return Results.Json(new { error = "Body JSON tidak valid." }, statusCode: 400);
         }
 
-        if (!TryParseConfigInterval(body, out var intervalMs, out var error))
+        using (doc)
         {
-            return Results.Json(new { error }, statusCode: 400);
-        }
+            string? targetClientId = null;
+            if (doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("client_id", out var clientProp)
+                && clientProp.ValueKind == JsonValueKind.String)
+            {
+                targetClientId = clientProp.GetString();
+            }
 
-        if (!string.IsNullOrWhiteSpace(targetClientId))
-        {
-            _sqliteStorage.SetLiveIntervalMs(targetClientId, intervalMs);
-            return Results.Ok(new { client_id = targetClientId, live_interval_ms = intervalMs, scope = "client" });
-        }
+            if (!TryParseConfigInterval(doc.RootElement, out var intervalMs, out var error))
+            {
+                return Results.Json(new { error }, statusCode: 400);
+            }
 
-        _sqliteStorage.SetLiveIntervalMs(LiveIntervalConfig.GlobalKey, intervalMs);
-        return Results.Ok(new { client_id = LiveIntervalConfig.GlobalKey, live_interval_ms = intervalMs, scope = "global" });
+            if (!string.IsNullOrWhiteSpace(targetClientId))
+            {
+                // S-3/WP-AUTH-010: client_id arbitrer ditolak — hanya client
+                // terdaftar yang boleh di-override lewat jalur global.
+                if (!_tokenStore.IsKnownClient(targetClientId))
+                {
+                    return Results.Json(new { error = $"Client '{targetClientId}' tidak dikenal (belum terdaftar).", code = "WP-AUTH-010" }, statusCode: 400);
+                }
+
+                _sqliteStorage.SetLiveIntervalMs(targetClientId, intervalMs);
+                return Results.Ok(new { client_id = targetClientId, live_interval_ms = intervalMs, scope = "client" });
+            }
+
+            _sqliteStorage.SetLiveIntervalMs(LiveIntervalConfig.GlobalKey, intervalMs);
+            return Results.Ok(new { client_id = LiveIntervalConfig.GlobalKey, live_interval_ms = intervalMs, scope = "global" });
+        }
     }
 
     internal (int IntervalMs, string Source) GetEffectiveInterval(string clientId)
@@ -355,21 +381,34 @@ public sealed class LiveEndpoints
 
         using (doc)
         {
-            if (!doc.RootElement.TryGetProperty("live_interval_ms", out var prop)
-                || prop.ValueKind != JsonValueKind.Number
-                || !prop.TryGetInt32(out intervalMs))
-            {
-                error = "Field 'live_interval_ms' wajib ada dan harus angka.";
-                return false;
-            }
-
-            if (!LiveIntervalConfig.IsValid(intervalMs))
-            {
-                error = $"live_interval_ms harus 500–60000 ms (diterima {intervalMs}).";
-                return false;
-            }
-
-            return true;
+            return TryParseConfigInterval(doc.RootElement, out intervalMs, out error);
         }
+    }
+
+    /// <summary>
+    /// Parse interval dari root JSON yang sudah di-parse (dipakai
+    /// SetGlobalConfigCoreAsync supaya body hanya di-parse sekali).
+    /// </summary>
+    internal static bool TryParseConfigInterval(JsonElement root, out int intervalMs, out string? error)
+    {
+        intervalMs = 0;
+        error = null;
+
+        if (root.ValueKind != JsonValueKind.Object
+            || !root.TryGetProperty("live_interval_ms", out var prop)
+            || prop.ValueKind != JsonValueKind.Number
+            || !prop.TryGetInt32(out intervalMs))
+        {
+            error = "Field 'live_interval_ms' wajib ada dan harus angka.";
+            return false;
+        }
+
+        if (!LiveIntervalConfig.IsValid(intervalMs))
+        {
+            error = $"live_interval_ms harus 500–60000 ms (diterima {intervalMs}).";
+            return false;
+        }
+
+        return true;
     }
 }
