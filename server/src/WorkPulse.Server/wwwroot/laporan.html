@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WorkPulse — Laporan Produktivitas</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+/* Gaya khusus halaman Laporan (tidak mengubah styles.css yang dipakai index.html) */
+.range-group { display: inline-flex; background: var(--card); border: 1px solid var(--hairline); border-radius: 8px; padding: 4px; gap: 4px; }
+.range-btn { border: none; background: transparent; color: var(--body); font: inherit; font-size: 13px; font-weight: 500; padding: 8px 12px; border-radius: 4px; cursor: pointer; }
+.range-btn.active { background: var(--accent); color: #fff; }
+.pc-select { height: 40px; background: var(--card); border: 1px solid var(--hairline); border-radius: 8px; color: var(--text); font-size: 13px; padding: 0 12px; outline: none; }
+.pc-select option { background: var(--raised); }
+.rules-line { font-size: 12px; color: var(--body); margin-bottom: 20px; }
+.rules-line b { color: var(--text); }
+.score-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin-bottom: 24px; }
+.score-card .score-value { font-size: 44px; font-weight: 500; line-height: 1.1; margin: 8px 0; font-variant-numeric: tabular-nums; }
+.score-card .score-value .pct { font-size: 22px; color: var(--body); }
+.score-bar { height: 8px; background: rgba(237, 237, 237, .08); border-radius: 4px; overflow: hidden; margin-bottom: 8px; }
+.score-bar i { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
+.score-note { font-size: 12px; color: var(--body); }
+.mini-note { font-size: 11px; color: var(--label); margin-top: 4px; }
+/* Kategori sebagai teks tenang + titik, bukan pil berwarna. */
+.cat-chip { font-size: 12px; font-weight: 500; color: var(--body); white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+.cat-chip::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: 0 0 8px; }
+.cat-kerja { color: #01b574; }
+.cat-rapat { color: #6aa9d8; }
+.cat-pelatihan { color: #01b574; }
+.cat-media { color: #a67fb5; }
+.cat-non-kerja { color: #d86a6a; }
+.cat-netral { color: #85858b; }
+.cat-belum-dikategorikan { color: #d89a5e; }
+.cat-idle { color: #5b6b8c; }
+.cat-terkunci { color: #d8b25e; }
+.cat-tidur { color: #a67fb5; }
+.cat-boot { color: #6aa9d8; }
+.cat-shutdown { color: #d86a6a; }
+.admin-card { margin-bottom: 24px; }
+.topapps-card, .detail-card { margin-bottom: 24px; }
+.admin-sub { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--hairline); }
+.rule-list { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
+.rule-row { display: flex; align-items: center; gap: 12px; font-size: 13px; background: rgba(237, 237, 237, .03); border: 1px solid var(--hairline); border-radius: 8px; padding: 8px 12px; }
+.rule-row b { font-weight: 500; }
+.rule-row .spacer { flex: 1; }
+.rule-del { background: transparent; border: none; color: var(--body); border-radius: 4px; padding: 4px 8px; font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; }
+.rule-del:hover { color: var(--text); }
+.domain-form { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.cat-select { height: 40px; background: var(--card); border: 1px solid var(--hairline); border-radius: 8px; color: var(--text); font-size: 13px; padding: 0 12px; outline: none; }
+.cat-select option { background: var(--raised); }
+.legend .dot.green { background: #01b574; }
+.legend .dot.blue { background: #6aa9d8; }
+.legend .dot.purple { background: #a67fb5; }
+.legend .dot.red { background: #d86a6a; }
+.legend .dot.grey { background: #85858b; }
+.legend .dot.slate { background: #5b6b8c; }
+.legend .dot.yellow { background: #d8b25e; }
+.legend .dot.orange { background: #d89a5e; }
+.status-line { font-size: 13px; color: var(--body); margin-bottom: 16px; }
+.status-line.err { color: var(--red); }
+/* Tren kosong: teks tenang di tengah kartu, bukan di atas. */
+#trendEmpty:not([hidden]) { min-height: 260px; display: flex; align-items: center; justify-content: center; }
+.top-apps { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+.top-app-row .ta-top { flex-wrap: nowrap; align-items: baseline; gap: 8px; }
+.top-app-row .ta-top b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.top-app-row .ta-top > span { white-space: nowrap; flex: 0 0 auto; }
+/* Contoh judul di Daftar Aplikasi: maksimal 2 baris. */
+.inv-titles { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 13px; color: var(--body); }
+@media (max-width: 860px) {
+  .range-group { flex: 1 1 100%; }
+  .range-btn { flex: 1; padding: 10px 0; }
+  .pc-select, .date-input { flex: 1 1 40%; height: 44px; font-size: 16px; }
+}
+</style>
+</head>
+<body>
+<div class="mobile-topbar">
+  <button id="menuBtn" class="menu-btn" aria-label="Buka menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6" /><line x1="4" y1="12" x2="20" y2="12" /><line x1="4" y1="18" x2="20" y2="18" /></svg></button>
+  <div class="logo-mini"><span class="logo-mark small">W</span>WorkPulse&nbsp;<span>v2</span></div>
+  <span id="healthDot" class="health-dot">Server OK</span>
+</div>
+<div class="backdrop" id="backdrop"></div>
+
+<!-- ============ SIDEBAR ============ -->
+<aside class="sidebar">
+  <div class="logo">
+    <div class="logo-mark">W</div>
+    <div class="logo-text">WorkPulse <span>v2</span></div>
+  </div>
+
+  <nav class="menu">
+    <div class="menu-label">Menu</div>
+    <a class="menu-item" href="index.html" data-nav="dashboard">
+      <span class="menu-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></svg></span><span>Dashboard</span>
+    </a>
+    <a class="menu-item" href="index.html" data-nav="klien">
+      <span class="menu-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" /><line x1="8" y1="21" x2="16" y2="21" /><line x1="12" y1="17" x2="12" y2="21" /></svg></span><span>PC</span>
+    </a>
+    <a class="menu-item active" href="laporan.html" data-nav="laporan">
+      <span class="menu-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="20" x2="12" y2="10" /><line x1="18" y1="20" x2="18" y2="4" /><line x1="6" y1="20" x2="6" y2="16" /></svg></span><span>Laporan</span>
+    </a>
+    <a class="menu-item disabled" href="#" title="Segera hadir">
+      <span class="menu-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1" /></svg></span><span>Pengaturan</span><span class="soon">Segera</span>
+    </a>
+  </nav>
+</aside>
+
+<!-- ============ MAIN ============ -->
+<main class="main">
+  <header class="topbar">
+    <div class="crumb"><b>Laporan</b></div>
+    <div class="top-actions">
+      <div class="range-group" role="group" aria-label="Rentang laporan">
+        <button class="range-btn active" id="rangeHari" data-range="hari">Hari</button>
+        <button class="range-btn" id="rangeMinggu" data-range="minggu">Minggu</button>
+        <button class="range-btn" id="rangeBulan" data-range="bulan">Bulan</button>
+      </div>
+      <input id="dateInput" type="date" class="date-input" title="Tanggal laporan">
+      <select id="pcSelect" class="pc-select" title="Pilih PC / karyawan">
+        <option value="semua" selected>Semua PC</option>
+      </select>
+      <span id="healthPill" class="health-pill">Server</span>
+      <button id="btnLogout" class="btn-export" type="button" title="Keluar dari dashboard (cabut sesi login)">Keluar</button>
+    </div>
+  </header>
+
+  <div class="rules-line" id="rulesLine">Memuat aturan produktivitas…</div>
+  <div class="status-line" id="statusLine" hidden></div>
+
+  <!-- BARIS 1 — skor + rincian -->
+  <section class="score-row">
+    <div class="card stat score-card">
+      <div class="stat-body">
+        <div class="stat-label">Skor produktivitas</div>
+        <div class="score-value" id="scoreValue">—</div>
+        <div class="score-bar"><i id="scoreBarFill" style="width:0%"></i></div>
+        <div class="score-note" id="scoreNote">—</div>
+      </div>
+    </div>
+    <div class="card stat">
+      <div class="stat-body">
+        <div class="stat-label">Kerja</div>
+        <div class="stat-value" id="statKerja">—</div>
+        <div class="stat-sub" id="statKerjaSub">—</div>
+      </div>
+    </div>
+    <div class="card stat" id="cardRapat">
+      <div class="stat-body">
+        <div class="stat-label">Rapat</div>
+        <div class="stat-value" id="statRapat">—</div>
+        <div class="stat-sub">dihitung sebagai kerja</div>
+        <div class="mini-note" id="rapatNote">butuh deteksi rapat / ekstensi browser (belum dibangun)</div>
+      </div>
+    </div>
+    <div class="card stat" id="cardMedia">
+      <div class="stat-body">
+        <div class="stat-label">Media</div>
+        <div class="stat-value" id="statMedia">—</div>
+        <div class="stat-sub">tidak pernah masuk skor</div>
+        <div class="mini-note" id="mediaNote">butuh deteksi media / ekstensi browser (belum dibangun)</div>
+      </div>
+    </div>
+    <div class="card stat">
+      <div class="stat-body">
+        <div class="stat-label">Non-kerja</div>
+        <div class="stat-value" id="statNonKerja">—</div>
+        <div class="stat-sub" id="statNonKerjaSub">—</div>
+      </div>
+    </div>
+    <div class="card stat">
+      <div class="stat-body">
+        <div class="stat-label">Tidak aktif</div>
+        <div class="stat-value" id="statIdle">—</div>
+        <div class="stat-sub">tanpa input ≥ 3 menit</div>
+      </div>
+    </div>
+    <div class="card stat">
+      <div class="stat-body">
+        <div class="stat-label">Tidak tercatat</div>
+        <div class="stat-value" id="statTidakTerekam">—</div>
+        <div class="stat-sub">jam kerja tanpa catatan (PC mati / Agent mati)</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- BARIS 2 — grafik -->
+  <section class="grid-row">
+    <div class="card chart-card">
+      <div class="card-head"><div><div class="card-title">Aktivitas per Jam</div><div class="card-sub" id="hourlySub">Menit per kategori, jam kerja 08:00–17:00 WIB</div></div></div>
+      <div id="hourlyChart" class="area-chart"></div>
+      <div class="legend">
+        <span><i class="dot green"></i>Kerja</span><span><i class="dot blue"></i>Rapat</span>
+        <span><i class="dot purple"></i>Media</span><span><i class="dot red"></i>Non-kerja</span>
+        <span><i class="dot grey"></i>Netral</span><span><i class="dot slate"></i>Tidak aktif</span>
+        <span><i class="dot yellow"></i>Terkunci</span><span><i class="dot orange"></i>Belum dikategorikan</span>
+      </div>
+      <div class="swipe-hint" id="hourlyNote"></div>
+    </div>
+
+    <div class="card chart-card">
+      <div class="card-head"><div><div class="card-title">Tren Skor</div><div class="card-sub">7 hari terakhir · skor harian (— = tidak ada data)</div></div></div>
+      <div id="trendChart" class="area-chart"></div>
+      <div class="empty" id="trendEmpty" hidden>Belum ada data tren pada rentang ini.</div>
+    </div>
+  </section>
+
+  <!-- BARIS 3 — per karyawan -->
+  <section class="grid-row">
+    <div class="card clients-card">
+      <div class="card-head">
+        <div><div class="card-title">Kinerja Karyawan</div><div class="card-sub">Klik baris untuk melihat detail PC tersebut</div></div>
+        <span class="chip neutral" id="pcCount">0 PC</span>
+      </div>
+      <div class="tbl-wrap"><table class="tbl">
+        <thead><tr><th>Karyawan / PC</th><th>Skor</th><th>Kerja</th><th>Rapat</th><th>Media</th><th>Non-kerja</th><th>Tidak aktif</th><th>Tidak tercatat</th></tr></thead>
+        <tbody id="pcTableBody"></tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <!-- BARIS 3b — inventaris aplikasi & aturan (admin) -->
+  <section class="card admin-card">
+    <div class="card-head">
+      <div><div class="card-title">Daftar Aplikasi &amp; Aturan</div><div class="card-sub">Aplikasi yang benar-benar terlihat aktif (dari data yang masuk — tanpa pemindaian sistem). Ubah kategorinya di sini; perubahan langsung berlaku untuk skor.</div></div>
+      <span class="chip neutral" id="inventoryCount">0 aplikasi</span>
+    </div>
+    <div class="rules-line">Aturan tersimpan di server. Perubahan di sini langsung berlaku untuk skor. Domain dicocokkan dari alamat tab (perlu ekstensi browser); judul tab dipakai sebagai cadangan, misalnya aturan SIPD.</div>
+    <div class="status-line" id="adminStatus" hidden></div>
+    <div class="tbl-wrap"><table class="tbl">
+      <thead><tr><th>Aplikasi</th><th>Contoh judul</th><th>Catatan</th><th>Terakhir terlihat</th><th>Kategori</th></tr></thead>
+      <tbody id="inventoryBody"></tbody>
+    </table></div>
+
+    <div class="admin-sub">
+      <div class="card-title">Website (domain)</div>
+      <div class="card-sub">Domain dicocokkan dari alamat tab — perlu ekstensi browser.</div>
+      <div id="domainList" class="rule-list"></div>
+      <div class="domain-form">
+        <input id="domainInput" type="text" class="date-input" placeholder="contoh: tokopedia.com" style="flex:1;min-width:180px">
+        <select id="domainCategory" class="pc-select">
+          <option value="kerja">Kerja</option>
+          <option value="non-kerja" selected>Non-kerja</option>
+          <option value="netral">Netral</option>
+          <option value="media">Media</option>
+          <option value="rapat">Rapat</option>
+          <option value="pelatihan">Pelatihan</option>
+        </select>
+        <button id="domainAddBtn" class="range-btn active" style="padding:10px 16px">Tambah</button>
+      </div>
+    </div>
+
+    <div class="admin-sub">
+      <div class="card-title">Aturan Judul Tab</div>
+      <div class="card-sub">Pencocokan judul hanya untuk pola khas seperti SIPD — bukan untuk semua tab browser.</div>
+      <div id="titleList" class="rule-list"></div>
+    </div>
+  </section>
+
+  <!-- BARIS 4 — aplikasi teratas -->
+  <section class="card topapps-card">
+    <div class="card-head"><div><div class="card-title">Aplikasi Teratas</div><div class="card-sub">Berdasarkan durasi aktif, dengan label kategori</div></div></div>
+    <div id="topApps" class="top-apps"></div>
+  </section>
+
+  <!-- BARIS 5 — rincian interval -->
+  <section class="card detail-card">
+    <div class="card-head">
+      <div><div class="card-title">Detail Aktivitas</div><div class="card-sub" id="detailSub">—</div></div>
+      <span class="chip neutral" id="detailCount">0 aktivitas</span>
+    </div>
+    <div class="tbl-wrap"><table class="tbl">
+      <thead><tr><th>Jam</th><th>PC</th><th>Aplikasi</th><th>Judul</th><th>Kategori</th><th>Durasi</th></tr></thead>
+      <tbody id="detailBody"></tbody>
+    </table></div>
+  </section>
+
+  <footer class="foot">WorkPulse v2 — Laporan Produktivitas · Aturan dari server · Kategori dihitung saat halaman dibuka · <span id="footUpdated">—</span></footer>
+</main>
+
+<script src="apexcharts.min.js"></script>
+<script src="category.js"></script>
+<script src="csrf.js"></script>
+<script src="laporan.js"></script>
+</body>
+</html>

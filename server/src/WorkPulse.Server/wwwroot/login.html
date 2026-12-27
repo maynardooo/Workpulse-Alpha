@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WorkPulse — Masuk</title>
+<style>
+  /* Halaman login mandiri (CSS + JS inline, tanpa aset eksternal) supaya
+     tetap tampil walau semua file dashboard lain masih terkunci di balik
+     login. Palet sama dengan dashboard (Vision UI gelap). */
+  :root {
+    --bg: #050b2a;
+    --card: rgba(11, 17, 56, .72);
+    --card-border: rgba(255, 255, 255, .08);
+    --accent: #0075ff;
+    --accent2: #00b4ff;
+    --text: #ffffff;
+    --body: #a0aec0;
+    --label: #7a86a8;
+    --red: #e31a1a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    background: var(--bg); color: var(--text);
+    font-family: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding: 20px;
+  }
+  .bg-glow {
+    position: fixed; inset: 0; pointer-events: none;
+    background:
+      radial-gradient(600px 300px at 20% 0%, rgba(0, 117, 255, .18), transparent 70%),
+      radial-gradient(500px 300px at 85% 100%, rgba(123, 92, 255, .14), transparent 70%);
+  }
+  .card {
+    position: relative; width: 100%; max-width: 380px;
+    background: var(--card); border: 1px solid var(--card-border);
+    border-radius: 18px; padding: 32px 28px;
+    backdrop-filter: blur(12px);
+  }
+  .logo { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+  .logo-mark {
+    width: 38px; height: 38px; border-radius: 11px; flex: 0 0 38px;
+    background: linear-gradient(135deg, #0075ff, #7b5cff);
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 800; font-size: 19px; color: #fff;
+  }
+  .logo-text { font-weight: 800; font-size: 17px; letter-spacing: .04em; }
+  .logo-text span { color: var(--accent2); font-size: 11px; vertical-align: super; }
+  h1 { font-size: 15px; margin: 16px 0 4px; }
+  p.sub { font-size: 13px; color: var(--body); margin: 0 0 20px; }
+  label { display: block; font-size: 12px; font-weight: 600; color: var(--label); margin-bottom: 6px; }
+  input[type="password"] {
+    width: 100%; height: 44px; padding: 0 14px; font-size: 15px;
+    background: rgba(255, 255, 255, .05); border: 1px solid var(--card-border);
+    border-radius: 12px; color: #fff; outline: none;
+  }
+  input[type="password"]:focus { border-color: var(--accent); }
+  .error {
+    display: none; margin-top: 12px; padding: 10px 14px; border-radius: 12px;
+    background: rgba(227, 26, 26, .12); border: 1px solid rgba(227, 26, 26, .4);
+    color: #ff9d9d; font-size: 13px;
+  }
+  .error.show { display: block; }
+  button {
+    width: 100%; height: 44px; margin-top: 18px; border: none; border-radius: 12px;
+    background: linear-gradient(135deg, #0075ff, #00b4ff);
+    color: #fff; font-size: 15px; font-weight: 700; cursor: pointer;
+  }
+  button:disabled { opacity: .6; cursor: wait; }
+  .foot { margin-top: 18px; text-align: center; font-size: 12px; color: var(--label); }
+</style>
+</head>
+<body>
+<div class="bg-glow"></div>
+<main class="card">
+  <div class="logo">
+    <div class="logo-mark">W</div>
+    <div class="logo-text">WORKPULSE <span>v2</span></div>
+  </div>
+  <h1>Masuk ke Dashboard</h1>
+  <p class="sub">Masukkan kata sandi admin untuk melihat monitoring PC kantor.</p>
+  <form id="loginForm">
+    <label for="password">KATA SANDI</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" autofocus required>
+    <div id="error" class="error" role="alert"></div>
+    <button id="submitBtn" type="submit">Masuk</button>
+  </form>
+  <div class="foot">WorkPulse v2 — Monitoring PC kantor</div>
+</main>
+<script>
+"use strict";
+const form = document.getElementById("loginForm");
+const passwordInput = document.getElementById("password");
+const errorBox = document.getElementById("error");
+const submitBtn = document.getElementById("submitBtn");
+
+function showError(msg) {
+  errorBox.textContent = msg;
+  errorBox.classList.add("show");
+}
+
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  errorBox.classList.remove("show");
+  submitBtn.disabled = true;
+  submitBtn.textContent = "Memeriksa…";
+  try {
+    const r = await fetch("/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password: passwordInput.value }),
+    });
+    if (r.ok) {
+      window.location.href = "/";
+      return;
+    }
+    if (r.status === 429) {
+      showError("Terlalu banyak percobaan gagal. Coba lagi dalam 15 menit.");
+    } else {
+      showError("Kata sandi salah. Coba lagi.");
+    }
+    passwordInput.select();
+  } catch (err) {
+    showError("Server tidak terjangkau. Periksa koneksi lalu coba lagi.");
+  } finally {
+    submitBtn.disabled = false;
+    submitBtn.textContent = "Masuk";
+  }
+});
+</script>
+</body>
+</html>

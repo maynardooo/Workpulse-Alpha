@@ -1,0 +1,987 @@
+using System.Data.Common;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using WorkPulse.Server.Models;
+
+namespace WorkPulse.Server.Storage;
+
+/// <summary>
+/// Read-model SQLite tanpa EF Core. Query SQL mentah saja.
+/// Tabel activity_lines dengan UNIQUE constraint untuk dedupe.
+/// Tabel client_last_seen untuk melacak waktu upload terakhir per klien.
+/// JSONL adalah sumber kebenaran; SQLite dapat di-rebuild ulang penuh dari JSONL.
+/// </summary>
+public sealed class SqliteStorage : IDisposable
+{
+    private readonly SqliteConnection _connection;
+
+    /// <summary>
+    /// SATU kunci untuk SEMUA operasi yang memakai _connection.
+    /// Microsoft.Data.Sqlite tidak thread-safe: satu SqliteConnection yang
+    /// dipakai bersamaan dari thread berbeda merusak daftar command internal
+    /// (NullReferenceException di SqliteConnection.RemoveCommand — bug
+    /// 2026-12-25: GET /clients, /latest, /timeline 500 saat ingest menulis
+    /// bersamaan dengan baca). Kunci per tabel TIDAK cukup: dua operasi ke
+    /// tabel berbeda tetap bertabrakan di koneksi yang sama. Karena itu
+    /// setiap metode publik di kelas ini mengunci _gate, termasuk transaksi
+    /// (InsertLinesBulk) supaya atomik. lock di C# reentrant, jadi
+    /// RebuildFromJsonl boleh memanggil metode terkunci lainnya.
+    /// </summary>
+    private readonly object _gate = new();
+    private bool _disposed;
+    private readonly ILogger<SqliteStorage> _logger;
+
+    /// <summary>Konstruktor lama (tanpa logger): log rebuild dibuang.</summary>
+    public SqliteStorage(string dbPath)
+        : this(dbPath, null)
+    {
+    }
+
+    /// <summary>Konstruktor dengan logger (H-S2): baris JSONL beracun yang
+    /// dilewati saat rebuild dicatat lewat logger ini.</summary>
+    public SqliteStorage(string dbPath, ILogger<SqliteStorage>? logger)
+    {
+        _logger = logger ?? NullLogger<SqliteStorage>.Instance;
+
+        var dir = Path.GetDirectoryName(dbPath)!;
+        Directory.CreateDirectory(dir);
+
+        var connectionString = new SqliteConnectionStringBuilder
+        {
+            DataSource = dbPath,
+            Mode = SqliteOpenMode.ReadWriteCreate
+        }.ToString();
+
+        _connection = new SqliteConnection(connectionString);
+        _connection.Open();
+        EnsureSchema();
+        EnsureProductivitySeeded();
+    }
+
+    private void EnsureSchema()
+    {
+        using var cmd = _connection.CreateCommand();
+        cmd.CommandText = @"
+            CREATE TABLE IF NOT EXISTS activity_lines (
+                client_id TEXT NOT NULL,
+                start TEXT NOT NULL,
+                end TEXT NOT NULL,
+                dur INTEGER NOT NULL,
+                state TEXT NOT NULL,
+                app TEXT NOT NULL,
+                title TEXT NOT NULL,
+                tag TEXT NULL,
+                UNIQUE(client_id, start, end, state, app, title)
+            );
+
+            CREATE TABLE IF NOT EXISTS client_last_seen (
+                client_id TEXT PRIMARY KEY,
+                last_seen TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS discovered_clients (
+                client_id TEXT PRIMARY KEY,
+                hostname TEXT NOT NULL,
+                lan_ip TEXT NOT NULL,
+                version TEXT NOT NULL,
+                first_seen TEXT NOT NULL,
+                last_seen TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS live_config (
+                client_id TEXT PRIMARY KEY,
+                live_interval_ms INTEGER NOT NULL
+            );
+
+            -- Nama tampilan (alias) client, diatur admin dari dashboard
+            -- (POST /clients/{id}/rename). TIDAK pernah dibersihkan oleh
+            -- RebuildFromJsonl — alias bertahan lewat restart container,
+            -- seperti live_config. Tanpa alias, dashboard memakai hostname.
+            CREATE TABLE IF NOT EXISTS client_display_names (
+                client_id TEXT PRIMARY KEY,
+                display_name TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            -- Aturan produktivitas (Fase 1, ganti rules.json): pola -> kategori.
+            -- kind: 'app' (nama exe) | 'domain' (domain tab browser) | 'title'
+            -- (substring judul tab — HANYA pola judul khas, mis. SIPD).
+            -- Pola disimpan huruf kecil semua. PRIMARY KEY (kind, pattern).
+            CREATE TABLE IF NOT EXISTS app_rules (
+                kind TEXT NOT NULL,
+                pattern TEXT NOT NULL,
+                category TEXT NOT NULL,
+                source TEXT NOT NULL DEFAULT 'seed',
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY (kind, pattern)
+            );
+
+            -- Pengaturan produktivitas (jam kerja, whitelist, dsb) sebagai
+            -- key-value. Whitelist disimpan sebagai JSON array.
+            CREATE TABLE IF NOT EXISTS productivity_settings (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            );
+        ";
+        cmd.ExecuteNonQuery();
+    }
+
+    public bool LineExists(string clientId, ActivityLine line)
+    {
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"
+                SELECT COUNT(*) FROM activity_lines
+                WHERE client_id = @client_id AND start = @start AND end = @end
+                  AND state = @state AND app = @app AND title = @title";
+            cmd.Parameters.AddWithValue("@client_id", clientId);
+            cmd.Parameters.AddWithValue("@start", line.Start.ToString("O"));
+            cmd.Parameters.AddWithValue("@end", line.End.ToString("O"));
+            cmd.Parameters.AddWithValue("@state", StateToString(line.State));
+            cmd.Parameters.AddWithValue("@app", line.App);
+            cmd.Parameters.AddWithValue("@title", line.Title);
+
+            var result = cmd.ExecuteScalar();
+            return result is not null && Convert.ToInt64(result) > 0;
+        }
+    }
+
+    public bool InsertLine(string clientId, ActivityLine line)
+    {
+        lock (_gate)
+        {
+            try
+            {
+                using var cmd = _connection.CreateCommand();
+                cmd.CommandText = @"
+                    INSERT INTO activity_lines (client_id, start, end, dur, state, app, title, tag)
+                    VALUES (@client_id, @start, @end, @dur, @state, @app, @title, NULL)";
+                cmd.Parameters.AddWithValue("@client_id", clientId);
+                cmd.Parameters.AddWithValue("@start", line.Start.ToString("O"));
+                cmd.Parameters.AddWithValue("@end", line.End.ToString("O"));
+                cmd.Parameters.AddWithValue("@dur", line.Dur);
+                cmd.Parameters.AddWithValue("@state", StateToString(line.State));
+                cmd.Parameters.AddWithValue("@app", line.App);
+                cmd.Parameters.AddWithValue("@title", line.Title);
+
+                var rows = cmd.ExecuteNonQuery();
+                return rows > 0;
+            }
+            catch (SqliteException ex) when (IsUniqueConstraintViolation(ex))
+            {
+                return false;
+            }
+        }
+    }
+
+    private static bool IsUniqueConstraintViolation(SqliteException ex)
+    {
+        // SQLITE_CONSTRAINT_UNIQUE (2067): baris sudah ada (dedupe).
+        // Kode constraint lain (mis. NOT NULL = 1299) adalah error nyata
+        // dan harus naik ke pemanggil, bukan ditelan sebagai duplikat.
+        return ex.SqliteExtendedErrorCode == 2067;
+    }
+
+    public void UpdateLastSeen(string clientId)
+    {
+        var now = DateTimeOffset.UtcNow.ToString("O");
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"
+                INSERT INTO client_last_seen (client_id, last_seen) VALUES (@client_id, @last_seen)
+                ON CONFLICT(client_id) DO UPDATE SET last_seen = @last_seen";
+            cmd.Parameters.AddWithValue("@client_id", clientId);
+            cmd.Parameters.AddWithValue("@last_seen", now);
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    public List<(string ClientId, string LastSeen)> GetClientsWithLastSeen()
+    {
+        var result = new List<(string, string)>();
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT client_id, last_seen FROM client_last_seen ORDER BY last_seen DESC";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                result.Add((reader.GetString(0), reader.GetString(1)));
+            }
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Mencatat/memperbarui satu client yang terdeteksi lewat discovery LAN.
+    /// first_seen dipertahankan dari pengumuman pertama; last_seen selalu
+    /// diperbarui. Dikunci dengan _gate (kunci tunggal semua operasi storage)
+    /// karena satu koneksi SQLite dipakai juga oleh listener discovery
+    /// (thread latar) di samping thread request HTTP.
+    /// </summary>
+    public void UpsertDiscovered(string clientId, string hostname, string lanIp, string version)
+    {
+        var now = DateTimeOffset.UtcNow.ToString("O");
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"
+                INSERT INTO discovered_clients (client_id, hostname, lan_ip, version, first_seen, last_seen)
+                VALUES (@client_id, @hostname, @lan_ip, @version, @now, @now)
+                ON CONFLICT(client_id) DO UPDATE SET
+                    hostname = excluded.hostname,
+                    lan_ip = excluded.lan_ip,
+                    version = excluded.version,
+                    last_seen = excluded.last_seen";
+            cmd.Parameters.AddWithValue("@client_id", clientId);
+            cmd.Parameters.AddWithValue("@hostname", hostname);
+            cmd.Parameters.AddWithValue("@lan_ip", lanIp);
+            cmd.Parameters.AddWithValue("@version", version);
+            cmd.Parameters.AddWithValue("@now", now);
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    public List<(string ClientId, string Hostname, string LanIp, string Version, string FirstSeen, string LastSeen)> GetDiscoveredClients()
+    {
+        var result = new List<(string, string, string, string, string, string)>();
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT client_id, hostname, lan_ip, version, first_seen, last_seen FROM discovered_clients ORDER BY last_seen DESC";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                result.Add((
+                    reader.GetString(0),
+                    reader.GetString(1),
+                    reader.GetString(2),
+                    reader.GetString(3),
+                    reader.GetString(4),
+                    reader.GetString(5)));
+            }
+        }
+        return result;
+    }
+
+    public ActivityLine? GetLatestToday(string clientId, string today)
+    {
+        // Jendela dalam WIB (+07:00): `start` disimpan sebagai ISO "O" dengan
+        // offset client (+07:00), jadi perbandingan string memilih baris
+        // berdasarkan tanggal lokalnya (WIB) — selaras dengan GetLatest yang
+        // memakai tanggal WIB (S6). Offset +00:00 yang lama salah di batas
+        // hari (baris 23:59:59.9999999+07:00 terbuang).
+        var startOfDay = $"{today}T00:00:00.0000000+07:00";
+        var endOfDay = $"{today}T23:59:59.9999999+07:00";
+
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"
+                SELECT start, end, dur, state, app, title FROM activity_lines
+                WHERE client_id = @client_id AND start >= @start_of_day AND start <= @end_of_day
+                ORDER BY end DESC LIMIT 1";
+            cmd.Parameters.AddWithValue("@client_id", clientId);
+            cmd.Parameters.AddWithValue("@start_of_day", startOfDay);
+            cmd.Parameters.AddWithValue("@end_of_day", endOfDay);
+
+            using var reader = cmd.ExecuteReader();
+            if (!reader.Read()) return null;
+
+            return new ActivityLine
+            {
+                Start = DateTimeOffset.Parse(reader.GetString(0)),
+                End = DateTimeOffset.Parse(reader.GetString(1)),
+                Dur = reader.GetInt32(2),
+                State = ParseState(reader.GetString(3)),
+                App = reader.GetString(4),
+                Title = reader.GetString(5)
+            };
+        }
+    }
+
+    public List<ActivityLine> GetTimeline(string clientId, string date)
+    {
+        var result = new List<ActivityLine>();
+        // Jendela WIB — lihat komentar di GetLatestToday (S6).
+        var startOfDay = $"{date}T00:00:00.0000000+07:00";
+        var endOfDay = $"{date}T23:59:59.9999999+07:00";
+
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"
+                SELECT start, end, dur, state, app, title FROM activity_lines
+                WHERE client_id = @client_id AND start >= @start_of_day AND start <= @end_of_day
+                ORDER BY start ASC";
+            cmd.Parameters.AddWithValue("@client_id", clientId);
+            cmd.Parameters.AddWithValue("@start_of_day", startOfDay);
+            cmd.Parameters.AddWithValue("@end_of_day", endOfDay);
+
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                result.Add(new ActivityLine
+                {
+                    Start = DateTimeOffset.Parse(reader.GetString(0)),
+                    End = DateTimeOffset.Parse(reader.GetString(1)),
+                    Dur = reader.GetInt32(2),
+                    State = ParseState(reader.GetString(3)),
+                    App = reader.GetString(4),
+                    Title = reader.GetString(5)
+                });
+            }
+        }
+        return result;
+    }
+
+    public void ClearActivityLines()
+    {
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "DELETE FROM activity_lines";
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>
+    /// Rebuild activity_lines dari semua berkas JSONL di data root.
+    /// JSONL adalah sumber kebenaran; SQLite read-model dapat di-rebuild ulang penuh.
+    /// Dipakai saat startup jika DB hilang, dan untuk test.
+    /// </summary>
+    public void RebuildFromJsonl(string dataRoot)
+    {
+        // lock reentrant: ClearActivityLines + InsertLinesBulk mengunci _gate lagi.
+        lock (_gate)
+        {
+            ClearActivityLines();
+
+            if (!Directory.Exists(dataRoot)) return;
+
+            foreach (var clientDir in Directory.GetDirectories(dataRoot))
+            {
+                var clientId = Path.GetFileName(clientDir);
+                if (clientId is null) continue;
+
+                foreach (var jsonlPath in Directory.GetFiles(clientDir, "activity_*.jsonl"))
+                {
+                    var fileName = Path.GetFileName(jsonlPath);
+                    if (fileName is null) continue;
+
+                    // activity_YYYY-MM-DD.jsonl -> YYYY-MM-DD
+                    var date = fileName.Replace("activity_", "").Replace(".jsonl", "");
+
+                    // Baca baris langsung dari berkas JSONL
+                    var lines = ReadLinesFromJsonl(jsonlPath);
+                    if (lines.Count > 0)
+                    {
+                        InsertLinesBulk(clientId, lines);
+                    }
+                }
+            }
+        }
+    }
+
+    private List<ActivityLine> ReadLinesFromJsonl(string path)
+    {
+        var result = new List<ActivityLine>();
+        var jsonOptions = new JsonSerializerOptions
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
+            PropertyNameCaseInsensitive = true,
+            DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+            // H-S2: tolak nilai integer (mis. "state":99) saat deserialize —
+            // pola yang sama seperti IngestEndpoint (T1). Tanpa ini, state
+            // tak dikenal lolos lalu meledak di StateToString saat insert.
+            Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower, allowIntegerValues: false) }
+        };
+
+        var lines = File.ReadAllLines(path);
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var line = lines[i];
+            if (string.IsNullOrWhiteSpace(line)) continue;
+            try
+            {
+                var activityLine = JsonSerializer.Deserialize<ActivityLine>(line, jsonOptions);
+                if (activityLine is null)
+                {
+                    _logger.LogWarning("Baris JSONL dilewati di {Path}:{LineNumber}: hasil deserialize null", path, i + 1);
+                    continue;
+                }
+                if (!IsValidRebuildLine(activityLine, out var reason))
+                {
+                    _logger.LogWarning("Baris JSONL dilewati di {Path}:{LineNumber}: {Reason}", path, i + 1, reason);
+                    continue;
+                }
+                result.Add(activityLine);
+            }
+            catch (JsonException ex)
+            {
+                // H-S2: baris rusak dilewati + dicatat, bukan menggagalkan rebuild.
+                _logger.LogWarning(ex, "Baris JSONL dilewati di {Path}:{LineNumber}: JSON tidak valid", path, i + 1);
+            }
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Validasi baris rebuild sebelum insert. State tak dikenal tidak boleh
+    /// mencapai StateToString (di sana ia melempar dan me-rollback seluruh
+    /// file); app/title null lolos deserialize (required hanya anotasi)
+    /// lalu kena NOT NULL di SQLite. Baris yang gagal di sini dilewati,
+    /// bukan menggagalkan rebuild.
+    /// </summary>
+    private static bool IsValidRebuildLine(ActivityLine line, out string reason)
+    {
+        if (!Enum.IsDefined(line.State))
+        {
+            reason = $"state tak dikenal: {(int)line.State}";
+            return false;
+        }
+        if (line.App is null)
+        {
+            reason = "app null";
+            return false;
+        }
+        if (line.Title is null)
+        {
+            reason = "title null";
+            return false;
+        }
+        reason = string.Empty;
+        return true;
+    }
+
+    public void InsertLinesBulk(string clientId, IEnumerable<ActivityLine> lines)
+    {
+        // Seluruh transaksi dalam satu kunci: tidak ada baca/tulis lain yang
+        // boleh menyela di tengah bulk insert.
+        lock (_gate)
+        {
+            using var transaction = _connection.BeginTransaction();
+            try
+            {
+                foreach (var line in lines)
+                {
+                    // H-S2: satu baris beracun tidak boleh me-rollback
+                    // seluruh file — lewati + catat, baris baik tetap masuk.
+                    if (!IsValidRebuildLine(line, out var reason))
+                    {
+                        _logger.LogWarning("Baris bulk dilewati untuk client {ClientId}: {Reason}", clientId, reason);
+                        continue;
+                    }
+                    InsertLineInTransaction(transaction, clientId, line);
+                }
+                transaction.Commit();
+            }
+            catch
+            {
+                transaction.Rollback();
+                throw;
+            }
+        }
+    }
+
+    private void InsertLineInTransaction(SqliteTransaction transaction, string clientId, ActivityLine line)
+    {
+        using var cmd = _connection.CreateCommand();
+        cmd.Transaction = transaction;
+        cmd.CommandText = @"
+            INSERT OR IGNORE INTO activity_lines (client_id, start, end, dur, state, app, title, tag)
+            VALUES (@client_id, @start, @end, @dur, @state, @app, @title, NULL)";
+        cmd.Parameters.AddWithValue("@client_id", clientId);
+        cmd.Parameters.AddWithValue("@start", line.Start.ToString("O"));
+        cmd.Parameters.AddWithValue("@end", line.End.ToString("O"));
+        cmd.Parameters.AddWithValue("@dur", line.Dur);
+        cmd.Parameters.AddWithValue("@state", StateToString(line.State));
+        cmd.Parameters.AddWithValue("@app", line.App);
+        cmd.Parameters.AddWithValue("@title", line.Title);
+        cmd.ExecuteNonQuery();
+    }
+
+    private static string StateToString(ComputerState state) => state switch
+    {
+        ComputerState.BootLoginScreen => "boot_login_screen",
+        ComputerState.DesktopIdle => "desktop_idle",
+        ComputerState.ActiveApp => "active_app",
+        ComputerState.Locked => "locked",
+        ComputerState.SleepHibernate => "sleep_hibernate",
+        ComputerState.Shutdown => "shutdown",
+        _ => throw new ArgumentException($"Unknown state: {state}")
+    };
+
+    private static ComputerState ParseState(string stateStr)
+    {
+        return stateStr switch
+        {
+            "boot_login_screen" => ComputerState.BootLoginScreen,
+            "desktop_idle" => ComputerState.DesktopIdle,
+            "active_app" => ComputerState.ActiveApp,
+            "locked" => ComputerState.Locked,
+            "sleep_hibernate" => ComputerState.SleepHibernate,
+            "shutdown" => ComputerState.Shutdown,
+            _ => throw new ArgumentException($"State tidak dikenal: {stateStr}")
+        };
+    }
+
+    /// <summary>
+    /// Override interval live (ms) untuk client ini; null bila belum pernah diatur.
+    /// Kunci "*" adalah default global. Tabel ini TIDAK pernah dibersihkan
+    /// RebuildFromJsonl — interval bertahan lewat restart container.
+    /// </summary>
+    public int? GetLiveIntervalMs(string clientId)
+    {
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT live_interval_ms FROM live_config WHERE client_id = @client_id";
+            cmd.Parameters.AddWithValue("@client_id", clientId);
+            var result = cmd.ExecuteScalar();
+            return result is null ? null : Convert.ToInt32(result);
+        }
+    }
+
+    public void SetLiveIntervalMs(string clientId, int liveIntervalMs)
+    {
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"
+                    INSERT INTO live_config (client_id, live_interval_ms) VALUES (@client_id, @ms)
+                    ON CONFLICT(client_id) DO UPDATE SET live_interval_ms = @ms";
+            cmd.Parameters.AddWithValue("@client_id", clientId);
+            cmd.Parameters.AddWithValue("@ms", liveIntervalMs);
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    // ================= Nama tampilan client (alias) =================
+    // SEMUA metode di sini mengunci _gate seperti metode lain di kelas ini.
+    // Alias HANYA nama tampilan di dashboard — hostname asli di
+    // discovered_clients tidak pernah diubah, dan client_id tetap GUID yang
+    // sama. Tabel ini TIDAK pernah dibersihkan oleh RebuildFromJsonl.
+
+    /// <summary>Alias satu client; null bila belum pernah diatur.</summary>
+    public string? GetDisplayName(string clientId)
+    {
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT display_name FROM client_display_names WHERE client_id = @client_id";
+            cmd.Parameters.AddWithValue("@client_id", clientId);
+            var result = cmd.ExecuteScalar();
+            return result is null ? null : Convert.ToString(result);
+        }
+    }
+
+    /// <summary>Semua alias (client_id -> display_name), satu query.</summary>
+    public Dictionary<string, string> GetDisplayNames()
+    {
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT client_id, display_name FROM client_display_names";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                result[reader.GetString(0)] = reader.GetString(1);
+            }
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Simpan/ubah alias (upsert). Pemanggil menjamin display_name sudah
+    /// di-trim, tidak kosong, dan maksimal 64 karakter (RenameEndpoints).
+    /// </summary>
+    public void SetDisplayName(string clientId, string displayName)
+    {
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"
+                INSERT INTO client_display_names (client_id, display_name, updated_at)
+                VALUES (@client_id, @display_name, @now)
+                ON CONFLICT(client_id) DO UPDATE SET
+                    display_name = excluded.display_name, updated_at = excluded.updated_at";
+            cmd.Parameters.AddWithValue("@client_id", clientId);
+            cmd.Parameters.AddWithValue("@display_name", displayName);
+            cmd.Parameters.AddWithValue("@now", DateTimeOffset.UtcNow.ToString("O"));
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>Hapus alias (kembali ke hostname). True bila ada baris yang terhapus.</summary>
+    public bool DeleteDisplayName(string clientId)
+    {
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "DELETE FROM client_display_names WHERE client_id = @client_id";
+            cmd.Parameters.AddWithValue("@client_id", clientId);
+            return cmd.ExecuteNonQuery() > 0;
+        }
+    }
+
+    /// <summary>
+    /// Apakah client ini dikenal server: ada di discovered_clients (pernah
+    /// terlihat di LAN) ATAU di client_last_seen (pernah upload). Dipakai
+    /// RenameEndpoints untuk 404 — client yang tidak ada di keduanya tidak
+    /// bisa diberi alias.
+    /// </summary>
+    public bool ClientExists(string clientId)
+    {
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"
+                SELECT 1 FROM discovered_clients WHERE client_id = @client_id
+                UNION ALL
+                SELECT 1 FROM client_last_seen WHERE client_id = @client_id
+                LIMIT 1";
+            cmd.Parameters.AddWithValue("@client_id", clientId);
+            return cmd.ExecuteScalar() is not null;
+        }
+    }
+
+    /// <summary>Hostname asli dari discovery; null bila client belum pernah terdeteksi di LAN.</summary>
+    public string? GetDiscoveredHostname(string clientId)
+    {
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT hostname FROM discovered_clients WHERE client_id = @client_id";
+            cmd.Parameters.AddWithValue("@client_id", clientId);
+            var result = cmd.ExecuteScalar();
+            return result is null ? null : Convert.ToString(result);
+        }
+    }
+
+    // ================= Aturan produktivitas (app_rules) =================
+    // SEMUA metode di sini mengunci _gate seperti metode lain di kelas ini
+    // (satu SqliteConnection dipakai bersama; lihat komentar _gate di atas).
+    // Tabel app_rules / productivity_settings TIDAK pernah dibersihkan oleh
+    // RebuildFromJsonl — aturan bertahan lewat restart container, seperti
+    // live_config.
+
+    /// <summary>
+    /// Seed default (DESAIN 3.2 + judul SIPD) SEKALI, saat database pertama
+    /// kali dipakai. Dijaga flag settings 'seeded': admin yang menghapus
+    /// SEMUA aturan dengan sengaja tidak akan di-seed ulang.
+    /// </summary>
+    public void EnsureProductivitySeeded()
+    {
+        lock (_gate)
+        {
+            using var check = _connection.CreateCommand();
+            check.CommandText = "SELECT value FROM productivity_settings WHERE key = 'seeded'";
+            if (check.ExecuteScalar() is not null) return;
+
+            using var transaction = _connection.BeginTransaction();
+            try
+            {
+                var now = DateTimeOffset.UtcNow.ToString("O");
+                foreach (var (kind, pattern, category) in ProductivitySeed.Rules)
+                {
+                    using var cmd = _connection.CreateCommand();
+                    cmd.Transaction = transaction;
+                    cmd.CommandText = @"
+                        INSERT OR IGNORE INTO app_rules (kind, pattern, category, source, updated_at)
+                        VALUES (@kind, @pattern, @category, 'seed', @now)";
+                    cmd.Parameters.AddWithValue("@kind", kind);
+                    cmd.Parameters.AddWithValue("@pattern", pattern);
+                    cmd.Parameters.AddWithValue("@category", category);
+                    cmd.Parameters.AddWithValue("@now", now);
+                    cmd.ExecuteNonQuery();
+                }
+                foreach (var (key, value) in ProductivitySeed.Settings)
+                {
+                    using var cmd = _connection.CreateCommand();
+                    cmd.Transaction = transaction;
+                    cmd.CommandText = @"
+                        INSERT OR IGNORE INTO productivity_settings (key, value) VALUES (@key, @value)";
+                    cmd.Parameters.AddWithValue("@key", key);
+                    cmd.Parameters.AddWithValue("@value", value);
+                    cmd.ExecuteNonQuery();
+                }
+                using var flag = _connection.CreateCommand();
+                flag.Transaction = transaction;
+                flag.CommandText = "INSERT INTO productivity_settings (key, value) VALUES ('seeded', '1')";
+                flag.ExecuteNonQuery();
+                transaction.Commit();
+            }
+            catch
+            {
+                transaction.Rollback();
+                throw;
+            }
+        }
+    }
+
+    public List<AppRuleRow> GetAppRules()
+    {
+        var result = new List<AppRuleRow>();
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT kind, pattern, category, source, updated_at FROM app_rules ORDER BY kind, pattern";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                result.Add(new AppRuleRow(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetString(4)));
+            }
+        }
+        return result;
+    }
+
+    public Dictionary<string, string> GetProductivitySettings()
+    {
+        var result = new Dictionary<string, string>();
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT key, value FROM productivity_settings";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                result[reader.GetString(0)] = reader.GetString(1);
+            }
+        }
+        return result;
+    }
+
+    /// <summary>Normalisasi pola: huruf kecil semua (pencocokan tidak case-sensitive).</summary>
+    public static string NormalizeRulePattern(string kind, string pattern)
+    {
+        return pattern.Trim().ToLowerInvariant();
+    }
+
+    public static void ValidateRule(string kind, string category)
+    {
+        if (!ProductivitySeed.AllowedKinds.Contains(kind))
+        {
+            throw new ArgumentException($"Jenis pola '{kind}' tidak dikenal. Gunakan: {string.Join(", ", ProductivitySeed.AllowedKinds)}.");
+        }
+        if (!ProductivitySeed.AllowedCategories.Contains(category))
+        {
+            throw new ArgumentException($"Kategori '{category}' tidak dikenal. Gunakan: {string.Join(", ", ProductivitySeed.AllowedCategories)}.");
+        }
+    }
+
+    /// <summary>Tambah atau ubah satu aturan (upsert). source: 'admin' atau 'seed'.</summary>
+    public void UpsertAppRule(string kind, string pattern, string category, string source = "admin")
+    {
+        ValidateRule(kind, category);
+        var normalized = NormalizeRulePattern(kind, pattern);
+        if (string.IsNullOrWhiteSpace(normalized))
+        {
+            throw new ArgumentException("Pola aturan tidak boleh kosong.");
+        }
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"
+                INSERT INTO app_rules (kind, pattern, category, source, updated_at)
+                VALUES (@kind, @pattern, @category, @source, @now)
+                ON CONFLICT(kind, pattern) DO UPDATE SET
+                    category = excluded.category, source = excluded.source, updated_at = excluded.updated_at";
+            cmd.Parameters.AddWithValue("@kind", kind);
+            cmd.Parameters.AddWithValue("@pattern", normalized);
+            cmd.Parameters.AddWithValue("@category", category);
+            cmd.Parameters.AddWithValue("@source", source);
+            cmd.Parameters.AddWithValue("@now", DateTimeOffset.UtcNow.ToString("O"));
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>Hapus satu aturan. Mengembalikan true bila ada baris yang terhapus.</summary>
+    public bool DeleteAppRule(string kind, string pattern)
+    {
+        var normalized = NormalizeRulePattern(kind, pattern);
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "DELETE FROM app_rules WHERE kind = @kind AND pattern = @pattern";
+            cmd.Parameters.AddWithValue("@kind", kind);
+            cmd.Parameters.AddWithValue("@pattern", normalized);
+            return cmd.ExecuteNonQuery() > 0;
+        }
+    }
+
+    public void SetProductivitySetting(string key, string value)
+    {
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"
+                INSERT INTO productivity_settings (key, value) VALUES (@key, @value)
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value";
+            cmd.Parameters.AddWithValue("@key", key);
+            cmd.Parameters.AddWithValue("@value", value);
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>
+    /// Ganti SEMUA aturan + pengaturan yang diberikan dengan yang baru
+    /// (dipakai POST /rules action=replace). Daftar aturan yang tidak
+    /// disertakan dianggap dihapus — pemanggil mengirim dokumen lengkap.
+    /// </summary>
+    public void ReplaceProductivityRules(IEnumerable<AppRuleRow> rules, IEnumerable<KeyValuePair<string, string>> settings)
+    {
+        lock (_gate)
+        {
+            using var transaction = _connection.BeginTransaction();
+            try
+            {
+                using var del = _connection.CreateCommand();
+                del.Transaction = transaction;
+                del.CommandText = "DELETE FROM app_rules";
+                del.ExecuteNonQuery();
+
+                foreach (var rule in rules)
+                {
+                    ValidateRule(rule.Kind, rule.Category);
+                    var normalized = NormalizeRulePattern(rule.Kind, rule.Pattern);
+                    if (string.IsNullOrWhiteSpace(normalized)) continue;
+                    using var cmd = _connection.CreateCommand();
+                    cmd.Transaction = transaction;
+                    cmd.CommandText = @"
+                        INSERT INTO app_rules (kind, pattern, category, source, updated_at)
+                        VALUES (@kind, @pattern, @category, @source, @now)";
+                    cmd.Parameters.AddWithValue("@kind", rule.Kind);
+                    cmd.Parameters.AddWithValue("@pattern", normalized);
+                    cmd.Parameters.AddWithValue("@category", rule.Category);
+                    cmd.Parameters.AddWithValue("@source", rule.Source);
+                    cmd.Parameters.AddWithValue("@now", DateTimeOffset.UtcNow.ToString("O"));
+                    cmd.ExecuteNonQuery();
+                }
+                foreach (var (key, value) in settings)
+                {
+                    using var cmd = _connection.CreateCommand();
+                    cmd.Transaction = transaction;
+                    cmd.CommandText = @"
+                        INSERT INTO productivity_settings (key, value) VALUES (@key, @value)
+                        ON CONFLICT(key) DO UPDATE SET value = excluded.value";
+                    cmd.Parameters.AddWithValue("@key", key);
+                    cmd.Parameters.AddWithValue("@value", value);
+                    cmd.ExecuteNonQuery();
+                }
+                transaction.Commit();
+            }
+            catch
+            {
+                transaction.Rollback();
+                throw;
+            }
+        }
+    }
+
+    // ================= Inventaris aplikasi =================
+    // Dibangun dari activity_lines yang SUDAH mengalir — tanpa perubahan
+    // client, tanpa scan registry. Scan "installed programs" di client
+    // adalah fitur mendatang (lihat laporan), bukan ronde ini.
+
+    private List<InventoryApp> InventoryFromReader(SqliteDataReader reader, bool withClientCount)
+    {
+        var result = new List<InventoryApp>();
+        while (reader.Read())
+        {
+            var app = reader.GetString(0);
+            var intervals = reader.GetInt32(1);
+            var totalSeconds = reader.GetInt64(2);
+            var lastSeen = reader.GetString(3);
+            var clientCount = withClientCount ? reader.GetInt32(4) : 1;
+            result.Add(new InventoryApp(app, intervals, totalSeconds, lastSeen, Array.Empty<string>(), clientCount));
+        }
+        return result;
+    }
+
+    private void FillSampleTitles(List<InventoryApp> apps, string? clientId)
+    {
+        // Contoh judul: 3 judul berbeda yang terakhir terlihat per aplikasi.
+        // Query terpisah per aplikasi supaya GROUP_CONCAT tidak membengkak
+        // untuk aplikasi dengan ribuan judul berbeda (mis. chrome.exe).
+        for (var i = 0; i < apps.Count; i++)
+        {
+            var titles = new List<string>();
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"
+                SELECT DISTINCT title FROM activity_lines
+                WHERE app = @app AND (@client_id IS NULL OR client_id = @client_id)
+                  AND title <> ''
+                ORDER BY end DESC LIMIT 3";
+            cmd.Parameters.AddWithValue("@app", apps[i].App);
+            cmd.Parameters.AddWithValue("@client_id", (object?)clientId ?? DBNull.Value);
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read()) titles.Add(reader.GetString(0));
+            apps[i] = apps[i] with { SampleTitles = titles.ToArray() };
+        }
+    }
+
+    /// <summary>Inventaris gabungan semua client: distinct app + jumlah interval + terakhir terlihat.</summary>
+    public List<InventoryApp> GetInventoryAll()
+    {
+        List<InventoryApp> result;
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"
+                SELECT app, COUNT(*) AS n, COALESCE(SUM(dur), 0) AS secs, MAX(end) AS last_seen,
+                       COUNT(DISTINCT client_id) AS clients
+                FROM activity_lines GROUP BY app ORDER BY n DESC";
+            using var reader = cmd.ExecuteReader();
+            result = InventoryFromReader(reader, withClientCount: true);
+            FillSampleTitles(result, clientId: null);
+        }
+        return result;
+    }
+
+    /// <summary>Inventaris per client (client tanpa data tidak muncul).</summary>
+    public List<InventoryClient> GetInventoryByClient()
+    {
+        var byClient = new Dictionary<string, List<InventoryApp>>();
+        var order = new List<string>();
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"
+                SELECT client_id, app, COUNT(*) AS n, COALESCE(SUM(dur), 0) AS secs, MAX(end) AS last_seen
+                FROM activity_lines GROUP BY client_id, app ORDER BY client_id, n DESC";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                var clientId = reader.GetString(0);
+                var app = new InventoryApp(reader.GetString(1), reader.GetInt32(2), reader.GetInt64(3), reader.GetString(4), Array.Empty<string>(), 1);
+                if (!byClient.TryGetValue(clientId, out var list))
+                {
+                    list = new List<InventoryApp>();
+                    byClient[clientId] = list;
+                    order.Add(clientId);
+                }
+                list.Add(app);
+            }
+            foreach (var clientId in order) FillSampleTitles(byClient[clientId], clientId);
+        }
+        var hostnames = GetDiscoveredClients().ToDictionary(r => r.ClientId, r => r.Hostname);
+        return order.Select(cid => new InventoryClient(cid, hostnames.TryGetValue(cid, out var h) ? h : cid, byClient[cid])).ToList();
+    }
+
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            if (_disposed) return;
+            _disposed = true;
+            _connection.Dispose();
+        }
+    }
+}

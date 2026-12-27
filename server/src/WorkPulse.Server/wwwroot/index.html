@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WorkPulse — Dashboard</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="mobile-topbar">
+  <button id="menuBtn" class="menu-btn" aria-label="Buka menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6" /><line x1="4" y1="12" x2="20" y2="12" /><line x1="4" y1="18" x2="20" y2="18" /></svg></button>
+  <div class="logo-mini"><span class="logo-mark small">W</span>WorkPulse&nbsp;<span>v2</span></div>
+  <span id="healthDot" class="health-dot">Server OK</span>
+</div>
+<div class="backdrop" id="backdrop"></div>
+
+<!-- ============ SIDEBAR ============ -->
+<aside class="sidebar">
+  <div class="logo">
+    <div class="logo-mark">W</div>
+    <div class="logo-text">WorkPulse <span>v2</span></div>
+  </div>
+
+  <nav class="menu">
+    <div class="menu-label">Menu</div>
+    <a class="menu-item active" href="#" data-nav="dashboard">
+      <span class="menu-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></svg></span><span>Dashboard</span>
+    </a>
+    <a class="menu-item" href="#" data-nav="klien">
+      <span class="menu-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" /><line x1="8" y1="21" x2="16" y2="21" /><line x1="12" y1="17" x2="12" y2="21" /></svg></span><span>PC</span>
+    </a>
+    <a class="menu-item" href="laporan.html" data-nav="laporan">
+      <span class="menu-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="20" x2="12" y2="10" /><line x1="18" y1="20" x2="18" y2="4" /><line x1="6" y1="20" x2="6" y2="16" /></svg></span><span>Laporan</span>
+    </a>
+    <a class="menu-item disabled" href="#" title="Segera hadir">
+      <span class="menu-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1" /></svg></span><span>Pengaturan</span><span class="soon">Segera</span>
+    </a>
+  </nav>
+</aside>
+
+<!-- ============ MAIN ============ -->
+<main class="main">
+  <div id="ptr" class="ptr"><span id="ptrText">↓ Tarik untuk memuat ulang</span></div>
+  <header class="topbar">
+    <div class="crumb">Pages&nbsp;&nbsp;/&nbsp;&nbsp;<b>Dashboard</b></div>
+    <div class="top-actions">
+      <div class="search"><span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg></span><input id="searchInput" type="text" placeholder="Cari PC"></div>
+      <input id="dateInput" type="date" class="date-input" title="Tanggal laporan">
+      <select id="pcFilter" class="refresh-select" title="Filter PC">
+        <option value="all">Semua PC</option>
+      </select>
+      <button id="btnCsv" class="btn-export" type="button" title="Unduh data tanggal ini sebagai CSV">Unduh CSV</button>
+      <button id="btnPrint" class="btn-export" type="button" title="Cetak tampilan saat ini / simpan sebagai PDF">Cetak</button>
+      <select id="refreshSelect" class="refresh-select" title="Perbarui otomatis">
+        <option value="2000" selected>Live (2 dtk)</option>
+        <option value="0">Mati</option>
+      </select>
+      <span id="healthPill" class="health-pill">Server</span>
+      <button id="btnLogout" class="btn-export" type="button" title="Keluar dari dashboard (cabut sesi login)">Keluar</button>
+    </div>
+  </header>
+
+  <div id="mockBanner" class="mock-banner" hidden><b>Server tidak terjangkau</b> — tidak ada data yang ditampilkan. Periksa koneksi ke server lalu muat ulang halaman ini.</div>
+
+  <!-- Stat cards -->
+  <section class="stats">
+    <div class="card stat">
+      <div class="stat-body">
+        <div class="stat-label">PC online</div>
+        <div class="stat-value" id="statOnline">—</div>
+        <div class="stat-sub" id="statOnlineSub">—</div>
+      </div>
+    </div>
+    <div class="card stat">
+      <div class="stat-body">
+        <div class="stat-label">Waktu aktif hari ini</div>
+        <div class="stat-value" id="statActive">—</div>
+        <div class="stat-sub" id="statActiveSub">—</div>
+      </div>
+    </div>
+    <div class="card stat">
+      <div class="stat-body">
+        <div class="stat-label">Aplikasi teratas</div>
+        <div class="stat-value small" id="statTopApp">—</div>
+        <div class="stat-sub" id="statTopAppSub">—</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SEKARANG: status live per PC -->
+  <section class="card live-now-card" id="liveNowCard">
+    <div class="card-head">
+      <div><div class="card-title">Sekarang</div><div class="card-sub">Status live per PC — diperbarui tiap 2 detik</div></div>
+      <span class="live-badge" id="liveNowBadge">Tidak live</span>
+    </div>
+    <div id="liveNow" class="live-now"></div>
+  </section>
+
+  <!-- Row 3 -->
+  <section class="grid-row">
+    <div class="card clients-card">
+      <div class="card-head">
+        <div><div class="card-title">PC / Klien</div><div class="card-sub">Klik baris untuk melihat timeline · % aktif dari total tercatat</div></div>
+        <span class="chip" id="clientsCount">0 PC</span>
+      </div>
+      <div class="clients-cards" id="clientsCards"></div>
+      <button class="view-toggle" id="clientsViewToggle">Lihat sebagai tabel</button>
+      <div class="tbl-wrap"><table class="tbl">
+        <thead><tr><th>PC</th><th>IP</th><th>Status</th><th>Status live</th><th>Aktivitas terakhir</th><th>Aktif hari ini</th><th>% aktif</th></tr></thead>
+        <tbody id="clientsBody"></tbody>
+      </table></div>
+    </div>
+
+    <div class="card feed-card">
+      <div class="card-head"><div><div class="card-title">Aktivitas Terakhir</div><div class="card-sub" id="feedSub">—</div></div></div>
+      <div id="feed" class="feed"></div>
+    </div>
+  </section>
+
+  <!-- Row 4 : detail -->
+  <section class="card detail-card" id="detailCard" hidden>
+    <div class="card-head">
+      <div><div class="card-title" id="detailTitle">Timeline PC</div><div class="card-sub" id="detailSub">—</div></div>
+      <button class="btn-close" id="detailClose" title="Tutup detail">✕</button>
+    </div>
+    <div class="state-chips" id="detailChips"></div>
+    <div class="tbl-wrap"><table class="tbl">
+      <thead><tr><th>Mulai</th><th>Selesai</th><th>Durasi</th><th>Status</th><th>Aplikasi</th><th>Judul</th></tr></thead>
+      <tbody id="detailBody"></tbody>
+    </table></div>
+  </section>
+
+  <footer class="foot">WorkPulse v2 — Monitoring PC kantor · Data dari server :5199 · <span id="footUpdated">—</span></footer>
+</main>
+
+<script src="category.js"></script>
+<script src="csrf.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
