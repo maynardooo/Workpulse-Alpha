@@ -327,9 +327,9 @@ function renderHourly(m, intervals) {
     return;
   }
   const options = {
-    chart: { type: "bar", height: 260, stacked: true, background: "transparent", toolbar: { show: false }, fontFamily: "inherit" },
+    chart: { type: "bar", height: 280, stacked: true, background: "transparent", toolbar: { show: false }, fontFamily: "inherit" },
     theme: { mode: "dark" },
-    colors: ["#01b574", "#6aa9d8", "#a67fb5", "#d86a6a", "#85858b", "#5b6b8c", "#d8b25e", "#d89a5e"],
+    colors: ["#01b574", "#6aa9d8", "#a67fb5", "#d86a6a", "#85858b", "#7d8db0", "#d8b25e", "#d89a5e"],
     series,
     plotOptions: { bar: { horizontal: false, columnWidth: "62%" } },
     dataLabels: { enabled: false },
@@ -379,7 +379,7 @@ function renderTrend() {
     return;
   }
   const options = {
-    chart: { type: "line", height: 260, background: "transparent", toolbar: { show: false }, fontFamily: "inherit" },
+    chart: { type: "line", height: 280, background: "transparent", toolbar: { show: false }, fontFamily: "inherit" },
     theme: { mode: "dark" },
     colors: ["#01b574"],
     series: [{ name: "Skor", data: points }],
@@ -569,7 +569,7 @@ function renderAdmin() {
   els.inventoryBody.innerHTML = all.length ? all.map((a) => {
     const cur = appRuleOf[String(a.app).toLowerCase()] || "belum-dikategorikan";
     const titles = (a.sample_titles || []).slice(0, 2).map((t) => esc(t)).join("<br>");
-    return "<tr><td><b>" + esc(a.app) + "</b><br><span style='font-size:11px'>" + (a.client_count || 1) + " PC</span></td>" +
+    return "<tr><td><b>" + esc(a.app) + "</b><br><span style='font-size:12px'>" + (a.client_count || 1) + " PC</span></td>" +
       '<td><div class="inv-titles">' + (titles || "—") + "</div></td>" +
       "<td>" + (a.intervals || 0) + "</td>" +
       "<td>" + fmtDateTime(a.last_seen) + "</td>" +

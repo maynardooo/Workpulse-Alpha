@@ -7,7 +7,7 @@
 "use strict";
 
 const STATE_NAMES = ["Boot/Login", "Tidak aktif", "Aktif", "Terkunci", "Tidur", "Shutdown"];
-const STATE_COLORS = ["#8f83d8", "#85858b", "#6aa9d8", "#d8b25e", "#a67fb5", "#d86a6a"];
+const STATE_COLORS = ["#8f83d8", "#7d8db0", "#6aa9d8", "#d8b25e", "#a67fb5", "#d86a6a"];
 const TZ = "Asia/Jakarta";
 const ONLINE_WINDOW_MS = 180 * 1000;
 /* Live state basi bila updated_at lebih tua dari 10 detik (interval kirim
@@ -406,7 +406,7 @@ function render() {
     cardsEl.innerHTML = shown.length ? shown.map((c) => {
       const s = clientStats(c);
       return '<div class="device-card' + (state.selected === c.client_id ? " selected" : "") + (state.filterPc === c.client_id ? " filtered" : "") + '" data-cid="' + esc(c.client_id) + '">' +
-        '<div class="dc-top"><b>' + esc(effName(c)) + "</b>" + s.status + '<span class="chev">›</span></div>' +
+        '<div class="dc-top"><b>' + esc(effName(c)) + "</b>" + s.status + '<span class="chev"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6" /></svg></span></div>' +
         '<div class="dc-sub">' + (hasAlias(c) ? esc(c.hostname) + " · " : "") + esc(c.lan_ip || "—") + (s.last ? " · " + esc(s.last.app || "—") : "") + "</div>" +
         '<div class="dc-meta"><span>Aktif hari ini <b>' + fmtDur(s.act) + "</b> · " + s.pct + "%</span></div>" +
         "</div>";

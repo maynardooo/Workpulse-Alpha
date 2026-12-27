@@ -71,17 +71,17 @@ button, select, input { -webkit-tap-highlight-color: transparent; }
 .soon { margin-left: auto; font-size: 12px; color: var(--label); }
 
 /* ---------- Main ---------- */
-.main { flex: 1; min-width: 0; position: relative; z-index: 1; padding: 24px 24px 16px; }
+.main { flex: 1; min-width: 0; max-width: 1440px; margin-inline: auto; position: relative; z-index: 1; padding: 24px 24px 16px; }
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
 .crumb { font-size: 13px; color: var(--body); }
-.crumb b { color: var(--text); font-size: 20px; font-weight: 500; display: block; margin-top: 4px; }
+.crumb b { color: var(--text); font-size: 28px; font-weight: 500; line-height: 1.15; display: block; margin-top: 4px; }
 .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .search {
   display: flex; align-items: center; gap: 8px; background: var(--bg);
   border: 1px solid var(--hairline); box-shadow: var(--shadow-in);
   border-radius: 8px; padding: 0 12px; height: 40px; color: var(--label);
 }
-.search input { background: transparent; border: none; outline: none; color: var(--text); font-size: 13px; width: 170px; font-family: inherit; }
+.search input { background: transparent; border: none; outline: none; color: var(--text); font-size: 13px; width: 168px; font-family: inherit; }
 .search input::placeholder { color: var(--label); }
 .date-input, .refresh-select {
   height: 40px; background: var(--bg); border: 1px solid var(--hairline); box-shadow: var(--shadow-in);
@@ -130,15 +130,9 @@ button, select, input { -webkit-tap-highlight-color: transparent; }
 .stat-sub { font-size: 12px; color: var(--body); }
 .stat-sub b { color: var(--text); font-weight: 500; }
 .stat-sub a { color: var(--accent); }
-.icon-chip {
-  width: 40px; height: 40px; border-radius: 10px; flex: 0 0 40px;
-  background: var(--raised); border: 1px solid var(--hairline);
-  display: flex; align-items: center; justify-content: center; font-size: 18px; color: var(--label);
-}
-
 /* Grids */
 .grid-row { display: grid; grid-template-columns: 1.9fr 1fr; gap: 16px; margin-bottom: 24px; }
-.area-chart { width: 100%; min-height: 260px; }
+.area-chart { width: 100%; min-height: 280px; }
 .area-chart .apexcharts-canvas { margin: 0 auto; }
 /* ApexCharts: tema gelap — tooltip & menu mengikuti ramp grafit. */
 .apexcharts-tooltip { background: var(--raised) !important; border: 1px solid var(--hairline) !important; color: var(--text) !important; box-shadow: 0 8px 24px rgba(0, 0, 0, .5) !important; }
@@ -152,8 +146,6 @@ button, select, input { -webkit-tap-highlight-color: transparent; }
 
 .legend { display: flex; gap: 16px; font-size: 12px; color: var(--body); margin-top: 8px; }
 .legend .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
-.dot.cyan { background: #2dd4ff; } .dot.grey { background: #5b6b8c; } .dot.amber { background: #ffd479; }
-.top-apps { display: flex; flex-direction: column; gap: 12px; }
 .top-app-row { font-size: 13px; }
 .top-app-row .ta-top { display: flex; justify-content: space-between; margin-bottom: 8px; }
 .top-app-row .ta-top b { font-weight: 500; }
@@ -178,7 +170,7 @@ button, select, input { -webkit-tap-highlight-color: transparent; }
 .pill.agentissue::before { background: var(--amber); }
 .pill.pcoff::before, .pill.notenrolled::before { background: var(--label); }
 .st-0::before { background: #8f83d8; }
-.st-1::before { background: #85858b; }
+.st-1::before { background: #7d8db0; }
 .st-2::before { background: #6aa9d8; }
 .st-3::before { background: #d8b25e; }
 .st-4::before { background: #a67fb5; }
@@ -203,7 +195,7 @@ button, select, input { -webkit-tap-highlight-color: transparent; }
 .device-card.selected { border-color: var(--accent); }
 .device-card.filtered { border-color: rgba(237, 237, 237, .2); }
 .dc-top { display: flex; align-items: center; gap: 8px; font-size: 14px; }
-.dc-top .chev { margin-left: auto; color: var(--label); font-size: 20px; line-height: 1; }
+.dc-top .chev { margin-left: auto; color: var(--label); display: inline-flex; align-items: center; }
 .dc-sub { font-size: 12px; color: var(--body); margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dc-meta { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--body); margin-top: 8px; }
 .dc-meta b { color: var(--text); font-weight: 500; }
@@ -220,7 +212,7 @@ button, select, input { -webkit-tap-highlight-color: transparent; }
 
 /* Detail */
 .detail-card { margin-bottom: 24px; }
-.btn-close { background: var(--raised); border: 1px solid var(--hairline); color: var(--body); width: 32px; height: 32px; border-radius: 8px; cursor: pointer; font-size: 13px; font-family: inherit; }
+.btn-close { background: var(--raised); border: 1px solid var(--hairline); color: var(--body); width: 32px; height: 32px; border-radius: 8px; cursor: pointer; font-size: 13px; font-family: inherit; display: inline-flex; align-items: center; justify-content: center; }
 .btn-close:hover { background: var(--hover); color: var(--text); }
 .state-chips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
 
@@ -230,7 +222,7 @@ button, select, input { -webkit-tap-highlight-color: transparent; }
 html, body { overscroll-behavior-y: none; }
 .ptr {
   height: 0; overflow: hidden; display: flex; align-items: center; justify-content: center;
-  transition: height .2s ease; color: var(--body); font-size: 13px; font-weight: 500;
+  transition: height .2s var(--ease); color: var(--body); font-size: 13px; font-weight: 500;
 }
 .swipe-hint { display: none; }
 
@@ -335,7 +327,7 @@ html, body { overscroll-behavior-y: none; }
 /* ---------- Cetak ---------- */
 @media print {
   body { display: block; background: #fff; color: #000; }
-  .bg-glow, .sidebar, .mobile-topbar, .backdrop, .top-actions, .view-toggle,
+  .sidebar, .mobile-topbar, .backdrop, .top-actions, .view-toggle,
   .btn-close, .swipe-hint, .ptr, .mock-banner, .search, .rename-btn, .rename-actions { display: none !important; }
   .main { padding: 0; }
   .crumb { color: #555; }
