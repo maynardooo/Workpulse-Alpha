@@ -137,7 +137,10 @@ public sealed class LiveEndpoints
     /// <summary>Field `update` untuk GetConfig (Fase 3.3): null bila tidak
     /// ada manifest atau versi client sudah terbaru. Versi client diambil
     /// dari `agent_version` tersimpan di SQLite; bila belum ada versi
-    /// tersimpan, info update disertakan bila manifest ada.</summary>
+    /// tersimpan, info update disertakan bila manifest ada.
+    /// `min_service_version` + `size_bytes` ikut disertakan (bila ada di
+    /// manifest) — client memakainya untuk cek WP-UPD-005 dan batas unduhan;
+    /// tanpa keduanya kedua pengaman itu tidak pernah aktif.</summary>
     private object? BuildUpdateInfo(string clientId)
     {
         var manifest = _updateManifestStore?.Manifest;
@@ -158,6 +161,8 @@ public sealed class LiveEndpoints
             version = manifest.Version,
             sha256 = manifest.Agent.Sha256,
             url = manifest.Agent.Url,
+            min_service_version = manifest.MinServiceVersion,
+            size_bytes = manifest.Agent.SizeBytes,
         };
     }
 

@@ -241,6 +241,11 @@ public class UpdateManifestTests : IClassFixture<TestFixture>
             Assert.Equal("1.0.40", update.GetProperty("version").GetString());
             Assert.Equal(TestSha256, update.GetProperty("sha256").GetString());
             Assert.Equal("/client/updates/package/1.0.40", update.GetProperty("url").GetString());
+            // min_service_version + size_bytes WAJIB ikut (ValidManifestJson
+            // membawa keduanya): tanpa ini cek WP-UPD-005 dan batas unduhan
+            // di client tidak pernah aktif.
+            Assert.Equal("1.0.39", update.GetProperty("min_service_version").GetString());
+            Assert.Equal(48, update.GetProperty("size_bytes").GetInt64());
         }
         finally
         {
