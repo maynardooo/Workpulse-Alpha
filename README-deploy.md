@@ -10,6 +10,8 @@ Docker). Dokumen ini dirujuk `server/src/WorkPulse.Server/Auth/AdminAuth.cs:36`
 > Server live di joey kini commit `5aae54e` (Fase 3.3 lengkap) —
 > belum ditag; tag deploy-42 dipertahankan apa adanya (MSI 1.0.42 cacat,
 > tidak pernah dipakai), perbaikannya dirilis sebagai deploy-43.
+> Image server live: `workpulse-server:f36543f` (Fase 4, 28 Des 2026 —
+> HEALTHCHECK; tag commit, bukan tag deploy; penomoran deploy-44 menunggu).
 
 **Keputusan yang memengaruhi deploy ini** (Plan Sampai Layak Deploy,
 27 Des 2026): server Linux **tanpa TLS** — hanya dipakai di LAN/Tailscale
@@ -117,6 +119,15 @@ node --test tests/Extension.Tests/
 - Container **harus memakai `network_mode: host`** supaya broadcast UDP
   LAN sampai ke listener discovery — network bridge Docker tidak
   meneruskan broadcast (`server/README.md`, bagian Discovery LAN).
+- **Batas jaringan (tanpa TLS, keputusan 0.5):** server mengikat
+  `0.0.0.0:5199` di joey (host network) dan HANYA terjangkau via LAN
+  (`192.168.77.155:5199`) dan Tailscale — joey tidak punya IP publik,
+  tidak ada port-forward untuk 5199, dan tidak ada route Traefik /
+  Cloudflare Tunnel untuk server ini (tidak ada label Traefik di
+  container). Terverifikasi 28 Des 2026 (`ss` + tidak ada label
+  Traefik + `curl` dari VM ke IP LAN = 000 karena tidak ada rute
+  VM→LAN). Bila suatu hari server harus terjangkau dari internet,
+  keputusan TLS harus dibuka lagi — jangan expose 5199 tanpa itu.
 
 ### Image
 
@@ -125,41 +136,62 @@ lihat `COPY` di `server/Dockerfile`):
 
 ```bash
 cd server
-docker build -t workpulse-server:deploy-41 .
+docker build -t workpulse-server:<sha-commit> .
 ```
 
-- Multi-stage `sdk:8.0` → `aspnet:8.0`; `EXPOSE 8080`;
-  `ASPNETCORE_URLS=http://+:8080` di dalam image
+- Multi-stage `sdk:8.0` → `aspnet:8.0`; `EXPOSE 5199`;
+  `ASPNETCORE_URLS=http://+:5199` di dalam image
   (`server/Dockerfile`).
 - Berjalan sebagai user non-root `workpulse` (**uid 999** di dalam
   container). File di volume data harus bisa ditulis uid 999 —
   lihat "Backup & restore" untuk akibatnya bila tidak.
-- Tag per-deploy (`workpulse-server:deploy-41`): simpan tag lama untuk
-  rollback. Sebelum Fase 4.1, tag yang dipakai adalah
-  `workpulse-server:local` (menimpa tag yang sama tiap build).
+- **Tag per-deploy = sha commit** (Fase 4.1): image diberi tag sha
+  pendek commit yang kodenya ia bawa (mis. `workpulse-server:5aae54e`
+  = image dari commit `5aae54e`). Tag lama disimpan untuk rollback;
+  tag `workpulse-server:local` (menimpa tag yang sama tiap build)
+  sudah dipensiunkan 28 Des 2026. Skema sha dipakai karena penomoran
+  tag deploy (`deploy-44`) masih menunggu keputusan — begitu diputuskan,
+  image juga boleh diberi tag deploy yang sama.
+- **HEALTHCHECK** (Fase 4.2): `server/Dockerfile` memeriksa
+  `GET http://127.0.0.1:5199/health` (butuh `curl`, diinstal di image
+  runtime). `docker inspect` menampilkan `Healthcheck`; `docker ps`
+  menampilkan `(healthy)`. Catatan: Docker TIDAK me-restart container
+  yang tidak sehat secara otomatis — status hanya untuk visibilitas;
+  restart saat proses mati ditangani `restart: unless-stopped`.
 
+> **PERINGATAN — wwwroot di-pin (hold Akun Admin):** `styles.css` di
+> repo (commit `e02536a`) adalah perbaikan Akun Admin yang DITAHAN
+> untuk Settings dan TIDAK BOLEH di-deploy. Sebelum build image apa
+> pun, pin `server/src/WorkPulse.Server/wwwroot` ke `5aae54e`
+> (satu-satunya file yang berbeda: `styles.css`) di salinan build —
+> JANGAN build dari `server/` repo langsung sebelum hold ini dicabut.
+> Lihat `hidden_files/Fase-4-Log.md`.
 ### Compose
 
-`docker-compose.yml` **belum ada di repo** (hanya ada di host deploy;
-memasukkannya ke repo adalah Fase 4.5). Buat file ini di direktori
-deploy server:
+`server/docker-compose.yml` **ada di repo** (Fase 4.5) dan joey
+men-deploy dari repo — `docker-compose.yml` di joey harus sama dengan
+repo (`diff` kosong). Sinkronisasi repo → joey mencakup compose ini
+(sebelum Fase 4.5 compose sengaja dikecualikan dari rsync).
 
 ```yaml
 services:
   workpulse-server:
-    image: workpulse-server:deploy-41
+    build: .
+    image: workpulse-server:<sha-commit>
+    container_name: workpulse-server
+    restart: unless-stopped
     network_mode: host
     environment:
-      ASPNETCORE_URLS: http://+:5199
-      WORKPULSE_DATA_ROOT: /data
-      WORKPULSE_TOKENS_FILE: /app/tokens/tokens.json
-      WORKPULSE_ADMIN_PASSWORD_HASH: <hash-sha256-64-hex-dari-kata-sandi-admin>
-      WORKPULSE_DISCOVERY_PORT: 5198
+      - ASPNETCORE_URLS=http://+:5199
+      - WORKPULSE_DATA_ROOT=/data
+      - WORKPULSE_TOKENS_FILE=/app/tokens/tokens.json
+      - WORKPULSE_DISCOVERY_PORT=5198
+      - WORKPULSE_DISCOVERY_ENABLED=true
+      - WORKPULSE_ADMIN_PASSWORD_HASH=${WORKPULSE_ADMIN_PASSWORD_HASH}
       # WORKPULSE_COOKIE_SECURE: "false"  # hanya "true" bila sudah ada TLS
     volumes:
       - ./data:/data
       - ./tokens:/app/tokens
-    restart: unless-stopped
 ```
 
 Catatan:
@@ -168,6 +200,13 @@ Catatan:
   port diabaikan; HTTP didengar di 5199 karena
   `ASPNETCORE_URLS=http://+:5199`. Tanpa host networking, discovery
   UDP tidak jalan (server tetap jalan, tapi tidak menemukan PC baru).
+- **Hash admin TIDAK ada di repo** — compose memakai
+  `${WORKPULSE_ADMIN_PASSWORD_HASH}` dan nilai sebenarnya tinggal di
+  file `.env` di host deploy saja (`/home/joey/docker/workpulse-server/.env`,
+  `chmod 600`, tidak pernah di-commit; `server/.gitignore` mengecualikan
+  `.env`). Tanpa `.env` yang benar, server fail-closed (hash tidak
+  valid → tolak start). Verifikasi interpolasi tanpa mencetak hash:
+  `docker compose config | sed -E 's/(HASH=).*/\1<redacted>/'`.
 - `tokens.json` tinggal di direktori `./tokens/` yang di-mount ke
   `/app/tokens` (bukan single-file mount) sejak Fase 3.2:
   rotasi/pencabutan/penerbitan token dari dashboard **menulis** file ini
@@ -181,18 +220,17 @@ Catatan:
   dimiliki uid 999 — edit manual butuh sudo; kelola lewat dashboard.
 - Rahasia (hash admin, token client) tidak masuk image/repo — hanya
   lewat env var / file yang di-mount.
-
 ### Env var server
 
 | Variabel | Default | Keterangan (sumber) |
 |---|---|---|
-| `WORKPULSE_ADMIN_PASSWORD_HASH` | — (wajib) | SHA-256 hex 64 karakter dari kata sandi admin; kosong/tidak valid → server menolak start (`AdminAuth.cs:63`). Hash ini adalah login legacy — tetap berlaku sampai admin mengganti kata sandi lewat dashboard (Fase 2.3/2.9), setelah itu hanya akun ber-hash PBKDF2 yang bisa login |
+| `WORKPULSE_ADMIN_PASSWORD_HASH` | — (wajib) | SHA-256 hex 64 karakter dari kata sandi admin; kosong/tidak valid → server menolak start (`AdminAuth.cs:63`). Hash ini adalah login legacy — tetap berlaku sampai admin mengganti kata sandi lewat dashboard (Fase 2.3/2.9), setelah itu hanya akun ber-hash PBKDF2 yang bisa login. Nilai dari `.env` di host deploy, tidak di repo (lihat "Compose") |
 | `WORKPULSE_DATA_ROOT` | `./data` | Folder data (JSONL + SQLite) (`Program.cs:11`) |
 | `WORKPULSE_TOKENS_FILE` | `/app/tokens/tokens.json` | Peta client_id → hash token SHA-256 (`Program.cs:12`) |
 | `WORKPULSE_DISCOVERY_PORT` | `5198` | Port UDP listener discovery LAN (`Program.cs:98`) |
 | `WORKPULSE_DISCOVERY_ENABLED` | `true` | Listener discovery aktif/tidak (`Program.cs:104`) |
 | `WORKPULSE_COOKIE_SECURE` | `false` | Cookie sesi `Secure`; hanya `true` bila ada TLS (`Program.cs:77`) |
-| `ASPNETCORE_URLS` | `http://+:8080` (image) | Alamat listen; di host networking set `http://+:5199` (`Dockerfile`) |
+| `ASPNETCORE_URLS` | `http://+:5199` (image) | Alamat listen (default image = port deploy; compose mengeset nilai yang sama) (`Dockerfile`) |
 | `WorkPulse:CookieSecure` | `false` | Sama dengan `WORKPULSE_COOKIE_SECURE`, via appsettings (`server/appsettings.json`) |
 | `WorkPulse:DataRoot` / `WorkPulse:TokensFile` | — | Sama dengan env var di atas, via appsettings (`Program.cs:11-12`) |
 
@@ -528,17 +566,25 @@ Lokasi instalasi default (jangan diubah tanpa mengubah
 
 ## Backup & restore
 
-**Belum ada backup terjadwal** (Fase 4.3). Sampai ada, backup manual
-sebelum deploy apa pun (Fase 1.2):
+**Backup terjadwal jalan** (Fase 4.3, sejak 28 Des 2026): skrip
+`server/scripts/backup-server.sh`, cron harian **03:00 WIB** di joey
+(`crontab` user `joey`). Backup manual sebelum deploy apa pun tetap
+wajib — jalankan skrip yang sama dengan nama eksplisit:
 
 ```bash
-cp -a data data-backup-YYYY-MM-DD
-cp -a tokens/tokens.json tokens-backup-YYYY-MM-DD.json
+./scripts/backup-server.sh backup-pre-deploy-<sha>
 ```
 
-Yang dicadangkan: folder `./data` (JSONL per client + `workpulse.db`)
-dan `tokens/tokens.json`. JSONL adalah sumber kebenaran — SQLite bisa
-dibangun ulang dari JSONL saat startup.
+Yang dicadangkan: folder `./data` (JSONL per client + `workpulse.db`
++ `updates/`) dan `tokens/tokens.json`. JSONL adalah sumber kebenaran —
+SQLite bisa dibangun ulang dari JSONL saat startup. `workpulse.db`
+disalin lewat `sqlite3 .backup` (konsisten walau server jalan); skrip
+memverifikasi `PRAGMA integrity_check` pada salinan dan mencatat
+`BACKUP-OK` (nama, ukuran, jumlah file, jumlah baris JSONL). Retensi
+backup terjadwal: **14 terbaru** dipertahankan (lebih lama dihapus
+otomatis); `backup-pre-deploy-*` dan backup manual lain tidak pernah
+dihapus skrip. Restore dari backup terjadwal teruji 28 Des 2026
+(container terisolasi, `/health` 200, `activity_lines` = baris JSONL).
 
 ### Restore (teruji Fase 1.2, 27 Des 2026)
 
@@ -577,16 +623,30 @@ dihapus dari JSONL (sumber kebenaran) dan SQLite.
 
 ## Rollback server
 
+Image lama disimpan dengan tag sha-nya (Fase 4.1) — rollback = recreate
+dari tag lama, **tanpa rebuild**:
+
 ```bash
-git checkout deploy-40        # tag lama yang mau dikembalikan
-cd server && docker build -t workpulse-server:deploy-40 .
-docker compose down && docker compose up -d   # recreate dari image lama
+# 1. Backup dulu (skrip yang sama dengan backup terjadwal)
+./scripts/backup-server.sh backup-pre-deploy-rollback-<sha-baru>
+# 2. Recreate dari image lama (override sementara; compose repo tidak diubah)
+printf 'services:\n  workpulse-server:\n    image: workpulse-server:<sha-lama>\n' > /tmp/wp-rollback-override.yml
+docker compose -f docker-compose.yml -f /tmp/wp-rollback-override.yml up -d --no-build
+# 3. Verifikasi: /health 200, /clients 401 tanpa login, data mengalir
+#    (last_seen bergerak; jumlah baris JSONL hanya bertambah, tidak berkurang)
+# 4. Kembali ke depan: hapus override, lalu
+docker compose up -d --no-build
+rm /tmp/wp-rollback-override.yml
 ```
 
-Data aman selama `./data` tidak disentuh. **Salin `data` +
-`tokens/tokens.json` manual sebelum deploy apa pun** (lihat "Backup &
-restore"). Simulasi rollback server adalah gerbang Fase 4.6.
-
+Data aman selama `./data` tidak disentuh. **Backup `data` +
+`tokens/tokens.json` sebelum deploy apa pun** (lihat "Backup &
+restore"). Simulasi rollback server teruji 28 Des 2026 (Fase 4.6:
+ke `5aae54e` dan kembali ke depan; data utuh, jumlah baris hanya
+bertambah). Bila image lama sudah terhapus (`docker images` tidak
+menampilkannya), fallback: checkout commit lama lalu
+`docker build -t workpulse-server:<sha-lama> .` dari `server/`
+(dengan pin wwwroot bila hold masih berlaku — lihat "Image").
 ## Rollback client
 
 Prosedur lengkap: **`docs/ROLLBACK-CLIENT.md`** (Fase 3.4) — rollback
@@ -601,12 +661,11 @@ Artefak rollback disimpan di luar repo (jangan commit binari):
 (di viculus; pakai worktree, HEAD repo utama tidak pindah).
 `publish-deploy-39/` sudah ada (237 file, hash di `VERSION`).
 
-**Status simulasi (27 Des 2026): TERTUNDA** — Dell tidur + instalasi
-MSI 1.0.42 (Fase 3.1) belum berhasil; simulasi ke deploy-39 hanya
-boleh jalan setelah MSI terpasang di Dell dan Dell kembali online.
-Kembali ke depan setelah simulasi memakai MSI berjalan — atau publish
-flat versi berjalan bila MSI belum diperbaiki (MSI deploy-42 cacat,
-cabinet tidak ter-embed).
+**Status simulasi: SELESAI 27 Des 2026 ~23:40–23:55 WIB (Fase 3.4,
+commit `80db2ab`)** — rollback ke deploy-39 berhasil (~39 dtk, hash
+cocok, upload diterima) dan kembali ke depan lewat uninstall + instal
+ulang MSI 1.0.43 (~67 dtk). Tiga koreksi dokumen dari simulasi sudah
+masuk `docs/ROLLBACK-CLIENT.md`.
 
 ## Lokasi log & data
 
@@ -650,10 +709,9 @@ menyatakan selesai (plan §9.6):
   + verifikasi ukuran dan `Media.Cabinet` = `#cab1.cab`.**
 - **Rotasi token enrollment** (Fase 2.4, selesai) + pencabutan token +
   reload tanpa restart.
-- **Backup terjadwal + restore otomatis** (Fase 4.3); **sweep retensi
-  90 hari** (Fase 1.4); **HEALTHCHECK** di Dockerfile (Fase 4.2);
-  **tag image per-deploy** yang formal (Fase 4.1);
-  **`docker-compose.yml` masuk repo** (Fase 4.5).
+- **Sweep retensi 90 hari** (Fase 1.4, sudah jalan). Backup terjadwal
+  (Fase 4.3), HEALTHCHECK (Fase 4.2), tag image per-deploy (Fase 4.1),
+  dan `docker-compose.yml` di repo (Fase 4.5) selesai 28 Des 2026.
 - **Update Agent jarak jauh dari server** (Fase 3.3, selesai sisi
   server + sisi client: manifest + endpoint paket + penanda update di
   config, `ClientUpdateService` + rollback otomatis; bukti live

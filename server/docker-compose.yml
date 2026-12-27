@@ -1,0 +1,40 @@
+# WorkPulse Server — deploy di joey (homeserver)
+# Letakkan file ini di ~/docker/workpulse-server/docker-compose.yml di joey,
+# bersama SELURUH isi folder "Workpulse Server" dari viculus
+# (WorkPulse.Server.sln, src/, tests/, Dockerfile, .dockerignore, .editorconfig,
+#  .gitignore, global.json, appsettings.json, README.md).
+# JANGAN sertakan folder bin/ dan obj/ (sudah di .dockerignore).
+#
+# JARINGAN: network_mode host — WAJIB untuk discovery LAN. Network bridge
+# Docker TIDAK meneruskan UDP broadcast ke container, jadi listener discovery
+# (port 5198) tidak akan pernah menerima pengumuman client kalau pakai bridge.
+# Dengan host mode, `ports:` diabaikan; server mengikat port langsung di host
+# joey: HTTP di 5199 (ASPNETCORE_URLS di bawah) + UDP discovery di 5198.
+# Cek sebelum up: `ss -ltn | grep 5199` dan `ss -uln | grep 5198` harus kosong.
+#
+# Server TIDAK lewat Traefik di tahap ini — client kantor/LAN memakai IP LAN
+# joey langsung (http://<IP-LAN-joey>:5199). Dashboard via Traefik diputuskan
+# nanti, saat dashboard v2 dibangun.
+#
+# Data: ./data di-host dipetakan ke /data di container (JSONL per client +
+# SQLite read-model, termasuk tabel discovered_clients). Token: ./tokens/tokens.json
+# (hanya hash SHA256; di-mount read-write sejak Fase 2.4 agar rotasi token bisa menulis). Buat tokens/tokens.json SEBELUM docker compose up
+# (lihat README-deploy.md).
+
+services:
+  workpulse-server:
+    build: .
+    image: workpulse-server:f36543f
+    container_name: workpulse-server
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      - ASPNETCORE_URLS=http://+:5199
+      - WORKPULSE_DATA_ROOT=/data
+      - WORKPULSE_TOKENS_FILE=/app/tokens/tokens.json
+      - WORKPULSE_DISCOVERY_PORT=5198
+      - WORKPULSE_DISCOVERY_ENABLED=true
+      - WORKPULSE_ADMIN_PASSWORD_HASH=${WORKPULSE_ADMIN_PASSWORD_HASH}
+    volumes:
+      - ./data:/data
+      - ./tokens:/app/tokens

@@ -56,3 +56,6 @@ tokens.json
 *.jsonl
 *.db
 *.log
+
+# Host deploy saja (hash admin di .env, Fase 4.5) — jangan commit
+.env
