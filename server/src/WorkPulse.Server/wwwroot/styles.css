@@ -378,5 +378,9 @@ html, body { overscroll-behavior-y: none; }
   ::view-transition-old(root) { animation: vt-slide-out 180ms var(--ease) both; }
   ::view-transition-new(root) { animation: vt-slide-in 180ms var(--ease) both; }
 }
+/* Saat view transition berjalan, matikan animasi masuk .main: snapshot halaman
+   baru harus bersih, kalau tidak konten ikut bergeser dua kali dan muncul
+   tiba-tiba di akhir transisi. */
+:root:active-view-transition .main { animation: none; }
 @keyframes vt-slide-out { to { transform: translateX(-24px); opacity: 0; } }
 @keyframes vt-slide-in { from { transform: translateX(24px); opacity: 0; } }
