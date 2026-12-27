@@ -1,4 +1,4 @@
-# Aplikasi Monitoring Kantor
+# Aplikasi WorkPulse
 
 Program pencatatan aktivitas PC pegawai (Windows) dengan hasil akhir
 **1 file JSON per hari**, disimpan di PC itu sendiri. Tahap ini hanya
@@ -18,10 +18,10 @@ Tiga komponen, satu tujuan: mencatat aktivitas tanpa bisa dimatikan pegawai.
 ```mermaid
 graph TD
     subgraph "Session 0 (SYSTEM)"
-        S[MonitorService<br/>Windows Service]
+        S[WorkPulseService<br/>Windows Service]
     end
     subgraph "Sesi Pegawai"
-        A[MonitorAgent<br/>foreground app, idle, dokumen Office, sinyal rapat]
+        A[WorkPulseAgent<br/>foreground app, idle, dokumen Office, sinyal rapat]
     end
     subgraph "Browser"
         E[Ekstensi<br/>URL tab aktif + sinyal Meet]
@@ -32,11 +32,11 @@ graph TD
     S -->|awasi & nyalakan lagi| A
 ```
 
-- **MonitorService** — menyala otomatis saat boot, berjalan sebagai SYSTEM,
+- **WorkPulseService** — menyala otomatis saat boot, berjalan sebagai SYSTEM,
   mencatat event login/logout/lock/unlock dari Windows, menyalakan Agen di
   sesi pegawai (dan menyalakannya lagi bila ditutup paksa), satu-satunya
   yang menulis file JSON. Hanya bisa dihentikan admin.
-- **MonitorAgent** — berjalan di sesi pegawai: aplikasi foreground, idle
+- **WorkPulseAgent** — berjalan di sesi pegawai: aplikasi foreground, idle
   (default 15 menit), nama dokumen Word/Excel/PowerPoint, sinyal rapat
   (Zoom mic/kamera, Meet streaming, Capability Access Manager). Mengirim
   data ke Service via Named Pipe, tidak menulis file sendiri.
@@ -70,9 +70,9 @@ node --test tests/Extension.Tests/
 
 Binary hasil build:
 
-- `src/MonitorService/bin/Release/net8.0/MonitorService.exe`
-- `src/MonitorAgent/bin/Release/net8.0/MonitorAgent.exe`
-- `src/MonitorAgent.NativeHost/bin/Release/net8.0/MonitorAgent.NativeHost.exe`
+- `src/WorkPulse.Service/bin/Release/net8.0/WorkPulseService.exe`
+- `src/WorkPulse.Agent/bin/Release/net8.0/WorkPulseAgent.exe`
+- `src/WorkPulse.Agent.NativeHost/bin/Release/net8.0/WorkPulseAgent.NativeHost.exe`
 
 Ekstensi hasil build berada di `src/Extension/dist/{chrome,edge,firefox}`. Petunjuk
 registrasi development dan checklist uji Windows: `docs/DEVELOPMENT-BROWSER.md`.
@@ -86,11 +86,11 @@ registrasi development dan checklist uji Windows: `docs/DEVELOPMENT-BROWSER.md`.
 │   ├── workflows/ci.yml         # dotnet build + dotnet test (windows-latest)
 │   └── pull_request_template.md
 ├── src/
-│   ├── MonitorService/          # Windows Service (Session 0)
-│   ├── MonitorAgent/            # Agen sesi pegawai + collector Windows
-│   ├── MonitorAgent.NativeHost/ # Adapter native messaging
-│   ├── MonitoringKantor.Browser/ # Kontrak/cache browser IPC
-│   ├── MonitoringKantor.Core/   # Domain, rollover, serializer, JSON writer
+│   ├── WorkPulse.Service/          # Windows Service (Session 0)
+│   ├── WorkPulse.Agent/            # Agen sesi pegawai + collector Windows
+│   ├── WorkPulseAgent.NativeHost/ # Adapter native messaging
+│   ├── WorkPulse.Browser/ # Kontrak/cache browser IPC
+│   ├── WorkPulse.Core/   # Domain, rollover, serializer, JSON writer
 │   └── Extension/
 │       ├── shared/              # Logic background, snapshot, dan Meet observer
 │       ├── chrome/              # Manifest/bootstrap Chrome
@@ -100,11 +100,11 @@ registrasi development dan checklist uji Windows: `docs/DEVELOPMENT-BROWSER.md`.
 │       ├── build.cjs            # Build/validasi paket ke dist
 │       └── register-dev.ps1     # Registrasi HKCU development, bukan installer
 ├── tests/
-│   ├── MonitorService.Tests/    # xUnit Service
-│   ├── MonitorAgent.Tests/      # xUnit parser/konfigurasi Agen
-│   ├── MonitoringKantor.Browser.Tests/ # xUnit browser IPC
+│   ├── WorkPulse.Service.Tests/    # xUnit Service
+│   ├── WorkPulse.Agent.Tests/      # xUnit parser/konfigurasi Agen
+│   ├── WorkPulse.Browser.Tests/ # xUnit browser IPC
 │   ├── Extension.Tests/         # node:test ekstensi
-│   └── MonitoringKantor.Core.Tests/ # xUnit domain/storage/rollover
+│   └── WorkPulse.Core.Tests/ # xUnit domain/storage/rollover
 ├── docs/
 │   ├── SRS.md                   # Kebutuhan sistem dan Milestone 3
 │   ├── ARCHITECTURE.md          # Desain Core, Agen, Service, dan browser IPC
@@ -117,7 +117,7 @@ registrasi development dan checklist uji Windows: `docs/DEVELOPMENT-BROWSER.md`.
 ├── .gitignore
 ├── CONTRIBUTING.md
 ├── LICENSE                      # MIT
-└── monitoring-kantor.sln
+└── workpulse.sln
 ```
 
 ## Rencana Eksekusi (9 Tugas)

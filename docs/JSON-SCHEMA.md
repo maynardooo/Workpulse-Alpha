@@ -43,8 +43,7 @@
    sleep_hibernate, shutdown). State logged_out digabung ke
    desktop_idle/shutdown; boot diganti boot_login_screen; off
    tidak lagi dicatat.
-3. Nama baru: WorkPulse. Ganti semua penamaan MonitoringKantor →
-   WorkPulse: nama service (WorkPulseService), nama pipe
+3. Nama baru: WorkPulse. Semua penamaan lama diganti menjadi WorkPulse: nama service (WorkPulseService), nama pipe
    (WorkPulse.Agent.{SID}), path data
    (C:\\ProgramData\\WorkPulse\\Data\\), dan nama produk.
 4. Agen hanya mengirim saat state berubah. Tidak ada polling per detik.
@@ -54,7 +53,7 @@
    transisi state via named pipe; Service menutup periode lama dan membuka
    periode baru, lalu menulis baris JSONL segera.
 6. Data path v2: C:\\ProgramData\\WorkPulse\\Data\\. Tidak bentrok dengan
-   instalasi v1 yang masih menggunakan C:\\ProgramData\\MonitoringKantor\\Data\\.
+   instalasi v1 yang masih menggunakan path data lamanya.
 
 > **STATUS: FINAL — disetujui sebagai JSONL v2.**
 >

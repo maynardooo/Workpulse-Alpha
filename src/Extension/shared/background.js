@@ -64,6 +64,6 @@ if (typeof MONITORING_BROWSER_CONFIG !== "undefined" && typeof chrome !== "undef
   const extensionApi = typeof browser !== "undefined" ? browser : chrome;
   MonitoringBackground.createBackground(extensionApi, {
     browser: MONITORING_BROWSER_CONFIG.browser,
-    logger: (code, detail) => console.warn(`[monitoring-kantor] ${code}`, detail || "")
+    logger: (code, detail) => console.warn(`[workpulse] ${code}`, detail || "")
   });
 }

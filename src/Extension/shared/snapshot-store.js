@@ -5,8 +5,8 @@
   root.MonitoringSnapshots = api;
 })(globalThis, function (utils) {
   "use strict";
-  const HOST_NAME = "id.monitoring.kantor.agent";
-  const STORAGE_KEY = "monitoringKantorSnapshot";
+  const HOST_NAME = "id.workpulse.agent";
+  const STORAGE_KEY = "workpulseSnapshot";
   const MEET_TTL_MS = 20000;
 
   class SnapshotStore {

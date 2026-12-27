@@ -16,13 +16,13 @@ menghubungkan native host dengan Agen dalam sesi pengguna yang sama.
 ```text
 Chrome/Edge/Firefox extension
   ⇅ native messaging (stdin/stdout, koneksi persisten)
-MonitorAgent.NativeHost
+WorkPulseAgent.NativeHost
   ⇅ named pipe per-SID, CurrentUserOnly
-MonitorAgent
+WorkPulseAgent
 ```
 
-Nama host native messaging adalah `id.monitoring.kantor.agent`. Nama pipe diturunkan
-dari SID pengguna, misalnya `MonitoringKantor.Browser.<SID>`, sehingga sesi pengguna
+Nama host native messaging adalah `id.workpulse.agent`. Nama pipe diturunkan
+dari SID pengguna, misalnya `WorkPulse.Browser.<SID>`, sehingga sesi pengguna
 lain tidak memakai endpoint yang sama. `CurrentUserOnly` membatasi akses lintas user;
 protokol ini tidak mengklaim dapat melawan proses jahat yang sudah berjalan sebagai
 user yang sama.

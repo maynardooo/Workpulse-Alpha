@@ -9,7 +9,7 @@
 
   function post(state, code) {
     window.postMessage({
-      source: "monitoring-kantor-meet",
+      source: "workpulse-meet",
       audioSending: state.audioSending,
       videoSending: state.videoSending,
       measuredAt: new Date().toISOString(),

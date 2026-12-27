@@ -6,7 +6,7 @@ Membangun Windows Service penuh di Session 0 (SYSTEM) yang:
 - Mengelola lifecycle service (start/stop/pause/continue, shutdown, recovery).
 - Mendengarkan event sesi Windows (logon/logoff/lock/unlock/remote connect/disconnect)
   via `OnSessionChange` untuk mengetahui kapan pengguna interaktif login/keluar.
-- Meluncurkan `MonitorAgent` di sesi pengguna yang login (user session) menggunakan
+- Meluncurkan `WorkPulseAgent` di sesi pengguna yang login (user session) menggunakan
   `CreateProcessAsUser` / `WTSQueryUserToken` dengan token sesi yang benar.
 - Mengawasi (watchdog) proses Agen: heartbeat/Named Pipe liveness, restart otomatis
   bila Agen hang/crash, backoff restart, dan batas percobaan.
@@ -36,22 +36,22 @@ Dokumen acuan: `docs/SRS.md`, `docs/ARCHITECTURE.md`, `docs/JSON-SCHEMA.md`,
   (session ID pengguna yang login). Environment block dibangun via
   `CreateEnvironmentBlock`/`DestroyEnvironmentBlock`. Working directory:
   folder instalasi Agen (diberikan via konfigurasi Service). Command line:
-  `MonitorAgent.exe` tanpa argumen debug (Release). Argumen `--agent-id <SID>`
+  `WorkPulseAgent.exe` tanpa argumen debug (Release). Argumen `--agent-id <SID>`
   opsional untuk korelasi log.
 - **Watchdog/heartbeat:** Agen membuka Named Pipe server per-SID (sudah ada Milestone 3:
-  `MonitoringKantor.Browser.<SID>`). Service **tidak** terhubung ke pipe ini pada M4.
+  `WorkPulse.Browser.<SID>`). Service **tidak** terhubung ke pipe ini pada M4.
   Watchdog M4 memakai **process liveness** (`Process.HasExited`, `WaitForExit`),
   dan **WMI/EventLog** untuk deteksi crash. Heartbeat terstruktur (named pipe ping,
   monotonic sequence) ditunda ke Tugas 6/7.
 - **Restart policy:** Exponential backoff (mis. 5s, 10s, 20s, 40s, max 5 menit),
   max 5 restart per jam. Jika melebihi, Service berhenti mencoba dan catat error
   kritis; operator intervensi manual. Restart counter direset per jam.
-- **Configuration:** `appsettings.json` (atau `MonitorService.json`) di folder instalasi
+- **Configuration:** `appsettings.json` (atau `WorkPulseService.json`) di folder instalasi
   Service berisi: `AgentExePath`, `AgentWorkingDir`, `RestartPolicy` (baseDelay,
   maxDelay, maxAttemptsPerHour), `SessionPollIntervalSeconds` (default 30s untuk
   enumerasi sesi aktif via `WTSEnumerateSessions` sebagai fallback).
 - **Logging:** `Microsoft.Extensions.Logging` ke EventLog (Windows) + file rotating
-  di `%PROGRAMDATA%\MonitoringKantor\Logs\Service\` (folder dibuat Service,
+  di `%PROGRAMDATA%\WorkPulse\Logs\Service\` (folder dibuat Service,
   ACL tidak diatur M4). Log tidak memuat URL/title; hanya diagnostik lifecycle.
   File logging memakai **Serilog** (Serilog.Sinks.File, Serilog.Sinks.EventLog,
   Serilog.Extensions.Hosting).
@@ -66,25 +66,25 @@ Dokumen acuan: `docs/SRS.md`, `docs/ARCHITECTURE.md`, `docs/JSON-SCHEMA.md`,
 
 ### Baru
 
-- `src/MonitorService/Session/`: `ISessionTracker`, `SessionTracker` (wrapper WTSAPI),
+- `src/WorkPulse.Service/Session/`: `ISessionTracker`, `SessionTracker` (wrapper WTSAPI),
   `SessionInfo` (SID, username, sessionId, state), `SessionChangeEventArgs`.
-- `src/MonitorService/Agent/`: `IAgentLauncher`, `AgentLauncher` (CreateProcessAsUser),
+- `src/WorkPulse.Service/Agent/`: `IAgentLauncher`, `AgentLauncher` (CreateProcessAsUser),
   `IAgentWatchdog`, `AgentWatchdog` (process liveness, restart policy),
   `AgentProcessInfo` (PID, SID, startTime, restartCount, lastHeartbeat).
-- `src/MonitorService/Configuration/`: `ServiceOptions`, `AgentLaunchOptions`,
+- `src/WorkPulse.Service/Configuration/`: `ServiceOptions`, `AgentLaunchOptions`,
   `RestartPolicyOptions`, `WatchdogOptions`.
-- `src/MonitorService/MonitorWorker.cs`: implementasi loop utama service.
-- `tests/MonitorService.Tests/`: test unit untuk SessionTracker, AgentLauncher,
+- `src/WorkPulse.Service/MonitorWorker.cs`: implementasi loop utama service.
+- `tests/WorkPulse.Service.Tests/`: test unit untuk SessionTracker, AgentLauncher,
   AgentWatchdog, ServiceLifecycle dengan fake dependencies.
 
 ### Diubah
 
-- `monitoring-kantor.sln`: pastikan proyek test Service terhubung.
-- `src/MonitorService/MonitorService.csproj`: tambahkan referensi ke
-  `MonitoringKantor.Core` (sudah ada), `Microsoft.Extensions.Options`,
+- `workpulse.sln`: pastikan proyek test Service terhubung.
+- `src/WorkPulse.Service/WorkPulse.Service.csproj`: tambahkan referensi ke
+  `WorkPulse.Core` (sudah ada), `Microsoft.Extensions.Options`,
   `Microsoft.Extensions.Logging.EventLog` (opsional),
   **`Serilog`**, **`Serilog.Sinks.File`**, **`Serilog.Sinks.EventLog`**, **`Serilog.Extensions.Hosting`**.
-- `src/MonitorService/Program.cs`: registrasi DI untuk SessionTracker,
+- `src/WorkPulse.Service/Program.cs`: registrasi DI untuk SessionTracker,
   AgentLauncher, AgentWatchdog, Options, HostedService, **Serilog**.
 - `.github/workflows/ci.yml`: tambahkan trigger cabang `feature/milestone-4-service`
   dan job build/test Windows matrix Debug/Release.
@@ -107,13 +107,13 @@ CI hanya menjadi hijau setelah push yang disetujui; tahap desain tidak push.
 
 ### 5.1 Tujuan dan Batas
 
-Tugas 6 menghubungkan `MonitorAgent` dengan `MonitorService` melalui Named Pipe lokal,
+Tugas 6 menghubungkan `WorkPulseAgent` dengan `WorkPulseService` melalui Named Pipe lokal,
 menggantikan mode debug penulisan Agen. JSON v1 tidak berubah; Service tetap penulis
 file laporan. Tugas 7 dan 8 tidak termasuk desain ini.
 
 ### 5.2 Named Pipe Transport
 
-- **Nama pipe:** `MonitoringKantor.Agent.<SID>` (per-SID), dibuat oleh Service di Session 0.
+- **Nama pipe:** `WorkPulse.Agent.<SID>` (per-SID), dibuat oleh Service di Session 0.
 - **Arah komunikasi:**
   - Agen → Service: kirim observasi (`observation`).
   - Service → Agen: kirim `ack` atau `error`.
@@ -161,7 +161,7 @@ dan `session_id`. Seluruh handshake tetap menggunakan pola JSON v1 yang sama
 
 1. Pengguna mengubah Reasoning Effort ke **Medium**.
 2. Tambahkan modul IPC: `PipeServer`, `PipeClient`, `MessageProtocol`, `AgentObservationReader`
-   di `src/MonitorService/IPC/` dan `src/MonitorAgent/IPC/`.
+   di `src/WorkPulse.Service/IPC/` dan `src/WorkPulse.Agent/IPC/`.
 3. Integrasi `MonitorWorker` untuk menerima observasi dan meneruskan ke store.
 4. Tambahkan unit test framing, handshake, trust-boundary rejection, multi-pipe, reconnect,
    cancellation, dan integrasi fake.
@@ -172,7 +172,7 @@ dan `session_id`. Seluruh handshake tetap menggunakan pola JSON v1 yang sama
 ## 6. Langkah Implementasi Setelah Persetujuan
 
 1. Pastikan cabang tetap dari `feature/milestone-4-service` + commit dokumentasi dan working tree bersih.
-2. Tambahkan folder `Session/`, `Agent/`, `Configuration/` di `src/MonitorService/`.
+2. Tambahkan folder `Session/`, `Agent/`, `Configuration/` di `src/WorkPulse.Service/`.
    Implementasikan interface `ISessionTracker`, `IAgentLauncher`, `IAgentWatchdog`
    dan unit test dengan fake/mock **sebelum** adapter Windows nyata.
 3. Implementasikan `SessionTracker` dengan P/Invoke `WTSAPI32.dll`:
@@ -227,7 +227,7 @@ dan `session_id`. Seluruh handshake tetap menggunakan pola JSON v1 yang sama
 
 ### Manual pada PC Windows (wajib untuk DoD Tugas 4/5)
 
-- Install service via `sc create MonitoringKantorService binPath= "...\MonitorService.exe"`
+- Install service via `sc create WorkPulseService binPath= "...\WorkPulseService.exe"`
   `start= auto obj= LocalSystem` lalu `sc start`.
 - Login user: Agent terlaunch di sesi user (cek Task Manager / Process Explorer).
 - Logoff user: Agent dihentikan dengan bersih (tidak orphan).
@@ -248,7 +248,7 @@ Tugas 7 menambahkan mekanisme:
 
 - Heartbeat terstruktur Agen → Service untuk mendeteksi Agen hang vs Agen mati.
 - Pengamanan urutan observasi terhadap perubahan jam sistem (monotonic sequence).
-- Retensi dan penghapusan file JSON lama di `C:\ProgramData\MonitoringKantor\Data\`.
+- Retensi dan penghapusan file JSON lama di `C:\ProgramData\WorkPulse\Data\`.
 
 JSON v1 tidak berubah. Tugas 8 dan Tugas 9 **dikeluarkan** dari desain ini.
 
@@ -308,7 +308,7 @@ JSON v1 tidak berubah. Tugas 8 dan Tugas 9 **dikeluarkan** dari desain ini.
 
 ### 7.4 Retensi dan Rotasi File
 
-- File JSON produksi tetap di `C:\ProgramData\MonitoringKantor\Data\`.
+- File JSON produksi tetap di `C:\ProgramData\WorkPulse\Data\`.
 - Kebijakan retensi berbasis umur file, dihitung dari tanggal `YYYY-MM-DD` pada nama file:
   - `retention_days` default **365 hari**.
   - File yang lebih tua dari `retention_days` dihapus oleh Service.
@@ -384,7 +384,7 @@ JSON v1 tidak berubah. Tugas 8 dan Tugas 9 **dikeluarkan** dari desain ini.
 ### 8.1 Tujuan dan Batas
 
 Tugas 8 menambahkan paket instalasi dan kebijakan deployment untuk:
-- Instalasi MonitorService, MonitorAgent, dan ekstensi browser.
+- Instalasi WorkPulseService, WorkPulseAgent, dan ekstensi browser.
 - ACL folder admin-only untuk data produksi.
 - Force-install ekstensi browser tanpa interaksi user.
 
@@ -394,12 +394,12 @@ JSON v1 tidak berubah. Tugas 9 **dikeluarkan** dari desain ini.
 
 - **Teknologi:** WiX Toolset v4 untuk MSI bundling.
 - **Bundle includes:**
-  - `MonitorService.exe`
-  - `MonitorAgent.exe`
-  - `MonitorAgent.NativeHost.exe`
+  - `WorkPulseService.exe`
+  - `WorkPulseAgent.exe`
+  - `WorkPulseAgent.NativeHost.exe`
   - Ekstensi browser untuk Chrome/Edge/Firefox
   - Template `appsettings.json`
-- **Lokasi instalasi default:** `C:\Program Files\MonitoringKantor\`.
+- **Lokasi instalasi default:** `C:\Program Files\WorkPulse\`.
 - **Urutan instalasi:**
   1. Validasi prerequisites.
   2. Buat folder instalasi.
@@ -408,7 +408,7 @@ JSON v1 tidak berubah. Tugas 9 **dikeluarkan** dari desain ini.
   5. Terapkan ACL folder admin-only.
   6. Daftarkan native host dan policy force-install ekstensi.
   7. Jalankan Service.
-- **Logging installer:** `%TEMP%\MonitoringKantor-Install.log`.
+- **Logging installer:** `%TEMP%\WorkPulse-Install.log`.
 
 ### 8.3 Service Registration
 
@@ -426,11 +426,11 @@ JSON v1 tidak berubah. Tugas 9 **dikeluarkan** dari desain ini.
 
 ### 8.4 ACL Folder Admin-Only
 
-- **Folder produksi:** `C:\ProgramData\MonitoringKantor\Data\`.
+- **Folder produksi:** `C:\ProgramData\WorkPulse\Data\`.
 - **Installer:**
   - Matikan inheritance.
   - Beri akses penuh hanya ke `SYSTEM` dan `Administrators`.
-- **Folder log:** `%PROGRAMDATA%\MonitoringKantor\Logs\Service\` dengan ACL yang sama.
+- **Folder log:** `%PROGRAMDATA%\WorkPulse\Logs\Service\` dengan ACL yang sama.
 - Jika user biasa mencoba menulis ke folder data/logs → akses ditolak.
 - Service berjalan sebagai `SYSTEM` sehingga tetap bisa menulis.
 
@@ -447,7 +447,7 @@ JSON v1 tidak berubah. Tugas 9 **dikeluarkan** dari desain ini.
 - Stop + delete Service.
 - Hapus file instalasi.
 - **Opsi:**
-  - Pertahankan `%PROGRAMDATA%\MonitoringKantor\Data\` dan logs untuk audit.
+  - Pertahankan `%PROGRAMDATA%\WorkPulse\Data\` dan logs untuk audit.
   - Hapus data pengguna jika tidak ada file JSON hari berjalan; beri peringatan jika ada.
 
 ### 8.7 Integrasi dengan Komponen yang Sudah Ada
@@ -459,7 +459,7 @@ JSON v1 tidak berubah. Tugas 9 **dikeluarkan** dari desain ini.
 ### 8.8 Langkah Implementasi Setelah Persetujuan
 
 1. Tambah proyek WiX v4 bundle.
-2. Catatan build: `src/Installer.Wix` hanya dapat di-build di **Windows** dengan **WiX Toolset v4** terinstal. Jangan masukkan proyek ini ke `monitoring-kantor.sln` agar build Linux tetap hijau. Build MSI dilakukan terpisah di mesin Windows setelah source WiX disetujui.
+2. Catatan build: `src/Installer.Wix` hanya dapat di-build di **Windows** dengan **WiX Toolset v4** terinstal. Jangan masukkan proyek ini ke `workpulse.sln` agar build Linux tetap hijau. Build MSI dilakukan terpisah di mesin Windows setelah source WiX disetujui.
 3. Implementasi custom action untuk Service registration/unregistration, ACL folder data/logs, registry policy Chrome/Edge, dan file `policies.json` Firefox.
 3. Tambah unit test untuk ACL dan deployment metadata.
 4. Jalankan `dotnet build` dan `dotnet test` Debug/Release.
@@ -468,7 +468,7 @@ JSON v1 tidak berubah. Tugas 9 **dikeluarkan** dari desain ini.
 
 ### 8.9 Risiko dan Mitigasi
 
-- **Installation gagal:** logging ke `%TEMP%\MonitoringKantor-Install.log` untuk forensic.
+- **Installation gagal:** logging ke `%TEMP%\WorkPulse-Install.log` untuk forensic.
 - **ACL tidak diterapkan:** validasi via unit test dan manual pada PC Windows.
  - **Build Linux:** proyek WiX tetap berdiri sendiri di `src/Installer.Wix`; tidak ditambahkan ke solution utama agar `dotnet build` di Linux tidak terganggu.
 

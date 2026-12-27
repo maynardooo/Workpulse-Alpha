@@ -6,7 +6,7 @@ dan `tests/WorkPulse.Core.Tests/`, `tests/WorkPulse.Service.Tests/`.
 
 Kontrak output: `docs/JSON-SCHEMA.md` (JSONL v2 final).
 Browser extension, native messaging, dan semua fitur Milestone 3 v1 (browser URL, Meet,
-dl.) **diluar cakupan v2**. Proyek v1 (`MonitoringKantor.*`) masih ada di solution
+dl.) **diluar cakupan v2**. Proyek v1 masih ada di solution
 sampai v2 terbukti jalan di Windows.
 
 ## 1. Tujuan dan Ruang Lingkup
@@ -115,7 +115,7 @@ Timeline kontinu: `end` satu state = `start` state berikutnya, tanpa celah.
 1. Build 0 error, semua test lolos (11 test: 7 Core + 4 Service).
 2. `dotnet build` dan `dotnet test` lulus pada Debug dan Release.
 3. Dokumentasi v2 (SRS, ARCHITECTURE, JSON-SCHEMA) mencerminkan kode final.
-4. Proyek v1 (`MonitoringKantor.*`) tetap ada di solution sampai v2 terbukti
+4. Proyek v1 tetap ada di solution sampai v2 terbukti
    jalan di Windows.
 5. Tidak ada push ke GitHub tanpa persetujuan Toshi.
 ### 4.4 Non-Functional Requirements

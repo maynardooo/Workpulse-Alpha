@@ -24,24 +24,24 @@ function Write-HostManifest([string]$Name, [object]$Content) {
 }
 
 function Register-HostManifest([string]$RegistryPath, [string]$ManifestPath) {
-    $key = "HKCU:\Software\$RegistryPath\id.monitoring.kantor.agent"
+    $key = "HKCU:\Software\$RegistryPath\id.workpulse.agent"
     New-Item -Path $key -Force | Out-Null
     Set-Item -Path $key -Value $ManifestPath
 }
 
 $chromiumPath = Write-HostManifest 'chromium.json' ([ordered]@{
-    name = 'id.monitoring.kantor.agent'
-    description = 'Native messaging host Monitoring Kantor — development'
+    name = 'id.workpulse.agent'
+    description = 'Native messaging host WorkPulse — development'
     path = $NativeHostPath
     type = 'stdio'
     allowed_origins = @("chrome-extension://$ChromeExtensionId/", "chrome-extension://$EdgeExtensionId/")
 })
 $firefoxPath = Write-HostManifest 'firefox.json' ([ordered]@{
-    name = 'id.monitoring.kantor.agent'
-    description = 'Native messaging host Monitoring Kantor — development'
+    name = 'id.workpulse.agent'
+    description = 'Native messaging host WorkPulse — development'
     path = $NativeHostPath
     type = 'stdio'
-    allowed_extensions = @('monitoring-kantor@example.local')
+    allowed_extensions = @('workpulse@example.local')
 })
 
 Register-HostManifest 'Google\Chrome\NativeMessagingHosts' $chromiumPath

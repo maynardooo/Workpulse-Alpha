@@ -6,8 +6,8 @@
 
 ## Yang sudah jadi
 
-- Solution .NET 8 berisi `MonitorService`, `MonitorAgent`, library bersama
-  `MonitoringKantor.Core`, dan tiga proyek test xUnit.
+- Solution .NET 8 berisi `WorkPulseService`, `WorkPulseAgent`, library bersama
+  `WorkPulse.Core`, dan tiga proyek test xUnit.
 - Core berisi immutable domain JSON v1, `DailyReportFactory`,
   `DailyReportValidator`, coordinator periode/rollover, serializer snake_case,
   dan `DailyReportWriter` atomik dengan semaphore serta cancellation.
@@ -28,15 +28,15 @@
 Rencana & Eksekusi dan JSON v1, bukan port literal. Tidak ada klaim kesetaraan
 dengan Python. Uji manual Windows ditunda dan bukan syarat selesai Milestone 2.
 
-Mode debug Agen menulis ke `%LOCALAPPDATA%\\MonitoringKantor\\Debug` hanya jika
+Mode debug Agen menulis ke `%LOCALAPPDATA%\\WorkPulse\\Debug` hanya jika
 `--debug-output` diberikan pada build Debug. Mode ini sementara dan akan dihapus
 setelah IPC Tugas 6; Release tidak menyediakan penulisan JSON dari Agen.
 
 ## Implementasi Milestone 3
 
-- `MonitoringKantor.Browser` berisi kontrak/validasi protocol v1, framing 1 MiB,
+- `WorkPulse.Browser` berisi kontrak/validasi protocol v1, framing 1 MiB,
   cache TTL, handler koneksi, dan buffer snapshot terbaru dengan test xUnit.
-- `MonitorAgent.NativeHost` memakai native messaging persisten, ping 15 detik,
+- `WorkPulseAgent.NativeHost` memakai native messaging persisten, ping 15 detik,
   reconnect/backoff, dan pipe per-SID. `BrowserPipeServer` menerima multi-client.
 - Ekstensi Chrome/Edge/Firefox dibangun dari shared logic ke `src/Extension/dist`;
   URL aktif memakai full snapshot dan Meet memakai metadata `outbound-rtp`.

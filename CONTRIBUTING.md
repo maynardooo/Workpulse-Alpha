@@ -1,4 +1,4 @@
-# Berkontribusi — Aplikasi Monitoring Kantor
+# Berkontribusi — Aplikasi WorkPulse
 
 ## Alur kerja
 

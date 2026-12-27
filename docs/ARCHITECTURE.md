@@ -300,5 +300,5 @@ tests/WorkPulse.Service.Tests/
 ```
 
 `WorkPulse.Service` dan `WorkPulse.Agent` mereferensikan `WorkPulse.Core`.
-Proyek test baru juga mereferensikan Core. Proyek v1 (`MonitoringKantor.*`)
+Proyek test baru juga mereferensikan Core. Proyek v1
 masih ada di solution sampai v2 terbukti jalan di Windows.

@@ -26,7 +26,7 @@ merupakan artefak lokal dan tidak di-commit.
    `src/Extension/dist/edge`. Catat ID yang berbeda bila ada.
 3. Firefox: buka `about:debugging#/runtime/this-firefox`, pilih **Load Temporary
    Add-on**, lalu pilih `src/Extension/dist/firefox/manifest.json`. Manifest memakai
-   ID development `monitoring-kantor@example.local`.
+   ID development `workpulse@example.local`.
 
 Jangan memuat folder source langsung; shared files hanya disalin oleh build ke `dist`.
 Tab Meet yang sudah terbuka sebelum ekstensi dimuat harus di-reload agar observer
@@ -37,8 +37,8 @@ Tab Meet yang sudah terbuka sebelum ekstensi dimuat harus di-reload agar observe
 Build native host lalu jalankan script dengan ID aktual dan path absolut executable:
 
 ```powershell
-& "$HOME\.dotnet\dotnet" build src/MonitorAgent.NativeHost --configuration Debug
-$hostExe = (Resolve-Path "src/MonitorAgent.NativeHost/bin/Debug/net8.0/MonitorAgent.NativeHost.exe").Path
+& "$HOME\.dotnet\dotnet" build src/WorkPulse.Agent.NativeHost --configuration Debug
+$hostExe = (Resolve-Path "src/WorkPulse.Agent.NativeHost/bin/Debug/net8.0/WorkPulseAgent.NativeHost.exe").Path
 powershell -ExecutionPolicy Bypass -File src/Extension/register-dev.ps1 `
   -ChromeExtensionId "GANTI_ID_CHROME_32_KARAKTER" `
   -EdgeExtensionId "GANTI_ID_EDGE_32_KARAKTER" `
@@ -54,8 +54,8 @@ Jangan memakai template pada `native-host/` apa adanya; path/ID harus diganti.
 Mode Debug mengintegrasikan observasi dan menulis snapshot lokal opt-in:
 
 ```powershell
-& "$HOME\.dotnet\dotnet" run --project src/MonitorAgent --configuration Debug -- `
-  --debug-output --output-dir "$env:LOCALAPPDATA\MonitoringKantor\Debug"
+& "$HOME\.dotnet\dotnet" run --project src/WorkPulse.Agent --configuration Debug -- `
+  --debug-output --output-dir "$env:LOCALAPPDATA\WorkPulse\Debug"
 ```
 
 Build Release tanpa `--debug-output` hanya menjalankan receiver/validasi transport;
@@ -88,7 +88,7 @@ DoD Tugas 3 selesai. Force-install, ACL, dan laporan Service bukan bagian checkl
 ## 6. Hapus Registrasi Development (Opsional)
 
 ```powershell
-Remove-Item -Recurse -Force "HKCU:\Software\Google\Chrome\NativeMessagingHosts\id.monitoring.kantor.agent"
-Remove-Item -Recurse -Force "HKCU:\Software\Microsoft\Edge\NativeMessagingHosts\id.monitoring.kantor.agent"
-Remove-Item -Recurse -Force "HKCU:\Software\Mozilla\NativeMessagingHosts\id.monitoring.kantor.agent"
+Remove-Item -Recurse -Force "HKCU:\Software\Google\Chrome\NativeMessagingHosts\id.workpulse.agent"
+Remove-Item -Recurse -Force "HKCU:\Software\Microsoft\Edge\NativeMessagingHosts\id.workpulse.agent"
+Remove-Item -Recurse -Force "HKCU:\Software\Mozilla\NativeMessagingHosts\id.workpulse.agent"
 ```
