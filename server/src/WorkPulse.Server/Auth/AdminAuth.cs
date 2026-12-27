@@ -458,6 +458,24 @@ public sealed class AdminAuthMiddleware
             return true;
         }
 
+        // Font paksa Inter (Ziko, 2026-12-28): Inter tertanam di server
+        // (/fonts/inter-variable.woff2 + /font-paksa-inter.css) dipakai
+        // SEMUA halaman termasuk login — keduanya dimuat SEBELUM login,
+        // jadi path persis ini dibuka, GET saja. Tanpa ini, login.html
+        // tidak mendapat font paksa (302 ke /login) dan jatuh ke monospace
+        // bila font perangkat tidak ada.
+        if (path.Equals("/font-paksa-inter.css", StringComparison.OrdinalIgnoreCase)
+            && HttpMethods.IsGet(method))
+        {
+            return true;
+        }
+
+        if (path.Equals("/fonts/inter-variable.woff2", StringComparison.OrdinalIgnoreCase)
+            && HttpMethods.IsGet(method))
+        {
+            return true;
+        }
+
         return false;
     }
 

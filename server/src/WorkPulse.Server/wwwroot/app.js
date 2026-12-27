@@ -392,7 +392,8 @@ function render() {
     const hostSub = hasAlias(c) && !isSyntheticHost ? '<div class="sub2 pc-sub-desktop">' + esc(c.hostname) + "</div>" : "";
     const appSub = (c.enrolled && top !== "—") ? '<div class="sub2 pc-sub-mobile">' + esc(top) + "</div>" : "";
     const nameSub = hostSub + appSub;
-    return "<tr><td><b>" + esc(effName(c)) + "</b>" + nameSub + "</td>" +
+    /* Nama PC menaut ke halaman Detail PC (Fase 2). */
+    return '<tr><td><a class="pc-link" href="/detail-pc.html?id=' + encodeURIComponent(c.client_id) + '"><b>' + esc(effName(c)) + "</b></a>" + nameSub + "</td>" +
       "<td>" + statusCell(s) + "</td>" +
       '<td class="col-app">' + esc(top) + "</td>" +
       '<td class="num">' + (sc === null ? "—" : sc + "%") + "</td></tr>";

@@ -89,16 +89,29 @@ public sealed class ReadEndpoints
         var agentVersions = _sqliteStorage.GetAgentVersions();
         var result = clients.Select(c =>
         {
+            var uploadLastSeen = Parse(c.LastSeen);
+            var discLastSeen = discovered.TryGetValue(c.ClientId, out var d) ? Parse(d) : null;
             var health = EvaluateHealth(
                 c.ClientId,
-                Parse(c.LastSeen),
-                discovered.TryGetValue(c.ClientId, out var d) ? Parse(d) : null,
+                uploadLastSeen,
+                discLastSeen,
                 _tokenStore.IsKnownClient(c.ClientId));
             var version = agentVersions.TryGetValue(c.ClientId, out var v) ? v : ((string Version, string UpdatedAt)?)null;
+            // last_seen = sinyal terbaru di antara live/upload/discovery
+            // (sama seperti /clients/agents), supaya "Terakhir terlihat" di
+            // halaman Detail benar untuk PC yang sedang live.
+            DateTimeOffset? liveUpdatedAt = null;
+            if (_liveStateStore is not null
+                && _liveStateStore.TryGet(c.ClientId, out var state)
+                && state is not null)
+            {
+                liveUpdatedAt = state.UpdatedAt;
+            }
+            var lastSeen = MaxTime(liveUpdatedAt, uploadLastSeen, discLastSeen);
             return new
             {
                 client_id = c.ClientId,
-                last_seen = c.LastSeen,
+                last_seen = lastSeen?.ToString("O") ?? c.LastSeen,
                 display_name = displayNames.TryGetValue(c.ClientId, out var n) ? n : null,
                 status = health.Status,
                 status_reason = health.StatusReason,

@@ -4,21 +4,38 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
-<title>WorkPulse — Masuk</title>
+<title>WorkPulse: Masuk</title>
 <link rel="preload" as="image" href="/assets/kontur-sangihe-banua-wuhu-3200.webp">
+<link rel="stylesheet" href="/font-paksa-inter.css">
 <!--
   Halaman login WorkPulse — tema Banua Wuhu (DESIGN-3c57be77.md, disetujui
-  Hoshino 2026-12-28), diterapkan dari prototipe login-gaya-c.html.
+  Hoshino 2026-12-28), diterapkan dari prototipe login-gaya-c-47ac986e.html
+  (final, Hoshino "lanjutkan" 2026-12-28).
   Menggantikan tema Sangihe Contour. Struktur, jarak, dan token diambil
   persis dari prototipe; yang berubah hanya:
-  - kolom Nama pengguna DIHAPUS (login live hanya kata sandi, satu admin)
-    dan nilai `banuawuhu` yang terisi di prototipe TIDAK dibawa — kolom
-    kata sandi kosong, seperti live sebelumnya,
+  - kolom Nama pengguna ADA (keputusan Ziko 2026-12-28, akun tambahan
+    bisa login dari sini): kosong = login admin legacy (hanya kata
+    sandi, seperti live sebelumnya); terisi = login akun DB tersebut
+    (POST /login {username, password}). Nilai `admin`/`banuawuhu` yang
+    terisi di prototipe TIDAK dibawa — kedua kolom kosong. Autofokus
+    tetap di kata sandi (kasus umum: admin legacy),
+  - perataan paragraf Banua Wuhu diperbaiki (koreksi Hoshino 2026-12-28,
+    "semua tepi rata satu kolom"): paragraf memakai class .sub yang
+    membawa align-self:flex-end + margin-top:auto dari subjudul lama,
+    sehingga paragraf menepi ke kanan bawah; ditimpa inline menjadi
+    align-self:flex-start + margin:8px 0 0 (tepat di bawah motto, rata
+    kiri satu kolom dengan sumber + palette), dan .kaki diberi
+    margin-top:auto supaya kaki tetap di bawah panel,
   - "Ingat saya" / "Lupa kata sandi?" DIHAPUS — live tidak punya fitur itu,
   - font dan kontur dari base64 tertanam -> file lokal
     /assets/inter-var.woff2 dan
     /assets/kontur-sangihe-banua-wuhu-3200.webp (hash sama dengan prototipe),
   - h1 64px prototipe -> 60px (DESIGN-3c57be77.md),
+  - panel kiri final (47ac986e): judul tanpa em dash (titik dua); motto
+    "Api yang hidup di bawah laut" 16px tebal ("di bawah laut" oranye);
+    paragraf Banua Wuhu lengkap 12px rata kiri-kanan lebar 52ch; tautan
+    sumber RRI Manado TEPAT di bawah paragraf; deret 4 chip warna tema
+    di bawah tautan. Urutan: headline, motto, paragraf, sumber, chip.
   - tombol "Lihat" prototipe dipakai sebagai pengalih kata sandi (bukan
     ikon mata live lama) — teks beralih Lihat/Sembunyikan,
   - padding-right kolom kata sandi 76px supaya teks yang diketik tidak
@@ -93,7 +110,7 @@ body {
 .kiri h1 { font-size: 60px; font-weight: 700; letter-spacing: -.04em; line-height: .98; margin: 64px 0 0; max-width: 520px; }
 .kiri h1 b { font-weight: 700; color: var(--ember); }
 .kiri .sub { align-self: flex-end; color: var(--ink-2); font-size: 14px; font-weight: 600; line-height: 1.35; letter-spacing: -.01em; max-width: 280px; margin: auto 0 0; }
-.kaki { padding-top: 48px; font-size: 12px; font-weight: 600; line-height: 16px; color: var(--ink-3); }
+.kaki { padding-top: 48px; margin-top: auto; font-size: 12px; font-weight: 600; line-height: 16px; color: var(--ink-3); }
 .kanan { display: flex; align-items: center; justify-content: center; padding: 48px 24px; }
 .card {
   width: 100%;
@@ -110,6 +127,7 @@ label.f { display: block; font-size: 12px; font-weight: 600; line-height: 18px; 
 .field { position: relative; margin-bottom: 16px; }
 .field svg { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); width: 20px; height: 20px; color: #8b95c4; pointer-events: none; }
 .field input { margin-bottom: 0; padding-left: 48px; padding-right: 76px; }
+.field input#username { padding-right: 16px; }
 .field .mata {
   position: absolute; right: 8px; top: 50%; transform: translateY(-50%); height: 32px;
   display: flex; align-items: center; padding: 0 12px; font-size: 12px; font-weight: 600;
@@ -184,7 +202,10 @@ try {
   <div class="kiri">
     <div class="logo">WorkPulse<small>Endpoint Monitoring · Kabupaten Kepulauan Sangihe</small></div>
     <h1>Kekuatan terbesar<br>bekerja <b>diam-diam</b><br>di bawah permukaan.</h1>
-    <p class="sub">Tema Banua Wuhu — gunung api bawah laut di dekat Pulau Mahangetang, yang puncaknya hanya beberapa meter di bawah permukaan dan melepaskan gelembung gas panas ke air.</p>
+    <p class="motto" style="font-size:16px;font-weight:700;letter-spacing:-.02em;margin:8px 0 8px">Api yang hidup <span style="color:var(--ember,#ff7a45)">di bawah laut</span></p>
+    <p class="sub" style="align-self:flex-start;margin:8px 0 0;font-size:12px;line-height:1.6;max-width:52ch;text-align:justify;text-justify:inter-word;hyphens:auto;word-spacing:-0.02em;letter-spacing:-0.01em">Tema Banua Wuhu diambil dari gunung api bawah laut di dekat Pulau Mahangetang, yang puncaknya hanya beberapa meter di bawah permukaan dan melepaskan gelembung gas panas ke air. Dua minggu sebelum upacara Tulude, tetua adat menyelam ke lorong bawah lautnya membawa nasi putih dan emas. Biru laut terdalam dengan satu bara oranye: pengingat bahwa di Sangihe, kekuatan terbesar sering bekerja diam-diam di bawah permukaan, sama seperti pekerjaan yang tercatat rapi di balik layar.</p>
+    <p style="font-size:12px;margin-top:12px"><a href="https://rri.co.id/manado/features/515652/tradisi-kuno-yang-tetap-berkilau-tulude-di-nusa-utara" style="color:var(--ink-3,#8b95c4)">Sumber: RRI Manado, Tradisi Kuno yang Tetap Berkilau: Tulude di Nusa Utara</a></p>
+    <div aria-hidden="true" style="display:flex;gap:8px;margin-top:16px"><i style="width:32px;height:8px;border-radius:4px;background:#0b1026;border:1px solid rgba(232,236,255,.25)"></i><i style="width:32px;height:8px;border-radius:4px;background:#5b7fff"></i><i style="width:32px;height:8px;border-radius:4px;background:#ff7a45"></i><i style="width:32px;height:8px;border-radius:4px;background:#e8ecff"></i></div>
     <div class="kaki">© 2026 Adalbert Mayhard Tiwa</div>
   </div>
   <main class="kanan">
@@ -192,6 +213,11 @@ try {
       <h2>Masuk</h2>
       <p>Gunakan akun admin untuk membuka dashboard.</p>
       <form id="login-form">
+        <label class="f" for="username">Nama pengguna</label>
+        <div class="field">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg>
+          <input id="username" name="username" type="text" autocomplete="username" placeholder="Kosongkan untuk admin">
+        </div>
         <label class="f" for="password">Kata sandi</label>
         <div class="field">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
@@ -212,6 +238,7 @@ try {
    live lama). Teks beralih Lihat/Sembunyikan. */
 var toggle = document.getElementById("toggle-password");
 var passwordInput = document.getElementById("password");
+var usernameInput = document.getElementById("username");
 toggle.addEventListener("click", function () {
   var show = passwordInput.type === "password";
   passwordInput.type = show ? "text" : "password";
@@ -235,10 +262,16 @@ form.addEventListener("submit", async function (e) {
   submitBtn.disabled = true;
   submitBtn.textContent = "Memeriksa\u2026";
   try {
+    /* Nama pengguna OPSIONAL (keputusan Ziko 2026-12-28, akun tambahan):
+       kosong = login admin legacy (hanya kata sandi, seperti sebelumnya);
+       terisi = login akun DB tersebut (POST /login {username, password}). */
+    var body = { password: passwordInput.value };
+    var username = usernameInput.value.trim();
+    if (username) body.username = username;
     var r = await fetch("/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ password: passwordInput.value })
+      body: JSON.stringify(body)
     });
     if (r.ok) {
       /* Sukses: server mengembalikan { ok: true, csrfToken } + cookie sesi
@@ -273,6 +306,8 @@ form.addEventListener("submit", async function (e) {
     }
     if (r.status === 429) {
       showError("Terlalu banyak percobaan gagal. Coba lagi dalam 15 menit.");
+    } else if (username) {
+      showError("Nama pengguna atau kata sandi salah. Coba lagi.");
     } else {
       showError("Kata sandi salah. Coba lagi.");
     }

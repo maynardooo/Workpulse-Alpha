@@ -6,6 +6,7 @@
 <meta name="color-scheme" content="dark">
 <title>WorkPulse — Laporan</title>
 <link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/font-paksa-inter.css">
 <!--
   Laporan WorkPulse — tema Banua Wuhu (DESIGN-3c57be77.md, disetujui
   Hoshino 2026-12-28), diterapkan dari prototipe laporan-baru.html.
@@ -17,12 +18,20 @@
   di ringkasan (aturan 5).
   Yang dihapus karena tidak ada tempatnya di prototipe (dilaporkan ke
   agen utama untuk diputuskan bersama Ziko — lihat Fase-7-Log.md):
-  pilihan rentang hari/minggu/bulan, pemilih tanggal, filter PC,
-  ekspor CSV + cetak, chart per jam + tren 7 hari, aplikasi teratas,
+  pemilih tanggal, chart per jam + tren 7 hari, aplikasi teratas,
   detail aktivitas (satu-satunya tempat judul jendela tampil), dan
   seluruh admin aturan (inventaris aplikasi, aturan domain, aturan
   judul) — tidak ada UI di desain baru untuk mengkategorikan aplikasi.
+  (Pilihan rentang, filter PC, ekspor CSV + cetak TIDAK lagi dihapus:
+  ditambahkan kembali lewat slot "Filter dan unduhan", lihat bawah.)
   Tanpa ApexCharts.
+  Slot "Filter dan unduhan" (prototipe slot-laporan.html, Ziko/Hoshino
+  2026-12-28, "lanjut"): panel di bawah Daftar PC — pilih rentang
+  (Bulan ini / 7 hari), cari PC, Unduh CSV, Cetak. Rentang mengubah
+  seluruh laporan (KPI, mingguan, harian, Daftar PC); pembanding "7
+  hari" adalah 7 hari sebelumnya. Judul bulan/tahun di bawah judul
+  adalah tanggal LIVE (laporan.js, dari tanggal sekarang — berubah
+  otomatis tiap ganti bulan, bukan hardcode).
 -->
 </head>
 <body class="page-laporan">
@@ -57,7 +66,7 @@
         <button class="btn btn-sm" type="button" id="btnRetry">Coba lagi</button>
       </div>
       <div class="kpis">
-        <div class="kpi"><p>Produktif bulan ini</p><b id="kpiMonthScore">—</b><span id="kpiMonthScoreSub">—</span></div>
+        <div class="kpi"><p id="kpiMonthScoreLabel">Produktif bulan ini</p><b id="kpiMonthScore">—</b><span id="kpiMonthScoreSub">—</span></div>
         <div class="kpi"><p>Hari kerja tercatat</p><b id="kpiWorkdays">—</b><span id="kpiWorkdaysSub">—</span></div>
         <div class="kpi"><p>Rata-rata idle</p><b id="kpiIdleAvg">—</b><span id="kpiIdleAvgSub">per PC per hari</span></div>
         <div class="kpi"><p>PC terdaftar</p><b id="kpiRegistered">—</b><span id="kpiRegisteredSub">—</span></div>
@@ -82,6 +91,24 @@
             <tbody id="lapPcBody"><tr><td colspan="5"><div class="skeleton">Memuat…</div></td></tr></tbody>
           </table>
         </div>
+      </div>
+      <!-- Slot "Filter dan unduhan" (prototipe slot-laporan.html): panel
+           terakhir, urutan kontrol persis prototipe — pilih rentang,
+           cari PC, Unduh CSV, Cetak. Tombol kapsul bara (.btn-ember);
+           select/input gelap tema Banua Wuhu (.form, styles.css). -->
+      <div class="panel slot-panel">
+        <h2>Filter dan unduhan</h2>
+        <p class="sub">Rentang tanggal, pilih PC, CSV dan cetak</p>
+        <div class="form">
+          <select id="rangeSelect" aria-label="Rentang tanggal">
+            <option value="month" selected>Bulan ini</option>
+            <option value="7d">7 hari</option>
+          </select>
+          <input id="searchPc" type="search" aria-label="Cari PC" placeholder="Cari PC">
+          <button id="btnCsv" class="btn btn-ember" type="button">Unduh CSV</button>
+          <button id="btnPrint" class="btn btn-ember" type="button">Cetak</button>
+        </div>
+        <p class="form-msg" id="slotMsg"></p>
       </div>
     </div>
   </div>

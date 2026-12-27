@@ -32,6 +32,11 @@ let pollTimer = null;
 let lastOkAt = null;
 let latestVersion = null;
 let pollInFlight = false;
+/* Slot "Filter PC" (prototipe slot-pc-agent.html, Fase 2): teks cari
+   nama PC + filter status ("all"/"active"/"idle"/"off"). Hanya
+   memengaruhi tabel Daftar PC; hitungan KPI tetap seluruh PC. */
+let searchText = "";
+let statusFilter = "all";
 
 const $ = (id) => document.getElementById(id);
 const bodyEl = $("agentsBody");
@@ -57,6 +62,12 @@ const timeFmt = new Intl.DateTimeFormat("id-ID", {
 });
 const dateFmt = new Intl.DateTimeFormat("id-ID", {
   timeZone: TZ, day: "2-digit", month: "2-digit", year: "numeric",
+});
+/* Bulan + tahun LIVE di bawah judul (prototipe slot-pc-agent.html,
+   "Desember 2026") — dari tanggal sekarang, berubah otomatis tiap
+   ganti bulan, bukan hardcode. */
+const MONTH_LONG = new Intl.DateTimeFormat("id-ID", {
+  timeZone: TZ, month: "long", year: "numeric",
 });
 function wibDate(d = new Date()) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
@@ -95,6 +106,37 @@ function formatSince(iso) {
   yesterday.setDate(now.getDate() - 1);
   if (d.toDateString() === yesterday.toDateString()) return "kemarin " + timeFmt.format(d);
   return dateFmt.format(d) + " " + timeFmt.format(d);
+}
+
+/* ---------- Bahasa umum (revisi Hoshino 2026-12-28) ---------- */
+/* Status_reason server memakai istilah teknis (live/upload/discovery/
+   enroll/LAN); tampilkan dalam bahasa umum dengan arti yang sama.
+   Hanya dipakai untuk status online/upload/agent_issue (di pc_off /
+   not_enrolled, sub-baris "Terakhir terlihat" sudah membawa infonya).
+   Bila formatnya tidak dikenali, tampilkan apa adanya (bukan hilang). */
+function plainReason(reason) {
+  let m;
+  if ((m = /^Live (.+) lalu$/.exec(reason))) return "Melapor " + m[1] + " lalu";
+  if ((m = /^Upload (.+) lalu · live tidak ada (.+)$/.exec(reason))) return "Mengirim data " + m[1] + " lalu · tidak ada kabar " + m[2];
+  if ((m = /^Upload (.+) lalu · belum ada live$/.exec(reason))) return "Mengirim data " + m[1] + " lalu · belum ada kabar";
+  if ((m = /^PC terlihat di LAN (.+) lalu tapi tidak ada live\/upload (.+)$/.exec(reason))) return "PC terlihat di jaringan " + m[1] + " lalu tapi tidak ada kabar " + m[2];
+  return reason;
+}
+/* Usia terakhir terlihat ("3 hari lalu") untuk sub-baris PC — dari
+   last_seen (maksimum live/upload/discovery, dihitung server). */
+function lastSeenAge(row) {
+  const d = parseTime(row.last_seen);
+  if (!d) return null;
+  const ms = Date.now() - d.getTime();
+  if (ms < 0) return "baru saja";
+  const s = Math.floor(ms / 1000);
+  if (s < 10) return "baru saja";
+  if (s < 60) return s + " detik lalu";
+  const m = Math.floor(s / 60);
+  if (m < 60) return m + " menit lalu";
+  const h = Math.floor(m / 60);
+  if (h < 24) return h + " jam lalu";
+  return Math.floor(h / 24) + " hari lalu";
 }
 
 /* ---------- Versi ---------- */
@@ -230,10 +272,10 @@ function renderKpis() {
 }
 
 function renderTable() {
-  $("paSub").textContent = rows.length + " PC";
   bodyEl.replaceChildren();
 
   if (rows.length === 0) {
+    $("paSub").textContent = "0 PC";
     const tr = el("tr");
     const td = el("td", "empty", "Belum ada data. PC akan muncul setelah agen pertama kali melapor.");
     td.colSpan = 5;
@@ -242,19 +284,51 @@ function renderTable() {
     return;
   }
 
+  /* Filter slot (cari nama + status), digabung (AND). Status memakai
+     kunci pcStatusOf: "Mati" = off (Mati/terkunci); "Belum terdaftar"
+     (not_enrolled) hanya tampil pada "Semua status". Pencarian:
+     sebagian, tidak peka huruf besar/kecil, pada nama efektif atau ID. */
+  const q = searchText.trim().toLowerCase();
   const shown = rows.slice().sort((a, b) => {
     if (!!a.enrolled !== !!b.enrolled) return a.enrolled ? -1 : 1;
     return displayName(a).localeCompare(displayName(b), "id-ID");
+  }).filter((row) => {
+    if (statusFilter !== "all" && pcStatusOf(row).key !== statusFilter) return false;
+    if (q && !displayName(row).toLowerCase().includes(q) && !String(row.client_id || "").toLowerCase().includes(q)) return false;
+    return true;
   });
+  const filtered = q !== "" || statusFilter !== "all";
+  $("paSub").textContent = filtered ? shown.length + " dari " + rows.length + " PC" : rows.length + " PC";
+  if (shown.length === 0) {
+    const tr = el("tr");
+    const td = el("td", "empty", "Tidak ada PC yang cocok dengan filter.");
+    td.colSpan = 5;
+    tr.appendChild(td);
+    bodyEl.appendChild(tr);
+    return;
+  }
   for (const row of shown) {
     const tr = document.createElement("tr");
+    const topApp = row.enrolled ? topAppOf(row.client_id) : "—";
 
+    /* Sub-baris nama PC (revisi Hoshino 2026-12-28, frasa desain HP):
+       PC mati/belum terdaftar -> "Terakhir terlihat X lalu" (atau
+       "Belum pernah terlihat"); PC lain -> "{aplikasi} · agent {versi}"
+       HANYA di HP (di desktop kolom Aplikasi terdepan + Agent sudah
+       menampilkannya). Sub-baris hostname/IP lama dihapus (tidak ada
+       di desain). Nama PC menaut ke halaman Detail PC (Fase 2). */
     const pcTd = el("td");
-    pcTd.appendChild(el("b", null, displayName(row)));
-    if (row.display_name && row.hostname && row.display_name !== row.hostname) {
-      pcTd.appendChild(el("div", "sub2", row.hostname));
-    } else if (row.lan_ip) {
-      pcTd.appendChild(el("div", "sub2", row.lan_ip));
+    const nameLink = el("a", "pc-link");
+    nameLink.href = "/detail-pc.html?id=" + encodeURIComponent(row.client_id);
+    nameLink.appendChild(el("b", null, displayName(row)));
+    pcTd.appendChild(nameLink);
+    if (row.status === "pc_off" || row.status === "not_enrolled") {
+      const age = lastSeenAge(row);
+      pcTd.appendChild(el("div", "sub2", age ? "Terakhir terlihat " + age : "Belum pernah terlihat"));
+    } else {
+      const ver = row.agent_version && row.agent_version !== UNKNOWN_VERSION ? row.agent_version : null;
+      const sub = [topApp !== "—" ? topApp : null, ver ? "agent " + ver : null].filter(Boolean).join(" · ");
+      if (sub) pcTd.appendChild(el("div", "sub2 pc-sub-mobile", sub));
     }
     tr.appendChild(pcTd);
 
@@ -264,12 +338,17 @@ function renderTable() {
     stLine.appendChild(el("span", "dot " + s.dot));
     stLine.appendChild(el("span", "st", s.label));
     stTd.appendChild(stLine);
-    if (row.status_reason) stTd.appendChild(el("div", "sub2", row.status_reason));
+    /* Alasan status (bahasa umum) hanya bila sub-baris PC belum membawa
+       infonya: di pc_off/not_enrolled, "Terakhir terlihat" di atas sudah
+       cukup — menampilkan status_reason di sini akan menduplikasi. */
+    if (row.status_reason && row.status !== "pc_off" && row.status !== "not_enrolled") {
+      stTd.appendChild(el("div", "sub2", plainReason(row.status_reason)));
+    }
     tr.appendChild(stTd);
 
-    tr.appendChild(el("td", null, row.enrolled ? topAppOf(row.client_id) : "—"));
+    tr.appendChild(el("td", "col-app", topApp));
 
-    const verTd = el("td");
+    const verTd = el("td", "col-agent");
     if (!row.agent_version || row.agent_version === UNKNOWN_VERSION) {
       verTd.appendChild(el("span", null, UNKNOWN_VERSION));
     } else {
@@ -287,8 +366,11 @@ function renderTable() {
 
 function render() {
   latestVersion = computeLatestVersion(rows);
-  const enrolled = rows.filter((r) => r.enrolled).length;
-  $("paMeta").textContent = enrolled + " PC terdaftar · agent versi " + (latestVersion || UNKNOWN_VERSION);
+  /* Sub-judul = bulan + tahun LIVE (prototipe: "Desember 2026").
+     Info lama ("N PC terdaftar · agent versi X") tetap terlihat di
+     sub "Daftar PC" (jumlah PC) dan sub KPI "Perlu pembaruan"
+     (versi terbaru) + kolom Agent. */
+  $("paMeta").textContent = MONTH_LONG.format(new Date());
   renderKpis();
   renderTable();
 }
@@ -361,6 +443,20 @@ function startPolling() {
 }
 
 $("btnRetry").addEventListener("click", () => { refresh(); });
+
+/* Slot "Filter PC": cari nama (input) + pilih status (select).
+   Hanya memfilter ulang tabel (renderTable); tidak mengambil ulang
+   data dari server. */
+const searchPcEl = $("searchPc");
+if (searchPcEl) searchPcEl.addEventListener("input", () => {
+  searchText = searchPcEl.value || "";
+  renderTable();
+});
+const statusSelectEl = $("statusSelect");
+if (statusSelectEl) statusSelectEl.addEventListener("change", () => {
+  statusFilter = ["all", "active", "idle", "off"].includes(statusSelectEl.value) ? statusSelectEl.value : "all";
+  renderTable();
+});
 
 refresh();
 startPolling();

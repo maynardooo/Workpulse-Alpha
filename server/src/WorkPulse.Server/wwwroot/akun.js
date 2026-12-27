@@ -16,8 +16,12 @@
 
 (function () {
   var $ = function (id) { return document.getElementById(id); };
-  var akunCard = $("akunCard");
-  if (!akunCard) return; /* halaman lain tanpa kartu akun */
+  /* Kartu Akun Admin dihapus dari Dashboard (keputusan Ziko 2026-12-28;
+     Akun Admin hanya di Settings); yang tersisa di Dashboard adalah
+     bagian token enrollment (#tokenCard). Terima keduanya supaya skrip
+     tetap jalan di halaman mana pun yang memuat salah satunya. */
+  var akunCard = $("akunCard") || $("tokenCard");
+  if (!akunCard) return; /* halaman lain tanpa kartu akun/token */
 
   function goLogin() {
     try { location.href = "/login"; } catch (e) { /* tanpa location */ }
@@ -58,6 +62,7 @@
   /* ---- Daftar akun ---- */
   async function loadAccounts() {
     var list = $("akunList");
+    if (!list) return; /* Dashboard baru: daftar akun pindah ke Settings */
     try {
       var data = await api("/admin/accounts");
       var accounts = (data && data.accounts) || [];
@@ -77,6 +82,7 @@
   /* ---- Daftar token ---- */
   async function loadTokens() {
     var list = $("akunTokenList");
+    if (!list) return;
     try {
       var data = await api("/admin/tokens");
       var clients = (data && data.clients) || [];

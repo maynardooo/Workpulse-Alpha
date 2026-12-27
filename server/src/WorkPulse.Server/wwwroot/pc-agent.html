@@ -6,6 +6,7 @@
 <meta name="color-scheme" content="dark">
 <title>WorkPulse — PC &amp; Agent</title>
 <link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/font-paksa-inter.css">
 <!--
   PC &amp; Agent WorkPulse — tema Banua Wuhu (DESIGN-3c57be77.md, disetujui
   Hoshino 2026-12-28), diterapkan dari prototipe pc-agent-baru.html.
@@ -16,9 +17,15 @@
   TIDAK tampil di ringkasan (aturan 5).
   Yang dihapus karena tidak ada tempatnya di prototipe (dilaporkan ke
   agen utama untuk diputuskan bersama Ziko — lihat Fase-7-Log.md):
-  filter Semua/Bermasalah/Perlu update, kolom Service/Data/Sistem/
-  Catatan/Terakhir, dan catatan discovery. Aplikasi terdepan + skor
-  diambil dari timeline hari ini + /live, seperti Dashboard.
+  kolom Service/Data/Sistem/Catatan/Terakhir, dan catatan discovery.
+  (Filter TIDAK lagi dihapus: ditambahkan kembali lewat slot "Filter
+  PC", lihat bawah — cari nama + pilih status, bukan filter lama
+  Semua/Bermasalah/Perlu update.) Aplikasi terdepan + skor diambil
+  dari timeline hari ini + /live, seperti Dashboard.
+  Slot "Filter PC" (prototipe slot-pc-agent.html, Ziko/Hoshino
+  2026-12-28, "lanjut"): panel di atas Daftar PC. Judul bulan/tahun
+  di bawah judul adalah tanggal LIVE (pc-agent.js, dari tanggal
+  sekarang — berubah otomatis tiap ganti bulan, bukan hardcode).
   Tanpa ApexCharts.
 -->
 </head>
@@ -58,6 +65,24 @@
         <div class="kpi"><p>Idle</p><b id="kpiIdle">—</b><span id="kpiIdleSub">lebih dari 30 menit</span></div>
         <div class="kpi"><p>Mati / terkunci</p><b id="kpiOff">—</b><span id="kpiOffSub">—</span></div>
         <div class="kpi"><p>Perlu pembaruan</p><b id="kpiUpdate">—</b><span id="kpiUpdateSub">—</span></div>
+      </div>
+      <!-- Slot "Filter PC" (prototipe slot-pc-agent.html): panel di atas
+           Daftar PC, urutan kontrol persis prototipe — cari PC, pilih
+           status. Select/input gelap tema Banua Wuhu (.form, styles.css).
+           "Mati" = status Mati/terkunci; PC "Belum terdaftar" hanya
+           tampil pada "Semua status" (prototipe tidak punya pilihan itu). -->
+      <div class="panel slot-panel">
+        <h2>Filter PC</h2>
+        <p class="sub">Cari nama, status, dan versi agent</p>
+        <div class="form">
+          <input id="searchPc" type="search" aria-label="Cari PC" placeholder="Cari PC">
+          <select id="statusSelect" aria-label="Status">
+            <option value="all" selected>Semua status</option>
+            <option value="active">Aktif</option>
+            <option value="idle">Idle</option>
+            <option value="off">Mati</option>
+          </select>
+        </div>
       </div>
       <div class="panel pc-panel">
         <div class="panel-head"><div><h2>Daftar PC</h2><p class="sub" id="paSub">—</p></div></div>

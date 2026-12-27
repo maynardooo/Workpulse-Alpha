@@ -293,6 +293,14 @@ tr[hidden] { display: none; }
   min-height: 2px;
 }
 .bars i.hot { background: var(--ember); }
+/* Persen tertulis di atas bar per jam (revisi Hoshino 2026-12-28,
+   dipulihkan — hilang dari styles.css pada 03:18 WIB 28 Des 2026
+   bersama blok mobile-ui, lihat blok "UI HP situs-wide" di bawah).
+   Meniru .bar-lab; puncak tebal. Tanpa aturan ini, persen di
+   #hourlyPct tampil tanpa tata letak (teks polos menumpuk). */
+.bar-pct { display: flex; gap: 8px; margin-bottom: 4px; flex: none; }
+.bar-pct span { flex: 1; text-align: center; font-size: 12px; color: var(--ink-3); }
+.bar-pct span.hot { color: var(--ink); font-weight: 700; }
 .bar-lab { display: flex; gap: 8px; margin-top: 8px; flex: none; }
 .bar-lab span { flex: 1; text-align: center; font-size: 12px; color: var(--ink-3); }
 .bar-lab span.hot { color: var(--ink); font-weight: 700; }
@@ -302,7 +310,12 @@ tr[hidden] { display: none; }
 .rowlab .val { font-weight: 700; font-size: 16px; font-variant-numeric: tabular-nums; }
 .rowlab .val small { font-weight: 400; font-size: 12px; color: var(--ink-3); margin-left: 8px; }
 .bar { height: 8px; background: rgba(232, 236, 255, .1); border-radius: 999px; overflow: hidden; margin-top: 8px; }
-.bar i { display: block; height: 100%; background: var(--ember); border-radius: 999px; }
+/* Bar Laporan (keputusan Ziko 2026-12-28): jam/bar tersibuk warna ember,
+   bar lain biru redup (biru busur #7aa7d9 pada 50% — "biru redup"),
+   persen tetap tertulis di .rowlab .val. Kelas .hot dipasang laporan.js
+   pada bar dengan skor tertinggi di tiap daftar (mingguan + harian). */
+.bar i { display: block; height: 100%; background: rgba(122, 167, 217, .5); border-radius: 999px; }
+.bar i.hot { background: var(--ember); }
 
 /* ---------- PC & Agent: versi lama + nama sekunder ---------- */
 .ver-old { color: var(--idle); font-weight: 600; }
@@ -588,17 +601,19 @@ body.page-settings .main { overflow-y: auto; scrollbar-gutter: stable; }
 
 /* ---------- skill gate (prototipe settings-baru-2f93f3ef.html) ----------
    Blok <style id="skill-gate"> disalin persis: fokus keyboard terlihat,
-   target sentuh 40px, prefers-reduced-motion, bar ember. :focus-visible
+   target sentuh 40px, prefers-reduced-motion. :focus-visible
    sudah ada di atas (duplikat no-op, ditulis demi kesetiaan pada blok).
-   .bar/.bars i solid ember: pembedaan hot/non-hot di Laporan hilang
-   (keduanya var(--ember)) — dilaporkan ke Ziko/Hoshino dengan screenshot
-   Laporan; .btn-link menimpa min-height:40px (lihat seksi Settings). */
+   Aturan `.bar, .bars i` solid ember DIHAPUS (keputusan Ziko 2026-12-28,
+   item 2): aturan itu menghilangkan pembedaan hot/non-hot — bar Laporan
+   kini biru redup + puncak ember (.bar i / .bar i.hot di atas), dan bar
+   Dashboard kembali ke aturan dasarnya (biasa rgba ember .35, puncak
+   ember via .bars i.hot). .btn-link menimpa min-height:40px (lihat
+   seksi Settings). */
 :focus-visible { outline: 2px solid var(--blue, #5b7fff); outline-offset: 2px; }
 a, button, input, select { min-height: 40px; }
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
 }
-.bar, .bars i { background: var(--ember, #ff7a45); }
 
 /* ---------- UI HP (prototipe settings-hp.html, blok mobile-ui) ----------
    Satu kolom, menu bawah, target sentuh 48px. Diterjemahkan ke media query
@@ -607,10 +622,12 @@ a, button, input, select { min-height: 40px; }
    atas overflow-y:hidden pada 390x844 (urutan berkas prototipe akan
    mematikan scroll HP; aturan parent "HP BOLEH scroll" yang dipakai).
    .shell/aside prototipe tidak diterjemahkan mentah: .dash live sudah
-   display:block di ≤900px, dan drawer sudah menangani sidebar (menu bawah
-   menggantikannya di Settings; halaman lain tetap drawer sampai adaptasi
-   HP situs-wide). Padding bawah 84px di .main hanya untuk Settings
-   (hanya Settings yang punya bottomnav sejauh ini). */
+   display:block di ≤900px, dan drawer sudah menangani sidebar. Menu
+   bawah HP kini di SEMUA halaman (keputusan Ziko 2026-12-28, item 4:
+   Dashboard, Laporan, PC & Agent, Detail PC, Settings) — latar OPAK
+   penuh supaya tidak tembus pandang menimpa baris, dan .main semua
+   halaman diberi padding bawah 84px (blok "UI HP situs-wide" di bawah)
+   supaya isi terakhir tidak tertutup menu. */
 .bottomnav { display: none; }
 @media (max-width: 900px) {
   .kpis { grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -629,7 +646,7 @@ a, button, input, select { min-height: 40px; }
   body.page-settings .main { padding: 16px 16px 84px; overflow-y: auto; }
   .bottomnav {
     position: fixed; left: 12px; right: 12px; bottom: 12px; z-index: 5;
-    display: flex; background: rgba(11, 16, 38, .92);
+    display: flex; background: var(--sea);
     border: 1px solid var(--hairline); border-radius: 16px; padding: 8px;
   }
   .bottomnav a {
@@ -691,3 +708,94 @@ a, button, input, select { min-height: 40px; }
 .akun-token { margin-top: 12px; background: var(--surface-2); border: 1px solid var(--primary); border-radius: 6px; padding: 12px; font-size: 13px; }
 .akun-token code { display: block; word-break: break-all; font-family: var(--mono); font-size: 12px; margin: 8px 0; }
 .akun-token .btn-export { margin-top: 4px; }
+
+/* ---------- UI HP situs-wide (revisi Hoshino 2026-12-28, dipulihkan) ----------
+   Blok mobile-ui situs-wide dari Fase 1 HILANG dari styles.css pada
+   03:18 WIB 28 Des 2026 (styles.css diubah agen Settings setelah
+   verifikasi Fase 1 selesai 03:01–03:10; kemungkinan tertimpa dari
+   salinan lama). Akibatnya: sub-baris HP (.pc-sub-mobile) bocor ke
+   desktop, kolom .col-app/.col-agent/.col-delta tidak disembunyikan di
+   HP, dan .main halaman Dashboard/Laporan/PC & Agent kehilangan padding
+   bawah 84px sehingga bottomnav menutupi konten. Dipulihkan di sini
+   (Fase 2, 28 Des ~03:45 WIB) persis seperti yang terverifikasi di
+   Fase 1 — lihat Fase-7-Log.md bagian Revisi Banua Wuhu. Aturan ini
+   SETELAH blok drawer lama (≤900px) dan blok UI HP Settings, supaya
+   menang pada spesifisitas yang sama. */
+.pc-sub-mobile { display: none; }
+@media (max-width: 900px) {
+  .dash { display: grid; grid-template-columns: 1fr; padding: 0; }
+  .side { display: none !important; }
+  .main { padding: 16px 16px 84px; overflow-y: auto; }
+  .dash-view { height: auto; }
+  .head { flex-direction: column; align-items: flex-start; gap: 4px; }
+  .head h1 { font-size: 24px; }
+  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .cols { grid-template-columns: 1fr; gap: 12px; }
+  .kpi, .panel { padding: 16px; }
+  table { font-size: 14px; }
+  td, th { padding: 12px 8px; }
+  .panel-scroll { max-height: none; overflow: visible; }
+  .hourly-panel, .feed-panel, .pc-panel, .history-panel { min-height: 0; }
+  .col-app, .col-agent, .col-delta { display: none; }
+  .pc-sub-desktop { display: none; }
+  .pc-sub-mobile { display: block; }
+  .bottomnav { position: fixed; }
+}
+
+/* ---------- Tautan nama PC ke halaman Detail (Fase 2) ----------
+   Nama PC di tabel Dashboard/Laporan/PC & Agent menaut ke
+   /detail-pc.html?id={client_id}. Tampilan sama seperti teks biasa
+   (warna diwarisi, tanpa garis bawah); garis bawah hanya saat hover/
+   fokus keyboard, supaya tidak mengubah tampilan tabel. */
+a.pc-link { color: inherit; text-decoration: none; }
+a.pc-link:hover { text-decoration: underline; }
+a.pc-link:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+/* ---------- Detail PC (prototipe detail-pc.html, Fase 2) ----------
+   Blok <style id="detail-fix"> + <style id="select-theme"> +
+   <style id="select-options"> dari prototipe, dipetakan ke live:
+   .form/.btn prototipe TIDAK dipakai mentah — .btn live sudah ada
+   (tombol outline) sehingga kapsul bara memakai kelas live .btn-ember
+   (styles.css:518, sama persis: ember, teks gelap, tinggi 40px,
+   radius 999px, padding 0 20px); .form dicakup body.page-detail,
+   body.page-laporan, body.page-pc-agent supaya tidak menyentuh halaman
+   lain (slot Laporan + PC & Agent memakai .form yang sama persis dari
+   prototipe slot-laporan.html / slot-pc-agent.html). .cols detail 1fr
+   1fr (prototipe) bukan 2fr/1fr (responsive-1920), dan flex:none supaya
+   panel Riwayat di bawah mendapat sisa ruang. Panel Riwayat flex:1
+   seperti .pc-panel (Dashboard) — tabelnya scroll di dalam
+   .panel-scroll. Panel slot (Filter) flex:none — panel kontrol dengan
+   tinggi tetap, tidak ikut membesar/mengecil. */
+body.page-detail .cols { grid-template-columns: 1fr 1fr; flex: none; }
+body.page-detail .history-panel { flex: 1; min-height: 160px; }
+.slot-panel { flex: none; }
+body.page-detail .form, body.page-laporan .form, body.page-pc-agent .form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+body.page-detail .form input, body.page-laporan .form input, body.page-pc-agent .form input,
+body.page-detail .form select, body.page-laporan .form select, body.page-pc-agent .form select { height: 40px; font: inherit; font-size: 14px; background: rgba(232, 236, 255, .06); border: 1px solid var(--hairline); border-radius: 12px; color: var(--ink); padding: 0 12px; }
+body.page-detail .form select, body.page-laporan .form select, body.page-pc-agent .form select { background-color: rgba(22, 29, 66, .9); appearance: none; -webkit-appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23ff7a45' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; padding-right: 36px; color-scheme: dark; }
+body.page-detail .form select option, body.page-laporan .form select option, body.page-pc-agent .form select option { background: #161d42; color: #e8ecff; }
+body.page-detail .form select option:checked, body.page-laporan .form select option:checked, body.page-pc-agent .form select option:checked { background: #ff7a45; color: #2a1005; }
+body.page-detail .form-msg, body.page-laporan .form-msg { font-size: 13px; margin: 0; min-height: 18px; color: var(--ink-3); flex: none; }
+/* Cetak (tombol Cetak): hanya isi halaman yang tercetak — sidebar,
+   menu bawah, topbar HP, dan form filter/tombol disembunyikan. Di
+   Laporan, panel slot "Filter dan unduhan" disembunyikan utuh (panel
+   kontrol, bukan isi laporan). */
+@media print {
+  body.page-detail .side, body.page-detail .bottomnav,
+  body.page-detail .mobile-topbar, body.page-detail .form,
+  body.page-detail .form-msg, body.page-detail .backdrop { display: none !important; }
+  body.page-detail .dash { display: block; position: static; padding: 0; }
+  body.page-detail .main { overflow: visible; padding: 0; }
+  body.page-detail .dash-view { height: auto; }
+  body.page-detail .kontur { display: none; }
+  body.page-detail .panel { break-inside: avoid; }
+  body.page-laporan .side, body.page-laporan .bottomnav,
+  body.page-laporan .mobile-topbar, body.page-laporan .slot-panel,
+  body.page-laporan .backdrop { display: none !important; }
+  body.page-laporan .dash { display: block; position: static; padding: 0; }
+  body.page-laporan .main { overflow: visible; padding: 0; }
+  body.page-laporan .dash-view { height: auto; }
+  body.page-laporan .kontur { display: none; }
+  body.page-laporan .panel { break-inside: avoid; }
+}
+

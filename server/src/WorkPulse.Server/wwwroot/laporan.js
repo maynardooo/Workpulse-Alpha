@@ -43,12 +43,20 @@ const els = {
   dailyRows: $("dailyRows"), dailySub: $("dailySub"),
   lapPcBody: $("lapPcBody"), lapPcSub: $("lapPcSub"),
   menuBtn: $("menuBtn"), backdrop: $("backdrop"), sidebar: $("sidebar"),
+  kpiMonthScoreLabel: $("kpiMonthScoreLabel"),
+  rangeSelect: $("rangeSelect"), searchPc: $("searchPc"),
+  btnCsv: $("btnCsv"), btnPrint: $("btnPrint"), slotMsg: $("slotMsg"),
 };
 
 let state = {
   rules: null, rulesAt: 0, clients: [], discovered: [], live: {},
-  date: "", monthKey: "", monthData: {}, prevData: {},
+  date: "", monthKey: "", rangeData: {}, prevRangeData: {},
   loading: false, pollFailed: false, lastOkAt: null,
+  /* Slot "Filter dan unduhan" (prototipe slot-laporan.html, Fase 2):
+     range "month" (Bulan ini, bawaan) atau "7d" (7 hari); loadedRange =
+     rentang yang datanya sedang dimuat (ganti rentang -> loadFull).
+     search = teks filter nama PC pada tabel Daftar PC. */
+  range: "month", loadedRange: "", search: "",
 };
 
 /* ---------- waktu (WIB) ---------- */
@@ -98,6 +106,30 @@ function prevMonthDays() {
     out.push(py + "-" + String(pm + 1).padStart(2, "0") + "-" + String(d).padStart(2, "0"));
   }
   return out;
+}
+/* n hari terakhir (hari ini + n-1 hari sebelumnya), urut menaik, WIB.
+   WIB tanpa DST sehingga pengurangan 24 jam aman. */
+function lastDays(n) {
+  const out = [];
+  for (let i = n - 1; i >= 0; i--) out.push(wibDate(new Date(Date.now() - i * 86400000)));
+  return out;
+}
+/* Tanggal rentang terpilih ("month" = bulan kalender berjalan 1 s.d.
+   hari ini; "7d" = 7 hari terakhir) + rentang pembandingnya
+   ("month" = bulan lalu utuh; "7d" = 7 hari sebelum 7 hari ini).
+   Pembanding dipakai kolom "Perubahan" + sub KPI. */
+function rangeDays() {
+  if (state.range === "7d") return lastDays(7);
+  const now = new Date();
+  return monthDaysOf(now.getFullYear(), now.getMonth());
+}
+function rangePrevDays() {
+  if (state.range === "7d") {
+    const out = [];
+    for (let i = 13; i >= 7; i--) out.push(wibDate(new Date(Date.now() - i * 86400000)));
+    return out;
+  }
+  return prevMonthDays();
 }
 /* Senin (ISO) dari suatu tanggal YYYY-MM-DD. */
 function mondayOf(isoDate) {
@@ -153,7 +185,9 @@ async function load() {
   if (state.loading) return;
   state.loading = true;
   try {
-    if (wibDate() !== state.date) await loadFull();
+    /* loadFull bila tanggal berubah ATAU rentang berubah (pilih "7 hari"
+       setelah "Bulan ini" harus mengambil ulang timeline rentang baru). */
+    if (wibDate() !== state.date || state.range !== state.loadedRange) await loadFull();
     else await loadLight();
   } finally { state.loading = false; }
 }
@@ -177,10 +211,9 @@ async function loadFull() {
       catch (e) { state.rules = null; }
     }
     const [clients, discovered] = await Promise.all([getJSON("/clients"), getJSON("/clients/discovered")]);
-    const now = new Date();
-    const days = monthDaysOf(now.getFullYear(), now.getMonth());
-    const prevDays = prevMonthDays();
-    const [monthData, prevData] = await Promise.all([
+    const days = rangeDays();
+    const prevDays = rangePrevDays();
+    const [rangeData, prevRangeData] = await Promise.all([
       fetchTimelines(clients, days),
       fetchTimelines(clients, prevDays),
     ]);
@@ -190,9 +223,10 @@ async function loadFull() {
       catch (e) { /* tidak ada live state untuk client ini */ }
     }));
     state.clients = clients; state.discovered = discovered;
-    state.monthData = monthData; state.prevData = prevData; state.live = live;
+    state.rangeData = rangeData; state.prevRangeData = prevRangeData; state.live = live;
     state.date = wibDate();
     state.monthKey = state.date.slice(0, 7);
+    state.loadedRange = state.range;
     state.lastOkAt = new Date();
     els.lapError.hidden = true;
     state.pollFailed = false;
@@ -210,8 +244,8 @@ async function loadLight() {
     const today = wibDate();
     await Promise.all(state.clients.map(async (c) => {
       try {
-        if (!state.monthData[c.client_id]) state.monthData[c.client_id] = {};
-        state.monthData[c.client_id][today] = await getJSON("/clients/" + encodeURIComponent(c.client_id) + "/timeline?date=" + today);
+        if (!state.rangeData[c.client_id]) state.rangeData[c.client_id] = {};
+        state.rangeData[c.client_id][today] = await getJSON("/clients/" + encodeURIComponent(c.client_id) + "/timeline?date=" + today);
       } catch (e) { /* pertahankan data hari ini yang sudah ada */ }
     }));
     const live = {};
@@ -297,7 +331,7 @@ function pcStatusOf(c) {
     return { key: "off", label: "Mati/terkunci", dot: "mati", sinceMs: lastAct };
   }
   const today = state.date;
-  const tl = (state.monthData[c.client_id] && state.monthData[c.client_id][today]) || [];
+  const tl = (state.rangeData[c.client_id] && state.rangeData[c.client_id][today]) || [];
   if (tl.length) {
     const last = tl.slice().sort((a, b) => new Date(a.end || a.start) - new Date(b.end || b.start)).pop();
     const st = Number(last.state);
@@ -344,41 +378,53 @@ function render() {
   const enrolled = clients.filter((c) => c.enrolled);
   const pcs = Math.max(1, enrolled.length);
   const perDay = (state.rules && state.rules.workHours && state.rules.workHours.workMinutesPerDay) || 480;
-  const now = new Date();
-  const days = monthDaysOf(now.getFullYear(), now.getMonth());
-  const prevDays = prevMonthDays();
+  const days = rangeDays();
+  const prevDays = rangePrevDays();
   const workdays = days.filter(isWorkday);
   const prevWorkdays = prevDays.filter(isWorkday);
+  /* Label rentang (dipakai semua sub/judul di bawah): "bulan ini" /
+     "7 hari terakhir", pembanding "bulan lalu" / "7 hari sebelumnya". */
+  const is7d = state.range === "7d";
+  const rangeName = is7d ? "7 hari terakhir" : "bulan ini";
+  const prevMonthName = prevDays.length ? MONTH_LONG.format(dateOf(prevDays[0])).split(" ")[0] : "";
+  const prevName = is7d ? "7 hari sebelumnya" : prevMonthName;
 
-  // Judul bulan: "Desember 2026 · 1–28 Desember".
+  /* Judul rentang — tanggal LIVE (bukan hardcode): berubah otomatis
+     tiap ganti bulan. "Desember 2026 · 1–28 Des" (Bulan ini);
+     "Desember 2026 · 22–28 Des" (7 hari; bila dua bulan,
+     "Desember 2026 · 27 Nov–3 Des"). */
   const firstDay = days[0], lastDay = days[days.length - 1];
-  els.lapMonth.textContent = firstDay
-    ? MONTH_LONG.format(dateOf(firstDay)) + " · " + dateOf(firstDay).getDate() + "–" + dateOf(lastDay).getDate() + " " + MONTH_SHORT.format(dateOf(lastDay)).replace(".", "")
-    : "—";
+  if (!firstDay) {
+    els.lapMonth.textContent = "—";
+  } else if (firstDay.slice(0, 7) === lastDay.slice(0, 7)) {
+    els.lapMonth.textContent = MONTH_LONG.format(dateOf(lastDay)) + " · " + dateOf(firstDay).getDate() + "–" + dateOf(lastDay).getDate() + " " + MONTH_SHORT.format(dateOf(lastDay)).replace(".", "");
+  } else {
+    els.lapMonth.textContent = MONTH_LONG.format(dateOf(lastDay)) + " · " + fmtDayShort(firstDay) + "–" + fmtDayShort(lastDay);
+  }
 
-  const monthRows = intervalsFor(state.monthData, days);
-  const prevRows = intervalsFor(state.prevData, prevDays);
-  const monthScore = scoreFor(monthRows, perDay * Math.max(1, workdays.length) * pcs);
+  const rangeRows = intervalsFor(state.rangeData, days);
+  const prevRows = intervalsFor(state.prevRangeData, prevDays);
+  const rangeScore = scoreFor(rangeRows, perDay * Math.max(1, workdays.length) * pcs);
   const prevScore = scoreFor(prevRows, perDay * Math.max(1, prevWorkdays.length) * pcs);
 
   // --- KPI.
-  els.kpiMonthScore.textContent = monthScore === null ? "—" : monthScore + "%";
-  const prevMonthName = prevDays.length ? MONTH_LONG.format(dateOf(prevDays[0])).split(" ")[0] : "";
-  if (monthScore === null || prevScore === null) {
-    els.kpiMonthScoreSub.textContent = monthScore === null ? "belum ada data bulan ini" : "bulan lalu tidak ada data";
+  if (els.kpiMonthScoreLabel) els.kpiMonthScoreLabel.textContent = is7d ? "Produktif 7 hari terakhir" : "Produktif bulan ini";
+  els.kpiMonthScore.textContent = rangeScore === null ? "—" : rangeScore + "%";
+  if (rangeScore === null || prevScore === null) {
+    els.kpiMonthScoreSub.textContent = rangeScore === null ? "belum ada data " + rangeName : prevName + " tidak ada data";
   } else {
-    els.kpiMonthScoreSub.textContent = fmtDelta(monthScore - prevScore) + " poin dari " + prevMonthName;
+    els.kpiMonthScoreSub.textContent = fmtDelta(rangeScore - prevScore) + " poin dari " + prevName;
   }
-  const daysWithData = workdays.filter((d) => intervalsFor(state.monthData, [d]).length > 0).length;
+  const daysWithData = workdays.filter((d) => intervalsFor(state.rangeData, [d]).length > 0).length;
   els.kpiWorkdays.textContent = daysWithData + "/" + workdays.length;
-  els.kpiWorkdaysSub.textContent = workdays.length + " hari kerja di bulan ini";
+  els.kpiWorkdaysSub.textContent = workdays.length + " hari kerja " + (is7d ? "dalam 7 hari" : "di bulan ini");
   let idleSec = 0;
-  for (const r of monthRows) if (Number(r.state) === 1) idleSec += (r.dur || 0);
-  els.kpiIdleAvg.textContent = monthRows.length === 0 ? "—" : fmtDur(idleSec / (pcs * Math.max(1, workdays.length)));
+  for (const r of rangeRows) if (Number(r.state) === 1) idleSec += (r.dur || 0);
+  els.kpiIdleAvg.textContent = rangeRows.length === 0 ? "—" : fmtDur(idleSec / (pcs * Math.max(1, workdays.length)));
   els.kpiIdleAvgSub.textContent = "per PC per hari";
   els.kpiRegistered.textContent = String(enrolled.length);
-  const activeThisMonth = enrolled.filter((c) => intervalsFor(state.monthData, days, c.client_id).length > 0).length;
-  els.kpiRegisteredSub.textContent = activeThisMonth + " aktif bulan ini";
+  const activeInRange = enrolled.filter((c) => intervalsFor(state.rangeData, days, c.client_id).length > 0).length;
+  els.kpiRegisteredSub.textContent = activeInRange + " aktif " + rangeName;
 
   // --- Produktif per minggu (ISO Senin–Minggu).
   const weeks = [];
@@ -388,51 +434,145 @@ function render() {
     if (!w) { w = { mon, days: [] }; weeks.push(w); }
     w.days.push(d);
   }
-  els.weeklySub.textContent = weeks.length ? weeks.length + " minggu di bulan ini" : "—";
-  els.weeklyRows.innerHTML = weeks.length ? weeks.map((w, i) => {
+  els.weeklySub.textContent = weeks.length ? weeks.length + " minggu " + (is7d ? "dalam 7 hari" : "di bulan ini") : "—";
+  /* Puncak mingguan = skor tertinggi (keputusan Ziko 2026-12-28, item 2:
+     bar tersibuk ember, bar lain biru redup). Dihitung dulu supaya kelas
+     .hot bisa dipasang saat render; seri (skor sama) ikut ember semua. */
+  const weekScores = weeks.map((w) => {
     const wWorkdays = w.days.filter(isWorkday);
-    const sc = scoreFor(intervalsFor(state.monthData, w.days), perDay * Math.max(1, wWorkdays.length) * pcs);
+    return scoreFor(intervalsFor(state.rangeData, w.days), perDay * Math.max(1, wWorkdays.length) * pcs);
+  });
+  const weekValid = weekScores.filter((s) => s !== null);
+  const weekPeak = weekValid.length ? Math.max(...weekValid) : null;
+  els.weeklyRows.innerHTML = weeks.length ? weeks.map((w, i) => {
+    const sc = weekScores[i];
     const isCurrent = w.days.includes(state.date);
     const range = fmtDayShort(w.days[0]) + "–" + fmtDayShort(w.days[w.days.length - 1]);
     const label = (isCurrent ? "Minggu ini" : "Minggu " + (i + 1)) + " · " + range;
     const val = sc === null ? "—" : sc + "%";
+    const hot = sc !== null && sc === weekPeak ? ' class="hot"' : "";
     return '<div class="rowlab"><span class="lbl">' + esc(label) + '</span><span class="val">' + val + "</span></div>" +
-      '<div class="bar"><i style="width:' + (sc === null ? 0 : sc) + '%"></i></div>';
-  }).join("") : '<div class="empty">Belum ada data bulan ini.</div>';
+      '<div class="bar"><i' + hot + ' style="width:' + (sc === null ? 0 : sc) + '%"></i></div>';
+  }).join("") : '<div class="empty">Belum ada data ' + rangeName + '.</div>';
 
   // --- Produktif per hari kerja (rata-rata skor harian per hari kerja).
   const weekdayNames = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat"];
   els.dailySub.textContent = "Rata-rata skor harian per hari kerja";
-  els.dailyRows.innerHTML = weekdayNames.map((name, idx) => {
+  const dayAvgs = weekdayNames.map((name, idx) => {
     const dow = idx + 1; // Senin=1 .. Jumat=5
     const dayScores = days
       .filter((d) => dateOf(d).getDay() === dow)
-      .map((d) => scoreFor(intervalsFor(state.monthData, [d]), perDay * pcs))
+      .map((d) => scoreFor(intervalsFor(state.rangeData, [d]), perDay * pcs))
       .filter((s) => s !== null);
-    const avg = dayScores.length ? Math.round(dayScores.reduce((a, b) => a + b, 0) / dayScores.length) : null;
+    return dayScores.length ? Math.round(dayScores.reduce((a, b) => a + b, 0) / dayScores.length) : null;
+  });
+  const dayValid = dayAvgs.filter((s) => s !== null);
+  const dayPeak = dayValid.length ? Math.max(...dayValid) : null;
+  els.dailyRows.innerHTML = weekdayNames.map((name, idx) => {
+    const avg = dayAvgs[idx];
     const val = avg === null ? "—" : avg + "%";
+    const hot = avg !== null && avg === dayPeak ? ' class="hot"' : "";
     return '<div class="rowlab"><span class="lbl">' + name + '</span><span class="val">' + val + "</span></div>" +
-      '<div class="bar"><i style="width:' + (avg === null ? 0 : avg) + '%"></i></div>';
+      '<div class="bar"><i' + hot + ' style="width:' + (avg === null ? 0 : avg) + '%"></i></div>';
   }).join("");
 
-  // --- Daftar PC (skor bulan ini + perubahan vs bulan lalu).
-  const shown = enrolled.slice().sort((a, b) => effName(a).localeCompare(effName(b), "id-ID"));
-  els.lapPcSub.textContent = enrolled.length + " PC · skor bulan ini";
+  // --- Daftar PC (skor rentang ini + perubahan vs rentang pembanding).
+  /* Filter "Cari PC" (slot): hanya memengaruhi tabel Daftar PC
+     (pencocokan sebagian, tidak peka huruf besar/kecil, pada nama efektif
+     atau ID klien); KPI + panel mingguan/harian tetap laporan seluruh PC.
+     Kosong = tampil semua. */
+  const q = state.search.trim().toLowerCase();
+  const shown = enrolled
+    .filter((c) => !q || effName(c).toLowerCase().includes(q) || String(c.client_id || "").toLowerCase().includes(q))
+    .sort((a, b) => effName(a).localeCompare(effName(b), "id-ID"));
+  els.lapPcSub.textContent = enrolled.length + " PC · skor " + rangeName + (q ? " · filter: \"" + state.search.trim() + "\"" : "");
   els.lapPcBody.innerHTML = shown.length ? shown.map((c) => {
     const s = pcStatusOf(c);
-    const mine = intervalsFor(state.monthData, days, c.client_id);
-    const minePrev = intervalsFor(state.prevData, prevDays, c.client_id);
+    const mine = intervalsFor(state.rangeData, days, c.client_id);
+    const minePrev = intervalsFor(state.prevRangeData, prevDays, c.client_id);
     const sc = scoreFor(mine, perDay * Math.max(1, workdays.length));
     const scPrev = scoreFor(minePrev, perDay * Math.max(1, prevWorkdays.length));
     const delta = (sc === null || scPrev === null) ? null : sc - scPrev;
-    const nameSub = hasAlias(c) ? '<div class="sub2">' + esc(c.hostname) + "</div>" : "";
-    return "<tr><td><b>" + esc(effName(c)) + "</b>" + nameSub + "</td>" +
+    /* Sub-baris nama PC (revisi Hoshino 2026-12-28): prefix ID 8 karakter
+       (hostname sintetis) DIHILANGKAN; hostname asli tetap tampil di
+       desktop bila PC diganti nama. Tabel HP Laporan tidak punya sub-baris
+       (prototipe HP: PC/Status/Produktif saja). Nama PC menaut ke halaman
+       Detail PC (Fase 2). */
+    const isSyntheticHost = (c.hostname || "") === (c.client_id || "").slice(0, 8);
+    const nameSub = hasAlias(c) && !isSyntheticHost ? '<div class="sub2 pc-sub-desktop">' + esc(c.hostname) + "</div>" : "";
+    return '<tr><td><a class="pc-link" href="/detail-pc.html?id=' + encodeURIComponent(c.client_id) + '"><b>' + esc(effName(c)) + "</b></a>" + nameSub + "</td>" +
       "<td>" + statusCell(s) + "</td>" +
-      "<td>" + esc(topAppOf(mine)) + "</td>" +
+      '<td class="col-app">' + esc(topAppOf(mine)) + "</td>" +
       '<td class="num">' + (sc === null ? "—" : sc + "%") + "</td>" +
-      '<td class="num">' + fmtDelta(delta) + "</td></tr>";
-  }).join("") : '<tr><td colspan="5"><div class="empty">Belum ada data bulan ini. PC akan muncul setelah agen pertama kali melapor.</div></td></tr>';
+      '<td class="num col-delta">' + fmtDelta(delta) + "</td></tr>";
+  }).join("") : (q
+    ? '<tr><td colspan="5"><div class="empty">Tidak ada PC yang cocok dengan "' + esc(state.search.trim()) + '".</div></td></tr>'
+    : '<tr><td colspan="5"><div class="empty">Belum ada data ' + rangeName + '. PC akan muncul setelah agen pertama kali melapor.</div></td></tr>');
 }
+
+/* ---------- Slot "Filter dan unduhan" (prototipe slot-laporan.html) ----------
+   Unduh CSV: dibuat di sisi klien dari interval rentang terpilih (semua
+   PC), kolom SAMA seperti /admin/export.csv
+   (client_id,start,end,dur_seconds,state,app,title) — TIDAK tercatat di
+   audit (berbeda dari /admin/export.csv yang tercatat "mengunduh data
+   CSV"). Nama berkas workpulse-laporan-{bulan-ini|7-hari}-YYYY-MM-DD.csv.
+   Cetak: catat dulu lewat POST /admin/record-print (audit "mencetak
+   laporan", pola settings.js/detail-pc.js), window.print() HANYA bila
+   pencatatan berhasil. */
+const SLOT_STATE_STR = ["boot_login_screen", "desktop_idle", "active_app", "locked", "sleep_hibernate", "shutdown"];
+function slotCsvCell(v) {
+  const s = v === null || v === undefined ? "" : String(v);
+  return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+function slotStateStr(st) {
+  const n = Number(st);
+  return Number.isInteger(n) && n >= 0 && n < SLOT_STATE_STR.length ? SLOT_STATE_STR[n] : String(st ?? "");
+}
+function downloadCsv() {
+  if (!els.slotMsg) return;
+  const rows = intervalsFor(state.rangeData, rangeDays());
+  if (!rows.length) {
+    els.slotMsg.textContent = "Tidak ada data untuk diunduh pada rentang ini.";
+    return;
+  }
+  const head = "client_id,start,end,dur_seconds,state,app,title";
+  const lines = rows
+    .slice()
+    .sort((a, b) => String(a.start || "").localeCompare(String(b.start || "")) || String(a.client_id || "").localeCompare(String(b.client_id || "")))
+    .map((r) => [r.client_id, r.start, r.end, r.dur, slotStateStr(r.state), r.app, r.title].map(slotCsvCell).join(","));
+  const blob = new Blob([[head].concat(lines).join("\r\n")], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "workpulse-laporan-" + (state.range === "7d" ? "7-hari" : "bulan-ini") + "-" + wibDate() + ".csv";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  els.slotMsg.textContent = "CSV diunduh (" + rows.length + " baris, " + (state.range === "7d" ? "7 hari terakhir" : "bulan ini") + ").";
+}
+async function printReport() {
+  if (!els.slotMsg) return;
+  els.slotMsg.textContent = "Mencatat pencetakan…";
+  try {
+    const r = await apiFetch("/admin/record-print", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    if (!r.ok) throw new Error("/admin/record-print -> " + r.status);
+  } catch (e) {
+    els.slotMsg.textContent = "Gagal mencatat pencetakan — laporan tidak dicetak.";
+    return;
+  }
+  els.slotMsg.textContent = "";
+  window.print();
+}
+if (els.rangeSelect) els.rangeSelect.addEventListener("change", () => {
+  state.range = els.rangeSelect.value === "7d" ? "7d" : "month";
+  load();
+});
+if (els.searchPc) els.searchPc.addEventListener("input", () => {
+  state.search = els.searchPc.value || "";
+  render();
+});
+if (els.btnCsv) els.btnCsv.addEventListener("click", downloadCsv);
+if (els.btnPrint) els.btnPrint.addEventListener("click", printReport);
 
 /* ---------- drawer sidebar di HP + tombol Keluar ---------- */
 function closeDrawer() {

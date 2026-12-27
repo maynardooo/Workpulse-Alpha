@@ -6,6 +6,7 @@
 <meta name="color-scheme" content="dark">
 <title>WorkPulse — Dashboard</title>
 <link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/font-paksa-inter.css">
 <!--
   Dashboard WorkPulse — tema Banua Wuhu (DESIGN-3c57be77.md, disetujui
   Hoshino 2026-12-28), diterapkan dari prototipe login-gaya-c.html
@@ -15,8 +16,9 @@
   polling 2 detik; judul jendela TIDAK tampil di ringkasan (aturan 5).
   Yang dipertahankan dari live: login admin (POST /login + cookie sesi),
   transisi masuk/keluar, satu layar >=1201px (daftar
-  panjang scroll di dalam panelnya), Akun Admin (markup + CSS verbatim
-  dari 5aae54e, DITAHAN untuk Settings — lihat styles.css).
+  panjang scroll di dalam panelnya), token enrollment PC (bagiannya
+  sendiri di bawah, #tokenCard — Akun Admin DIHAPUS dari Dashboard
+  per keputusan Ziko 2026-12-28, hanya di Settings; lihat styles.css).
   Revisi 2026-12-28: persen tertulis di atas bar per jam (.bar-pct);
   menu bawah HP .bottomnav menggantikan drawer mobile; kolom Aplikasi
   terdepan disembunyikan di HP (tabel 3 kolom, prototipe HP).
@@ -105,36 +107,16 @@ try {
         </div>
       </div>
     </div>
-  <section class="card akun-card" id="akunCard">
+  <!-- Token enrollment PC — bagiannya sendiri (keputusan Ziko 2026-12-28:
+       Akun Admin hanya di Settings; kartu Akun Admin dihapus dari
+       Dashboard, TAPI token enrollment dipertahankan di sini).
+       ID elemen dipertahankan supaya akun.js tetap jalan (hanya penjaga
+       awalnya yang diubah: #akunCard atau #tokenCard). Ganti kata sandi /
+       buat akun / daftar akun pindah ke Settings. -->
+  <section class="card akun-card" id="tokenCard">
     <div class="card-head">
-      <div><div class="card-title">Akun Admin</div><div class="card-sub">Ganti kata sandi, buat akun admin baru, dan kelola token enrollment PC — tanpa mengedit compose</div></div>
+      <div><div class="card-title">Token enrollment PC</div><div class="card-sub">Rotasi menghasilkan token baru (token lama langsung tidak berlaku); token baru hanya ditampilkan sekali — salin sebelum menutup.</div></div>
     </div>
-    <div class="akun-grid">
-      <form class="akun-form" id="akunChangeForm" autocomplete="off">
-        <div class="akun-form-title">Ganti kata sandi</div>
-        <label class="akun-label" for="akunCurrent">Kata sandi saat ini</label>
-        <input class="akun-input" id="akunCurrent" type="password" required autocomplete="current-password">
-        <label class="akun-label" for="akunNew">Kata sandi baru (min. 8 karakter)</label>
-        <input class="akun-input" id="akunNew" type="password" required minlength="8" autocomplete="new-password">
-        <label class="akun-label" for="akunNewConfirm">Ulangi kata sandi baru</label>
-        <input class="akun-input" id="akunNewConfirm" type="password" required minlength="8" autocomplete="new-password">
-        <button class="btn-export btn-primary" type="submit">Ganti kata sandi</button>
-        <div class="akun-msg" id="akunChangeMsg" role="status"></div>
-      </form>
-      <form class="akun-form" id="akunCreateForm" autocomplete="off">
-        <div class="akun-form-title">Buat akun admin baru</div>
-        <label class="akun-label" for="akunNewUser">Nama pengguna (3–64, huruf kecil/angka/._-)</label>
-        <input class="akun-input" id="akunNewUser" type="text" required minlength="3" maxlength="64" autocomplete="off">
-        <label class="akun-label" for="akunNewUserPass">Kata sandi (min. 8 karakter)</label>
-        <input class="akun-input" id="akunNewUserPass" type="password" required minlength="8" autocomplete="new-password">
-        <button class="btn-export btn-primary" type="submit">Buat akun</button>
-        <div class="akun-msg" id="akunCreateMsg" role="status"></div>
-      </form>
-    </div>
-    <div class="akun-list-title">Akun terdaftar</div>
-    <div id="akunList" class="akun-list"><div class="empty">Memuat…</div></div>
-    <div class="akun-list-title">Token enrollment PC</div>
-    <div class="card-sub">Rotasi menghasilkan token baru (token lama langsung tidak berlaku); token baru hanya ditampilkan sekali — salin sebelum menutup.</div>
     <button class="btn-export btn-primary" id="akunIssueToken" type="button">Terbitkan token PC baru</button>
     <div id="akunTokenList" class="akun-list"><div class="empty">Memuat…</div></div>
     <div class="akun-token" id="akunNewToken" hidden>
