@@ -10,6 +10,7 @@ using WorkPulse.Service.IPC;
 using WorkPulse.Service.LiveState;
 using WorkPulse.Service.Session;
 using WorkPulse.Service.Uploader;
+using WorkPulse.Service.Update;
 using WorkPulse.Core.Collection;
 using WorkPulse.Core.Storage;
 
@@ -49,6 +50,7 @@ try
     builder.Services.Configure<UploaderOptions>(builder.Configuration.GetSection(UploaderOptions.SectionName));
     builder.Services.Configure<LiveStateOptions>(builder.Configuration.GetSection(LiveStateOptions.SectionName));
     builder.Services.Configure<DiscoveryOptions>(builder.Configuration.GetSection(DiscoveryOptions.SectionName));
+    builder.Services.Configure<UpdateOptions>(builder.Configuration.GetSection(UpdateOptions.SectionName));
 
     builder.Services.AddWindowsService(options =>
     {
@@ -123,10 +125,25 @@ try
     builder.Services.AddSingleton<LiveStateReporter>();
     builder.Services.AddSingleton<DiscoveryAnnouncer>();
 
+    // Update Agent dari server (Fase 3.3): ClientUpdateService berlangganan
+    // event UpdateAvailable dari LiveStateReporter di konstruktornya;
+    // UpdateWorker menguras antrean penanda tiap CheckIntervalSeconds.
+    builder.Services.AddSingleton(sp => new ClientUpdateService(
+        sp.GetRequiredService<IOptions<UpdateOptions>>(),
+        sp.GetRequiredService<IOptions<ServiceOptions>>(),
+        sp.GetRequiredService<IOptions<UploaderOptions>>(),
+        sp.GetRequiredService<ITokenStore>(),
+        sp.GetRequiredService<IAgentLauncher>(),
+        sp.GetRequiredService<IAgentWatchdog>(),
+        sp.GetRequiredService<ISessionTracker>(),
+        sp.GetRequiredService<ILogger<ClientUpdateService>>(),
+        sp.GetRequiredService<LiveStateReporter>()));
+
     builder.Services.AddHostedService<WorkPulseWorker>();
     builder.Services.AddHostedService<UploaderWorker>();
     builder.Services.AddHostedService<LiveStateWorker>();
     builder.Services.AddHostedService<DiscoveryWorker>();
+    builder.Services.AddHostedService<UpdateWorker>();
 
     var host = builder.Build();
 

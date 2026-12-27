@@ -62,6 +62,8 @@ public sealed class PipeServerManagerTests : IDisposable
             return Task.CompletedTask;
         }
 
+        public DateTimeOffset? GetLastHeartbeat(int processId) => null;
+
         public IReadOnlyDictionary<int, AgentProcessInfo> GetTrackedProcesses()
             => new Dictionary<int, AgentProcessInfo>();
     }

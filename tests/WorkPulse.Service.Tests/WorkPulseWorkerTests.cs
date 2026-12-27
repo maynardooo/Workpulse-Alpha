@@ -152,6 +152,8 @@ public sealed class WorkPulseWorkerTests
         public Task UpdateHeartbeatAsync(string sessionId, DateTimeOffset receivedAt, CancellationToken cancellationToken = default)
             => Task.CompletedTask;
 
+        public DateTimeOffset? GetLastHeartbeat(int processId) => null;
+
         public IReadOnlyDictionary<int, AgentProcessInfo> GetTrackedProcesses()
             => new Dictionary<int, AgentProcessInfo>();
     }
@@ -175,6 +177,8 @@ public sealed class WorkPulseWorkerTests
 
         public Task UpdateHeartbeatAsync(string sessionId, DateTimeOffset receivedAt, CancellationToken cancellationToken = default)
             => Task.CompletedTask;
+
+        public DateTimeOffset? GetLastHeartbeat(int processId) => null;
 
         public IReadOnlyDictionary<int, AgentProcessInfo> GetTrackedProcesses()
             => new Dictionary<int, AgentProcessInfo>();

@@ -89,6 +89,7 @@ public sealed class WorkPulseWorkerShutdownTests
         public Task CheckAndRestartAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task UpdateHeartbeatAsync(string sessionId, DateTimeOffset receivedAt, CancellationToken cancellationToken = default)
             => Task.CompletedTask;
+        public DateTimeOffset? GetLastHeartbeat(int processId) => null;
         public IReadOnlyDictionary<int, AgentProcessInfo> GetTrackedProcesses()
             => new Dictionary<int, AgentProcessInfo>();
     }

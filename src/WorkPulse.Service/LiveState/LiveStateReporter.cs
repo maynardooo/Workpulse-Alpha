@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using WorkPulse.Core.Collection;
 using WorkPulse.Service.Configuration;
 using WorkPulse.Service.Uploader;
+using WorkPulse.Service.Update;
 
 namespace WorkPulse.Service.LiveState;
 
@@ -49,6 +50,18 @@ public sealed class LiveStateReporter
     private DateTimeOffset? _lastConfigFetch;
     private int _consecutiveFailures;
     private bool _tokenMissingLogged;
+
+    /// <summary>Penanda "update available" terakhir yang sudah diteruskan (hindari spam tiap 30 detik).</summary>
+    private UpdateInfo? _lastNotifiedUpdate;
+
+    /// <summary>
+    /// Dinaikkan saat GET config membawa field <c>update</c> dengan
+    /// <c>available=true</c> dan versi/sha berbeda dari yang terakhir
+    /// diberitahukan. Reporter hanya melaporkan — pengunduhan dan penukaran
+    /// file sepenuhnya urusan <c>ClientUpdateService</c>; tidak ada unduhan
+    /// di dalam <see cref="RefreshConfigAsync"/>.
+    /// </summary>
+    public event EventHandler<UpdateInfo>? UpdateAvailable;
 
     public LiveStateReporter(
         StateMachine stateMachine,
@@ -210,6 +223,12 @@ public sealed class LiveStateReporter
             }
 
             var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+
+            // Penanda update diteruskan apa pun hasil parse interval di bawah:
+            // ketiadaan/ketidakvalidan live_interval_ms tidak boleh menahan
+            // pemberitahuan update.
+            NotifyUpdateIfAvailable(body);
+
             if (!TryParseConfigInterval(body, out var intervalMs))
             {
                 _logger.LogWarning("Live state: response config bukan JSON valid / tanpa live_interval_ms; memakai interval terakhir {IntervalMs} ms.", _currentIntervalMs);
@@ -355,6 +374,92 @@ public sealed class LiveStateReporter
             return false;
         }
     }
+
+    /// <summary>
+    /// Teruskan penanda update ke <see cref="UpdateAvailable"/> bila body
+    /// membawa field <c>update</c> yang valid dan berbeda dari yang terakhir
+    /// diberitahukan. Best-effort: kegagalan subscriber tidak mengganggu
+    /// pengambilan config.
+    /// </summary>
+    private void NotifyUpdateIfAvailable(string body)
+    {
+        if (!TryParseUpdateInfo(body, out var info) || info is null)
+        {
+            return;
+        }
+
+        if (_lastNotifiedUpdate is not null
+            && string.Equals(_lastNotifiedUpdate.Version, info.Version, StringComparison.Ordinal)
+            && string.Equals(_lastNotifiedUpdate.Sha256, info.Sha256, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        _lastNotifiedUpdate = info;
+        try
+        {
+            UpdateAvailable?.Invoke(this, info);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Live state: penanda update {Version} gagal diteruskan ke updater.", info.Version);
+        }
+    }
+
+    /// <summary>
+    /// Baca field <c>update</c> dari body JSON config. True hanya bila
+    /// <c>available=true</c> dan <c>version</c>/<c>sha256</c>/<c>url</c> terisi;
+    /// <c>min_service_version</c> dan <c>size_bytes</c> opsional.
+    /// </summary>
+    internal static bool TryParseUpdateInfo(string body, out UpdateInfo? info)
+    {
+        info = null;
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            if (!doc.RootElement.TryGetProperty("update", out var update)
+                || update.ValueKind != JsonValueKind.Object)
+            {
+                return false;
+            }
+
+            if (!update.TryGetProperty("available", out var available)
+                || available.ValueKind != JsonValueKind.True)
+            {
+                return false;
+            }
+
+            var version = GetStringProperty(update, "version");
+            var sha256 = GetStringProperty(update, "sha256");
+            var url = GetStringProperty(update, "url");
+            if (string.IsNullOrWhiteSpace(version)
+                || string.IsNullOrWhiteSpace(sha256)
+                || string.IsNullOrWhiteSpace(url))
+            {
+                return false;
+            }
+
+            var minServiceVersion = GetStringProperty(update, "min_service_version");
+            long sizeBytes = 0;
+            if (update.TryGetProperty("size_bytes", out var size)
+                && size.ValueKind == JsonValueKind.Number)
+            {
+                size.TryGetInt64(out sizeBytes);
+            }
+
+            info = new UpdateInfo(version, sha256, url, minServiceVersion, sizeBytes);
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static string? GetStringProperty(JsonElement obj, string name) =>
+        obj.TryGetProperty(name, out var prop) && prop.ValueKind == JsonValueKind.String
+            ? prop.GetString()
+            : null;
 
     private sealed record LiveStatePayload(int State, string App, string Title, DateTimeOffset Since, string AgentVersion);
 }

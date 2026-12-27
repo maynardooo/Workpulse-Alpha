@@ -129,6 +129,10 @@ public sealed class AgentWatchdog : IAgentWatchdog
     }
 
     /// <inheritdoc />
+    public DateTimeOffset? GetLastHeartbeat(int processId) =>
+        _lastHeartbeatByPid.TryGetValue(processId, out var last) ? last : null;
+
+    /// <inheritdoc />
     public Task UpdateHeartbeatAsync(string sessionId, DateTimeOffset receivedAt, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
