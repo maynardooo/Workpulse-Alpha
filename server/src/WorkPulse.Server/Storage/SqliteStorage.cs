@@ -383,6 +383,30 @@ public sealed class SqliteStorage : IDisposable
     }
 
     /// <summary>
+    /// Retensi (M-O4, Fase 1.4): hapus baris activity_lines yang start-nya
+    /// lebih tua dari cutoff. Mengembalikan jumlah baris yang terhapus.
+    /// Hanya menyentuh activity_lines — client_last_seen, live_config,
+    /// app_rules, alias, versi agent, dan discovered_clients TIDAK pernah
+    /// dihapus di sini (bukan data aktivitas).
+    /// `datetime(start)` menormalkan offset ke UTC sebelum membandingkan,
+    /// jadi baris lama ber-offset +00:00 (sebelum perbaikan S6) tetap
+    /// dibandingkan dengan benar — perbandingan string mentah akan salah
+    /// di dekat cutoff untuk offset yang berbeda. datetime() di kolom
+    /// membuat indeks tidak terpakai (SCAN); itu disengaja — sweep hanya
+    /// sekali sehari, kebenaran lebih penting dari kecepatan di sini.
+    /// </summary>
+    public int DeleteActivityOlderThan(DateTimeOffset cutoff)
+    {
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "DELETE FROM activity_lines WHERE datetime(start) < datetime(@cutoff)";
+            cmd.Parameters.AddWithValue("@cutoff", cutoff.ToString("O"));
+            return cmd.ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>
     /// Rebuild activity_lines dari semua berkas JSONL di data root.
     /// JSONL adalah sumber kebenaran; SQLite read-model dapat di-rebuild ulang penuh.
     /// Dipakai saat startup jika DB hilang, dan untuk test.

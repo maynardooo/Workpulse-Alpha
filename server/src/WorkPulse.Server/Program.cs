@@ -81,7 +81,7 @@ public static class AppBuilder
         builder.Services.AddSingleton(new AdminCookieOptions(cookieSecure));
         builder.Services.AddSingleton<LoginEndpoints>();
         builder.Services.AddSingleton<TokenStore>(_ => new TokenStore(tokensFile));
-        builder.Services.AddSingleton<JsonlStorage>(_ => new JsonlStorage(dataRoot));
+        builder.Services.AddSingleton<JsonlStorage>(sp => new JsonlStorage(dataRoot, sp.GetService<ILogger<JsonlStorage>>()));
         builder.Services.AddSingleton<SqliteStorage>(sp => new SqliteStorage(
             Path.Combine(dataRoot, "workpulse.db"),
             sp.GetService<ILogger<SqliteStorage>>()));
@@ -107,6 +107,24 @@ public static class AppBuilder
         }
         builder.Services.AddSingleton(new DiscoveryOptions(discoveryPort, discoveryEnabled));
         builder.Services.AddHostedService<DiscoveryListener>();
+
+        // Retensi otomatis (M-O4, Fase 1.4): keputusan Toshi 90 hari.
+        // WORKPULSE_RETENTION_DAYS menimpa default (harus >= 1, kalau
+        // tidak pakai 90); WORKPULSE_RETENTION_ENABLED=false mematikan
+        // sweep. Service jalan sekali saat startup lalu tiap 24 jam.
+        var retentionDays = RetentionService.DefaultRetentionDays;
+        if (int.TryParse(Environment.GetEnvironmentVariable("WORKPULSE_RETENTION_DAYS"), out var configuredDays)
+            && configuredDays >= 1)
+        {
+            retentionDays = configuredDays;
+        }
+        var retentionEnabled = true;
+        if (bool.TryParse(Environment.GetEnvironmentVariable("WORKPULSE_RETENTION_ENABLED"), out var configuredRetentionEnabled))
+        {
+            retentionEnabled = configuredRetentionEnabled;
+        }
+        builder.Services.AddSingleton(new RetentionOptions(retentionDays, retentionEnabled));
+        builder.Services.AddHostedService<RetentionService>();
     }
 
     /// <summary>
