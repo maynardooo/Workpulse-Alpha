@@ -4,13 +4,12 @@ Panduan deploy dan operasi WorkPulse (client Windows + server Linux
 Docker). Dokumen ini dirujuk `server/src/WorkPulse.Server/Auth/AdminAuth.cs:36`
 (bagian "Login admin" di bawah) dan `docker-compose.yml` server.
 
-**Status rilis — tag deploy terakhir: `deploy-41` (commit `5d4b525`,
-27 Desember 2026).** Setiap deploy memperbarui baris ini; HEAD saat ini
-sama dengan tag tersebut.
+**Status rilis — tag deploy terakhir: `deploy-43` (commit `45a5b77`,
+27 Desember 2026).** Setiap deploy memperbarui baris ini.
 
 > Server live di joey kini commit `5aae54e` (Fase 3.3 lengkap) —
-> belum ditag; penomoran tag menunggu keputusan soal deploy-42 (hapus +
-> retag vs lanjut deploy-43).
+> belum ditag; tag deploy-42 dipertahankan apa adanya (MSI 1.0.42 cacat,
+> tidak pernah dipakai), perbaikannya dirilis sebagai deploy-43.
 
 **Keputusan yang memengaruhi deploy ini** (Plan Sampai Layak Deploy,
 27 Des 2026): server Linux **tanpa TLS** — hanya dipakai di LAN/Tailscale
