@@ -1,19 +1,39 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
 <title>WorkPulse — Dashboard</title>
-<link rel="stylesheet" href="styles.css">
-<link rel="preload" as="image" href="assets/login-sangihe-topografi-gelap-1600.webp">
-</head>
-<body>
+<link rel="stylesheet" href="/styles.css">
+<!--
+  Dashboard WorkPulse — tema Banua Wuhu (DESIGN-3c57be77.md, disetujui
+  Hoshino 2026-12-28), diterapkan dari prototipe login-gaya-c.html
+  (bagian .dash). Menggantikan tema Sangihe Contour (deploys 29-39).
+  Struktur, jarak, dan token diambil persis dari prototipe; data live
+  (skor, KPI, bar per jam, feed, tabel PC) disambungkan app.js dengan
+  polling 2 detik; judul jendela TIDAK tampil di ringkasan (aturan 5).
+  Yang dipertahankan dari live: login admin (POST /login + cookie sesi),
+  transisi masuk/keluar, drawer mobile, satu layar >=1201px (daftar
+  panjang scroll di dalam panelnya), Akun Admin (markup + CSS verbatim
+  dari 5aae54e, DITAHAN untuk Settings — lihat styles.css).
+  Yang dihapus karena tidak ada tempatnya di prototipe (dilaporkan ke
+  agen utama untuk diputuskan bersama Ziko — lihat Fase-7-Log.md):
+  kartu "Sekarang", kartu perangkat + toggle tabel/kartu, detail
+  timeline (satu-satunya tempat judul jendela tampil), pencarian/
+  filter tanggal/PC, ekspor CSV + cetak, tombol refresh + pilihan
+  interval, penanda kesehatan, ganti nama PC, toggle feed, footer
+  kesegaran data, dan item menu "PC". Tanpa ApexCharts (tidak ada chart
+  di desain baru; bar per jam digambar sebagai div .bars berlabel).
+-->
 <script>
-/* CATATAN 4c: bila kedatangan berasal dari login yang sukses, tandai <html>
-   supaya styles.css memainkan masuk-bertahap (judul → KPI → panel) sebagai
-   ganti pageIn biasa. Flag sekali pakai: langsung dihapus di sini, jadi
-   refresh/muat-ulang berikutnya masuk biasa. sessionStorage (bukan
-   localStorage) supaya flag tidak bertahan antar sesi/tab lain. */
+/* Bila kedatangan berasal dari login sukses, tandai <html> supaya CSS
+   memainkan masuk-bertahap (KPI → sidebar → head → panel) sebagai
+   kelanjutan persis morf kontur di halaman login. Flag sekali pakai:
+   langsung dihapus di sini, jadi refresh/muat-ulang berikutnya masuk
+   biasa. sessionStorage (bukan localStorage) supaya flag tidak bertahan
+   antar sesi/tab lain. Flag diset oleh login.html sebelum navigasi ke
+   "/". Pola sama dengan wp-from-logout di login.html. */
 try {
   if (sessionStorage.getItem("wp-from-login") === "1") {
     sessionStorage.removeItem("wp-from-login");
@@ -21,187 +41,66 @@ try {
   }
 } catch (e) { /* penyimpanan tidak tersedia: masuk biasa */ }
 </script>
+</head>
+<body class="page-dashboard">
+<div class="kontur" aria-hidden="true"></div>
 <div class="mobile-topbar">
-  <button id="menuBtn" class="menu-btn" aria-label="Buka menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6" /><line x1="4" y1="12" x2="20" y2="12" /><line x1="4" y1="18" x2="20" y2="18" /></svg></button>
-  <div class="logo-mini"><span class="logo-mark small">W</span>WorkPulse</div>
-  <span id="healthDot" class="health-dot">Server OK</span>
+  <button id="menuBtn" class="menu-btn" aria-label="Buka menu" aria-expanded="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6" /><line x1="4" y1="12" x2="20" y2="12" /><line x1="4" y1="18" x2="20" y2="18" /></svg></button>
+  <span class="logo-mini">Work<b>Pulse</b></span>
 </div>
-<nav class="topnav" aria-label="Navigasi utama">
-  <a class="topnav-link active" href="index.html" data-nav="dashboard" aria-current="page">Dashboard</a>
-  <a class="topnav-link" href="laporan.html" data-nav="laporan">Laporan</a>
-  <a class="topnav-link" href="pc-agent.html" data-nav="pc-agent">PC &amp; Agent</a>
-</nav>
-<div class="backdrop" id="backdrop"></div>
-
-<!-- ============ SIDEBAR ============ -->
-<aside class="sidebar">
-  <div class="logo">
-    <div class="brand">Work<em>Pulse</em></div>
-    <div class="place">Endpoint Monitoring</div>
-  </div>
-
-  <nav class="menu">
-    <span class="menu-pill" aria-hidden="true"></span>
-    <a class="menu-item active" href="#" data-nav="dashboard">
-      <span class="menu-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></svg></span><span>Dashboard</span>
-    </a>
-    <a class="menu-item" href="#" data-nav="klien">
-      <span class="menu-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" /><line x1="8" y1="21" x2="16" y2="21" /><line x1="12" y1="17" x2="12" y2="21" /></svg></span><span>PC</span>
-    </a>
-    <a class="menu-item" href="pc-agent.html" data-nav="pc-agent">
-      <span class="menu-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12" /></svg></span><span>PC &amp; Agent</span>
-    </a>
-    <a class="menu-item" href="laporan.html" data-nav="laporan">
-      <span class="menu-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="20" x2="12" y2="10" /><line x1="18" y1="20" x2="18" y2="4" /><line x1="6" y1="20" x2="6" y2="16" /></svg></span><span>Laporan</span>
-    </a>
-    <a class="menu-item" href="#" data-nav="akun">
-      <span class="menu-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="4.5" /><path d="M11 12l9.5-9.5M17 4l3 3M14.5 6.5l3 3" /></svg></span><span>Akun Admin</span>
-    </a>
+<section class="dash">
+  <nav class="side" id="sidebar" aria-label="Navigasi utama">
+    <div class="logo">Work<b>Pulse</b></div>
+    <nav>
+      <a href="/" class="on" aria-current="page">Dashboard</a>
+      <a href="/laporan.html">Laporan</a>
+      <a href="/pc-agent.html">PC &amp; Agent</a>
+      <a href="#" data-nav="akun">Settings</a>
+    </nav>
+    <div class="spacer"></div>
+    <button type="button" id="btnLogout" title="Keluar dari dashboard (cabut sesi login)">Keluar</button>
+    <div class="foot">© 2026 Adalbert Mayhard Tiwa<br>Kabupaten Kepulauan Sangihe</div>
   </nav>
-  <script>
-  /* CATATAN 4a: posisikan penanda menu aktif (.menu-pill) tepat di belakang
-     item aktif, dari offsetTop item itu — tepat berapa pun tinggi label
-     "Menu" (laporan/pc-agent) atau tidak adanya label (index). Berjalan
-     saat parse, sebelum paint pertama, jadi penanda tidak pernah berkedip
-     di posisi yang salah. */
-  (function () {
-    var pill = document.querySelector(".menu-pill");
-    var active = document.querySelector(".menu-item.active");
-    if (pill && active) pill.style.transform = "translateY(" + active.offsetTop + "px)";
-  })();
-  </script>
-  <svg class="contour-decor" viewBox="0 0 200 200" fill="none" stroke="#3d3226" stroke-width="1.2" aria-hidden="true">
-    <path d="M20 160 C60 90 90 150 120 80 S180 30 200 50"/><path d="M10 175 C55 105 95 165 130 95 S185 45 198 65"/>
-    <path d="M30 145 C65 80 85 135 112 68 S172 18 195 36"/><path d="M45 132 C72 72 82 122 105 58" stroke="#e07b2a"/>
-    <path d="M15 60 A95 95 0 0 1 150 15" stroke="#7aa7d9"/></svg>
-  <div class="sidebar-foot"><span class="copy">©</span> 2026 Adalbert Mayhard Tiwa<br>Kabupaten Kepulauan Sangihe</div>
-</aside>
-
-<!-- ============ MAIN ============ -->
-<main class="main">
-  <div id="ptr" class="ptr"><span id="ptrText">↓ Tarik untuk memuat ulang</span></div>
-  <header class="topbar">
-    <div class="crumb"><span class="crumb-path">Pages&nbsp;&nbsp;/&nbsp;&nbsp;Dashboard</span><h1>Denyut kantor hari ini.</h1><p class="sub">Status live per PC — diperbarui tiap 2 detik</p></div>
-    <div class="top-actions">
-      <div class="search"><span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg></span><input id="searchInput" type="text" placeholder="Cari PC"></div>
-      <input id="dateInput" type="text" class="date-input" inputmode="numeric" autocomplete="off" placeholder="DD/MM/YYYY" aria-label="Tanggal laporan (DD/MM/YYYY)" title="Tanggal laporan — ketik DD/MM/YYYY">
-      <span id="dateError" class="date-error" role="alert" hidden>Format tanggal tidak valid — pakai DD/MM/YYYY, contoh 27/12/2026.</span>
-      <select id="pcFilter" class="refresh-select" title="Filter PC">
-        <option value="all">Semua PC</option>
-      </select>
-      <button id="btnCsv" class="btn-export btn-primary" type="button" title="Unduh data tanggal ini sebagai CSV">Unduh CSV</button>
-      <button id="btnPrint" class="btn-export" type="button" title="Cetak tampilan saat ini / simpan sebagai PDF">Cetak</button>
-      <select id="refreshSelect" class="refresh-select" title="Perbarui otomatis">
-        <option value="2000" selected>Live (2 dtk)</option>
-        <option value="0">Mati</option>
-      </select>
-      <span id="healthPill" class="health-pill">Server</span>
-      <button id="btnLogout" class="btn-export" type="button" title="Keluar dari dashboard (cabut sesi login)">Keluar</button>
-    </div>
-  </header>
-
-  <div id="mockBanner" class="mock-banner" hidden><span><b>Server tidak terjangkau</b> — tidak ada data yang ditampilkan. Periksa koneksi ke server lalu coba lagi.</span><button id="btnRetry" class="btn-retry" type="button">Coba lagi</button></div>
-
-  <!-- Stat cards -->
-  <section class="stats">
-    <div class="card stat">
-      <div class="stat-body">
-        <div class="stat-label">PC online</div>
-        <div class="stat-value" id="statOnline">—</div>
-        <div class="stat-sub" id="statOnlineSub">—</div>
+  <div class="main">
+    <div class="dash-view">
+      <div class="head">
+        <div>
+          <h1>Dashboard</h1>
+          <p id="dashDate">—</p>
+        </div>
+      </div>
+      <div class="err-banner" id="mockBanner" hidden>
+        <p id="mockBannerText">Server tidak terjangkau. Data tidak dapat dimuat — coba lagi.</p>
+        <button class="btn btn-sm" type="button" id="btnRetry">Coba lagi</button>
+      </div>
+      <div class="kpis">
+        <div class="kpi"><p>Skor produktif hari ini</p><b id="kpiScore">—</b><span id="kpiScoreSub">—</span></div>
+        <div class="kpi"><p>PC aktif</p><b id="kpiActive">—</b><span id="kpiActiveSub">—</span></div>
+        <div class="kpi"><p>PC idle</p><b id="kpiIdle">—</b><span id="kpiIdleSub">lebih dari 30 menit</span></div>
+        <div class="kpi"><p>PC mati / terkunci</p><b id="kpiOff">—</b><span id="kpiOffSub">—</span></div>
+      </div>
+      <div class="cols">
+        <div class="panel hourly-panel">
+          <div class="panel-head"><div><h2>Produktif per jam</h2><p class="sub" id="hourlySub">—</p></div></div>
+          <div class="bars" id="hourlyBars" aria-hidden="true"></div>
+          <div class="bar-lab" id="hourlyHours"></div>
+        </div>
+        <div class="panel feed-panel">
+          <h2>Aktivitas terakhir</h2>
+          <p class="sub">Aktivitas terbaru dari seluruh PC</p>
+          <div class="panel-scroll" id="feedList"><div class="skeleton">Memuat…</div></div>
+        </div>
+      </div>
+      <div class="panel pc-panel">
+        <div class="panel-head"><div><h2>Daftar PC</h2><p class="sub" id="pcSub">—</p></div></div>
+        <div class="panel-scroll">
+          <table>
+            <thead><tr><th>PC</th><th>Status</th><th>Aplikasi terdepan</th><th>Skor</th></tr></thead>
+            <tbody id="pcTableBody"><tr><td colspan="4"><div class="skeleton">Memuat…</div></td></tr></tbody>
+          </table>
+        </div>
       </div>
     </div>
-    <div class="card stat">
-      <div class="stat-body">
-        <div class="stat-label">Waktu aktif hari ini</div>
-        <div class="stat-value" id="statActive">—</div>
-        <div class="stat-sub" id="statActiveSub">—</div>
-      </div>
-    </div>
-    <div class="card stat">
-      <div class="stat-body">
-        <div class="stat-label">Aplikasi teratas</div>
-        <div class="stat-value small" id="statTopApp">—</div>
-        <div class="stat-sub" id="statTopAppSub">—</div>
-      </div>
-    </div>
-    <div class="card stat">
-      <div class="stat-body">
-        <div class="stat-label">Agent bermasalah</div>
-        <div class="stat-value" id="statIssue">—</div>
-        <div class="stat-sub" id="statIssueSub">—</div>
-      </div>
-    </div>
-  </section>
-
-  <!-- SEKARANG: status live per PC -->
-  <section class="card live-now-card" id="liveNowCard">
-    <div class="card-head">
-      <div><div class="card-title">Sekarang</div><div class="card-sub">Status live per PC — diperbarui tiap 2 detik</div></div>
-      <div class="live-head-right"><span class="live-updated" id="liveUpdated">—</span><span class="live-badge" id="liveNowBadge">Tidak live</span></div>
-    </div>
-    <div id="liveNow" class="live-now"><div class="skeleton skeleton-block"></div><div class="skeleton skeleton-line"></div><div class="skeleton skeleton-line"></div></div>
-  </section>
-
-  <!-- Row 3: kolom kiri (PC/Klien + grafik per jam) dan kanan (feed). -->
-  <section class="grid-row">
-    <div class="dash-col">
-    <div class="card clients-card">
-      <div class="card-head">
-        <div><div class="card-title">PC / Klien</div><div class="card-sub">Klik baris untuk melihat timeline · skor sama dengan Laporan</div></div>
-        <span class="chip" id="clientsCount">0 PC</span>
-      </div>
-      <div class="clients-warn" id="clientsWarn" hidden>Polling gagal — data PC di bawah mungkin sudah lama.</div>
-      <div class="clients-cards" id="clientsCards"><div class="skeleton skeleton-block"></div><div class="skeleton skeleton-line"></div></div>
-      <button class="view-toggle" id="clientsViewToggle">Lihat sebagai tabel</button>
-      <div class="tbl-wrap"><table class="tbl">
-        <thead><tr><th>PC</th><th>IP</th><th>Status</th><th>Status live</th><th>Aktivitas terakhir</th><th>Aktif hari ini</th><th>Skor</th></tr></thead>
-        <tbody id="clientsBody"><tr><td colspan="7"><div class="skeleton skeleton-line"></div><div class="skeleton skeleton-line"></div></td></tr></tbody>
-      </table></div>
-    </div>
-
-    <!-- Grafik aktivitas per jam 00–24 (DESIGN.md §6: stacked bar, bukan
-         pie; warna = warna status §2; ada padanan tabel di bawah). -->
-    <div class="card hourly-card">
-      <div class="card-head">
-        <div><div class="card-title">Aktivitas per jam</div><div class="card-sub" id="hourlySub">Menit tercatat per status, 00–24 WIB</div></div>
-      </div>
-      <div id="hourlyChart" class="hourly-chart"></div>
-      <div id="hourlyEmpty" class="empty" hidden>Belum ada data hari ini. PC akan muncul setelah agen pertama kali melapor.</div>
-      <div class="hourly-note" id="hourlyNote"></div>
-      <details class="chart-alt" id="hourlyAlt">
-        <summary>Lihat tabel per jam</summary>
-        <div class="tbl-wrap"><table class="tbl">
-          <thead><tr><th>Jam</th><th>Boot</th><th>Idle</th><th>Aktif</th><th>Terkunci</th><th>Tidur</th><th>Shutdown</th></tr></thead>
-          <tbody id="hourlyAltBody"></tbody>
-        </table></div>
-      </details>
-    </div>
-    </div>
-
-    <div class="card feed-card">
-      <div class="card-head"><div><div class="card-title">Aktivitas Terakhir</div><div class="card-sub" id="feedSub">—</div></div></div>
-      <div id="feed" class="feed"><div class="skeleton skeleton-block"></div><div class="skeleton skeleton-line"></div></div>
-      <button class="feed-toggle" id="feedToggle" type="button" aria-expanded="false">Lihat semua</button>
-    </div>
-  </section>
-
-  <!-- Row 4 : detail -->
-  <section class="card detail-card" id="detailCard" hidden>
-    <div class="card-head">
-      <div><div class="card-title" id="detailTitle">Timeline PC</div><div class="card-sub" id="detailSub">—</div></div>
-      <button class="btn-close" id="detailClose" title="Tutup detail"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg></button>
-    </div>
-    <div class="state-chips" id="detailChips"></div>
-    <div class="tbl-wrap"><table class="tbl">
-      <thead><tr><th>Mulai</th><th>Selesai</th><th>Durasi</th><th>Status</th><th>Aplikasi</th><th>Judul</th></tr></thead>
-      <tbody id="detailBody"></tbody>
-    </table></div>
-  </section>
-
-  <!-- Akun Admin (Fase 2.9): ganti password + buat akun + token klien.
-       Diisi akun.js; form memakai POST admin + CSRF (WP-AUTH-011,
-       WP-UPL-019). Token baru hanya ditampilkan SEKALI setelah rotasi. -->
   <section class="card akun-card" id="akunCard">
     <div class="card-head">
       <div><div class="card-title">Akun Admin</div><div class="card-sub">Ganti kata sandi, buat akun admin baru, dan kelola token enrollment PC — tanpa mengedit compose</div></div>
@@ -241,14 +140,12 @@ try {
     </div>
     <div class="akun-msg" id="akunTokenMsg" role="status"></div>
   </section>
-
-  <footer class="foot">© 2026 Adalbert Mayhard Tiwa / Kabupaten Kepulauan Sangihe · WorkPulse — Dashboard · <span id="footUpdated">—</span></footer>
-</main>
-
-<script src="apexcharts.min.js"></script>
-<script src="category.js"></script>
-<script src="csrf.js"></script>
-<script src="app.js"></script>
-<script src="akun.js"></script>
+  </div>
+</section>
+<div class="backdrop" id="backdrop"></div>
+<script src="/csrf.js"></script>
+<script src="/category.js"></script>
+<script src="/app.js"></script>
+<script src="/akun.js"></script>
 </body>
 </html>

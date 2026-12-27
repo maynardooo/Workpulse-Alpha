@@ -1,142 +1,79 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
 <title>WorkPulse — PC &amp; Agent</title>
-<link rel="stylesheet" href="styles.css">
-<link rel="preload" as="image" href="assets/login-sangihe-topografi-gelap-1600.webp">
+<link rel="stylesheet" href="/styles.css">
+<!--
+  PC &amp; Agent WorkPulse — tema Banua Wuhu (DESIGN-3c57be77.md, disetujui
+  Hoshino 2026-12-28), diterapkan dari prototipe pc-agent-baru.html.
+  Menggantikan tema Sangihe Contour. Struktur, jarak, dan token diambil
+  persis dari prototipe; data live disambungkan pc-agent.js dengan
+  polling 2 detik. Status memakai bentuk berbeda + kata (aturan 4:
+  lingkaran Aktif, kotak Idle, cincin Mati/terkunci); judul jendela
+  TIDAK tampil di ringkasan (aturan 5).
+  Yang dihapus karena tidak ada tempatnya di prototipe (dilaporkan ke
+  agen utama untuk diputuskan bersama Ziko — lihat Fase-7-Log.md):
+  filter Semua/Bermasalah/Perlu update, kolom Service/Data/Sistem/
+  Catatan/Terakhir, dan catatan discovery. Aplikasi terdepan + skor
+  diambil dari timeline hari ini + /live, seperti Dashboard.
+  Tanpa ApexCharts.
+-->
 </head>
-<body>
+<body class="page-pc-agent">
+<div class="kontur" aria-hidden="true"></div>
 <div class="mobile-topbar">
-  <button id="menuBtn" class="menu-btn" aria-label="Buka menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6" /><line x1="4" y1="12" x2="20" y2="12" /><line x1="4" y1="18" x2="20" y2="18" /></svg></button>
-  <div class="logo-mini"><span class="logo-mark small">W</span>WorkPulse</div>
-  <span id="healthDot" class="health-dot">Server OK</span>
+  <button id="menuBtn" class="menu-btn" aria-label="Buka menu" aria-expanded="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6" /><line x1="4" y1="12" x2="20" y2="12" /><line x1="4" y1="18" x2="20" y2="18" /></svg></button>
+  <span class="logo-mini">Work<b>Pulse</b></span>
 </div>
-<nav class="topnav" aria-label="Navigasi utama">
-  <a class="topnav-link" href="index.html" data-nav="dashboard">Dashboard</a>
-  <a class="topnav-link" href="laporan.html" data-nav="laporan">Laporan</a>
-  <a class="topnav-link active" href="pc-agent.html" data-nav="pc-agent" aria-current="page">PC &amp; Agent</a>
-</nav>
-<div class="backdrop" id="backdrop"></div>
-
-<!-- ============ SIDEBAR ============ -->
-<aside class="sidebar">
-  <div class="logo">
-    <div class="brand">Work<em>Pulse</em></div>
-    <div class="place">Endpoint Monitoring</div>
-  </div>
-
-  <nav class="menu">
-    <div class="menu-label">Menu</div>
-    <span class="menu-pill" aria-hidden="true"></span>
-    <a class="menu-item" href="index.html" data-nav="dashboard">
-      <span class="menu-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></svg></span><span>Dashboard</span>
-    </a>
-    <a class="menu-item" href="index.html" data-nav="klien">
-      <span class="menu-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" /><line x1="8" y1="21" x2="16" y2="21" /><line x1="12" y1="17" x2="12" y2="21" /></svg></span><span>PC</span>
-    </a>
-    <a class="menu-item active" href="pc-agent.html" data-nav="pc-agent" aria-current="page">
-      <span class="menu-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12" /></svg></span><span>PC &amp; Agent</span>
-    </a>
-    <a class="menu-item" href="laporan.html" data-nav="laporan">
-      <span class="menu-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="20" x2="12" y2="10" /><line x1="18" y1="20" x2="18" y2="4" /><line x1="6" y1="20" x2="6" y2="16" /></svg></span><span>Laporan</span>
-    </a>
-    <a class="menu-item disabled" href="#" title="Segera hadir">
-      <span class="menu-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1" /></svg></span><span>Pengaturan</span><span class="soon">Segera</span>
-    </a>
+<section class="dash">
+  <nav class="side" id="sidebar" aria-label="Navigasi utama">
+    <div class="logo">Work<b>Pulse</b></div>
+    <nav>
+      <a href="/">Dashboard</a>
+      <a href="/laporan.html">Laporan</a>
+      <a href="/pc-agent.html" class="on" aria-current="page">PC &amp; Agent</a>
+      <a href="#" class="disabled" title="Segera hadir">Settings</a>
+    </nav>
+    <div class="spacer"></div>
+    <button type="button" id="btnLogout" title="Keluar dari dashboard (cabut sesi login)">Keluar</button>
+    <div class="foot">© 2026 Adalbert Mayhard Tiwa<br>Kabupaten Kepulauan Sangihe</div>
   </nav>
-  <script>
-  /* CATATAN 4a: posisikan penanda menu aktif (.menu-pill) tepat di belakang
-     item aktif, dari offsetTop item itu — tepat berapa pun tinggi label
-     "Menu" (laporan/pc-agent) atau tidak adanya label (index). Berjalan
-     saat parse, sebelum paint pertama, jadi penanda tidak pernah berkedip
-     di posisi yang salah. */
-  (function () {
-    var pill = document.querySelector(".menu-pill");
-    var active = document.querySelector(".menu-item.active");
-    if (pill && active) pill.style.transform = "translateY(" + active.offsetTop + "px)";
-  })();
-  </script>
-  <svg class="contour-decor" viewBox="0 0 200 200" fill="none" stroke="#3d3226" stroke-width="1.2" aria-hidden="true">
-    <path d="M20 160 C60 90 90 150 120 80 S180 30 200 50"/><path d="M10 175 C55 105 95 165 130 95 S185 45 198 65"/>
-    <path d="M30 145 C65 80 85 135 112 68 S172 18 195 36"/><path d="M45 132 C72 72 82 122 105 58" stroke="#e07b2a"/>
-    <path d="M15 60 A95 95 0 0 1 150 15" stroke="#7aa7d9"/></svg>
-  <div class="sidebar-foot"><span class="copy">©</span> 2026 Adalbert Mayhard Tiwa<br>Kabupaten Kepulauan Sangihe</div>
-</aside>
-
-<!-- ============ MAIN ============ -->
-<main class="main">
-  <header class="topbar">
-    <div>
-      <div class="crumb">Pages&nbsp;&nbsp;/&nbsp;&nbsp;PC &amp; Agent</div>
-      <h1 class="page-title">PC &amp; Agent.</h1>
-      <p class="page-sub">Kesehatan endpoint dan versi agent di semua PC terdaftar</p>
-    </div>
-    <div class="top-actions">
-      <div class="seg" role="group" aria-label="Saringan">
-        <button type="button" class="on" data-filter="all" aria-pressed="true">Semua</button>
-        <button type="button" data-filter="issue" aria-pressed="false">Bermasalah</button>
-        <button type="button" data-filter="update" aria-pressed="false">Perlu update</button>
+  <div class="main">
+    <div class="dash-view">
+      <div class="head">
+        <div>
+          <h1>PC &amp; Agent</h1>
+          <p id="paMeta">—</p>
+        </div>
       </div>
-      <span id="liveBadge" class="live-badge">Memuat…</span>
-      <button id="btnLogout" class="btn-export" type="button" title="Keluar dari dashboard (cabut sesi login)">Keluar</button>
-    </div>
-  </header>
-
-  <div id="errBanner" class="err-banner" hidden><span id="errText">Gagal memuat data PC &amp; Agent.</span><button type="button" id="btnRetry">Coba lagi</button></div>
-
-  <!-- KPI -->
-  <section class="pc-stats" aria-label="Ringkasan endpoint">
-    <div class="card stat">
-      <div class="stat-body">
-        <div class="stat-label">PC terdaftar</div>
-        <div class="stat-value" id="kpiRegistered">—</div>
-        <div class="stat-sub" id="kpiRegisteredSub">—</div>
+      <div class="err-banner" id="errBanner" hidden>
+        <p id="errText">Gagal memuat data PC &amp; Agent.</p>
+        <button class="btn btn-sm" type="button" id="btnRetry">Coba lagi</button>
+      </div>
+      <div class="kpis">
+        <div class="kpi"><p>Agent aktif</p><b id="kpiAgentActive">—</b><span id="kpiAgentActiveSub">heartbeat kurang dari 1 menit</span></div>
+        <div class="kpi"><p>Idle</p><b id="kpiIdle">—</b><span id="kpiIdleSub">lebih dari 30 menit</span></div>
+        <div class="kpi"><p>Mati / terkunci</p><b id="kpiOff">—</b><span id="kpiOffSub">—</span></div>
+        <div class="kpi"><p>Perlu pembaruan</p><b id="kpiUpdate">—</b><span id="kpiUpdateSub">—</span></div>
+      </div>
+      <div class="panel pc-panel">
+        <div class="panel-head"><div><h2>Daftar PC</h2><p class="sub" id="paSub">—</p></div></div>
+        <div class="panel-scroll">
+          <table>
+            <thead><tr><th>PC</th><th>Status</th><th>Aplikasi terdepan</th><th>Agent</th><th>Skor</th></tr></thead>
+            <tbody id="agentsBody"><tr><td colspan="5"><div class="skeleton">Memuat…</div></td></tr></tbody>
+          </table>
+        </div>
       </div>
     </div>
-    <div class="card stat">
-      <div class="stat-body">
-        <div class="stat-label">Agent sehat</div>
-        <div class="stat-value" id="kpiHealthy">—</div>
-        <div class="stat-sub">service berjalan, data masuk</div>
-      </div>
-    </div>
-    <div class="card stat">
-      <div class="stat-body">
-        <div class="stat-label">Perlu update</div>
-        <div class="stat-value" id="kpiUpdate">—</div>
-        <div class="stat-sub" id="kpiUpdateSub">—</div>
-      </div>
-    </div>
-    <div class="card stat">
-      <div class="stat-body">
-        <div class="stat-label">Tidak melapor</div>
-        <div class="stat-value" id="kpiSilent">—</div>
-        <div class="stat-sub" id="kpiSilentSub">—</div>
-      </div>
-    </div>
-  </section>
-
-  <!-- Daftar endpoint -->
-  <section class="card" id="agentsCard">
-    <div class="card-head">
-      <div><div class="card-title">Daftar endpoint</div><div class="card-sub" id="agentsSub">Diperbarui tiap 2 detik</div></div>
-      <span class="chip" id="agentsCount">0 PC</span>
-    </div>
-    <div class="tbl-wrap"><table class="tbl">
-      <thead><tr><th>PC</th><th>Status</th><th>Terakhir melapor</th><th>Agent</th><th>Service</th><th>Data masuk</th><th>Sistem</th><th>Catatan</th></tr></thead>
-      <tbody id="agentsBody">
-        <tr><td colspan="8" class="empty skel">Memuat data endpoint…</td></tr>
-      </tbody>
-    </table></div>
-    <p class="stat-sub" style="margin-top:14px">PC baru yang ditemukan di jaringan muncul di sini untuk didaftarkan; belum terdaftar tidak dicatat aktivitasnya.</p>
-  </section>
-
-  <footer class="foot">© 2026 Adalbert Mayhard Tiwa / Kabupaten Kepulauan Sangihe · WorkPulse — PC &amp; Agent · <span id="footUpdated">—</span></footer>
-</main>
-
-<script src="csrf.js"></script>
-<script src="pc-agent.js"></script>
+  </div>
+</section>
+<div class="backdrop" id="backdrop"></div>
+<script src="/csrf.js"></script>
+<script src="/category.js"></script>
+<script src="/pc-agent.js"></script>
 </body>
 </html>

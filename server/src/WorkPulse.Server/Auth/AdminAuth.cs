@@ -442,6 +442,22 @@ public sealed class AdminAuthMiddleware
             return true;
         }
 
+        // Banua Wuhu (28 Des 2026): kontur + font Inter dipakai login.html
+        // (inline <style>) dan styles.css (.kontur + @font-face) — keduanya
+        // dimuat SEBELUM login, jadi path persis ini dibuka, GET saja.
+        // Aset Sangihe 1600/3200 di atas tetap dibuka (halaman lama/cache).
+        if (path.Equals("/assets/kontur-sangihe-banua-wuhu-3200.webp", StringComparison.OrdinalIgnoreCase)
+            && HttpMethods.IsGet(method))
+        {
+            return true;
+        }
+
+        if (path.Equals("/assets/inter-var.woff2", StringComparison.OrdinalIgnoreCase)
+            && HttpMethods.IsGet(method))
+        {
+            return true;
+        }
+
         return false;
     }
 

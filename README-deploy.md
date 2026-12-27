@@ -159,13 +159,13 @@ docker build -t workpulse-server:<sha-commit> .
   yang tidak sehat secara otomatis — status hanya untuk visibilitas;
   restart saat proses mati ditangani `restart: unless-stopped`.
 
-> **PERINGATAN — wwwroot di-pin (hold Akun Admin):** `styles.css` di
-> repo (commit `e02536a`) adalah perbaikan Akun Admin yang DITAHAN
-> untuk Settings dan TIDAK BOLEH di-deploy. Sebelum build image apa
-> pun, pin `server/src/WorkPulse.Server/wwwroot` ke `5aae54e`
-> (satu-satunya file yang berbeda: `styles.css`) di salinan build —
-> JANGAN build dari `server/` repo langsung sebelum hold ini dicabut.
-> Lihat `hidden_files/Fase-4-Log.md`.
+> **Pin wwwroot DICABUT (Banua Wuhu, 28 Des 2026):** `styles.css` di
+> repo kini tema Banua Wuhu dan BOLEH di-deploy — hold Akun Admin sudah
+> tidak lagi menahan `styles.css`, karena aturan Akun Admin dibawa
+> verbatim dari `5aae54e` di dalam `styles.css` baru (bukti diff di
+> `hidden_files/Fase-7-Log.md`). Build image dari `server/` repo
+> langsung seperti biasa; tidak ada lagi pin ke `5aae54e`.
+> Lihat `hidden_files/Fase-7-Log.md`.
 ### Compose
 
 `server/docker-compose.yml` **ada di repo** (Fase 4.5) dan joey
@@ -722,7 +722,7 @@ ke `5aae54e` dan kembali ke depan; data utuh, jumlah baris hanya
 bertambah). Bila image lama sudah terhapus (`docker images` tidak
 menampilkannya), fallback: checkout commit lama lalu
 `docker build -t workpulse-server:<sha-lama> .` dari `server/`
-(dengan pin wwwroot bila hold masih berlaku — lihat "Image").
+(pin wwwroot sudah dicabut sejak Banua Wuhu — lihat "Image").
 ## Rollback client
 
 Prosedur lengkap: **`docs/ROLLBACK-CLIENT.md`** (Fase 3.4) — rollback

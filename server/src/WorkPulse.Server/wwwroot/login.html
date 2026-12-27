@@ -5,289 +5,171 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <title>WorkPulse — Masuk</title>
-<link rel="preload" as="image" href="/assets/login-sangihe-topografi-gelap-3200.webp">
+<link rel="preload" as="image" href="/assets/kontur-sangihe-banua-wuhu-3200.webp">
 <!--
-  Halaman login WorkPulse — integrasi Sangihe Contour (Piko, 27 Des 2026).
-  Visual dari prototipe login Ziko/Hoshino (DESIGN-81dfc86b.md, disetujui
-  Hoshino apa adanya); copy prototipe dipertahankan. Kolom nama pengguna
-  DIHAPUS: login live hanya kata sandi (satu admin). Formulir terhubung ke
-  POST /login (deploy 28); token CSRF dibaca dari respons login tapi TIDAK
-  disimpan — sesi dibawa cookie HttpOnly, dashboard mengambil tokennya
-  sendiri lewat GET /csrf (csrf.js). Jangan simpan token di localStorage.
-
-  ASET PETA — 3200 (fix7, 27 Des 2026):
-  <img> dan preload di bawah kini memakai
-  /assets/login-sangihe-topografi-gelap-3200.webp — perbesaran file 1600
-  + penajaman ringan, BUKAN aset asli Hoshino; aset asli masih ditunggu.
-  File 1600 itu sendiri sama persis dengan data URI lama (upscale Lanczos
-  dari pratinjau 1200x1200 mockup; aHash 0/256, dibuktikan 27 Des 2026).
-  Satu aset yang sama dipakai sejak keadaan diam sampai akhir morf,
-  supaya transisi login → dashboard kontinu tanpa ganti src di tengah
-  animasi; dashboard memakai aset yang sama sebagai background samar
-  (styles.css body::before), sehingga transisi login → dashboard bisa
-  menyatu.
-  CATATAN DEPLOY (fix7, sudah diterapkan): file 3200 disalin ke
-  wwwroot/assets DAN AdminAuthMiddleware.IsPublic (Auth/AdminAuth.cs,
-  CATATAN 4c) membuka path persis 3200, GET saja, di samping 1600.
-
-  COPY TERBUKA: wording C ("ADMIN · WORKPULSE" / "Masukkan kata sandi
-  untuk melanjutkan.") TIDAK dipakai di sini; copy prototipe yang dipakai
-  sesuai persetujuan Hoshino. Keputusan C vs prototipe masih terbuka.
-
-  Token warna = frontmatter DESIGN-81dfc86b.md (Sangihe Contour), diterjemah
-  ke CSS variables. Tanpa CDN, tanpa framework, tanpa build step.
-  Audit Unslop 9-pass: h1 margin 10->12px, radius 10->6px, teks tombol
-  #fff8ee (2.83:1, gagal AA) -> on-primary #1c130a (6.13:1), hover
-  coast-deep karangan -> primary-hover, lede ink-subtle -> ink-muted,
-  input surface-1 -> surface-2, glow fokus -> outline 2px, radial-gradient
-  panel + kontur ::before duplikat + vignette peta dihapus, ikon mata
-  22px/stroke 1.8 -> 18px/stroke 1.5, label uppercase -> sentence case,
-  bobot 650/700 -> 600, toggle diposisikan terhadap wrapper input.
+  Halaman login WorkPulse — tema Banua Wuhu (DESIGN-3c57be77.md, disetujui
+  Hoshino 2026-12-28), diterapkan dari prototipe login-gaya-c.html.
+  Menggantikan tema Sangihe Contour. Struktur, jarak, dan token diambil
+  persis dari prototipe; yang berubah hanya:
+  - kolom Nama pengguna DIHAPUS (login live hanya kata sandi, satu admin)
+    dan nilai `banuawuhu` yang terisi di prototipe TIDAK dibawa — kolom
+    kata sandi kosong, seperti live sebelumnya,
+  - "Ingat saya" / "Lupa kata sandi?" DIHAPUS — live tidak punya fitur itu,
+  - font dan kontur dari base64 tertanam -> file lokal
+    /assets/inter-var.woff2 dan
+    /assets/kontur-sangihe-banua-wuhu-3200.webp (hash sama dengan prototipe),
+  - h1 64px prototipe -> 60px (DESIGN-3c57be77.md),
+  - tombol "Lihat" prototipe dipakai sebagai pengalih kata sandi (bukan
+    ikon mata live lama) — teks beralih Lihat/Sembunyikan,
+  - padding-right kolom kata sandi 76px supaya teks yang diketik tidak
+    tertutup tombol "Lihat" (prototipe demo tidak mengetik kata sandi
+    panjang); tampilan tidak berubah,
+  - durasi transisi keluar dipendekkan dari 1.6s/0.9s prototipe (satu file)
+    menjadi 0.6s kontur + 0.45s panel dengan navigasi 650ms, supaya
+    handoff antar-dokumen tetap mulus.
+  Formulir terhubung ke POST /login; token CSRF dibaca dari respons login
+  tapi TIDAK disimpan — sesi dibawa cookie HttpOnly, dashboard mengambil
+  tokennya sendiri lewat GET /csrf (csrf.js). Jangan simpan token di
+  localStorage. Tanpa CDN, tanpa framework, tanpa build step.
 -->
 <style>
-  /* --mcx/--mcy DIHAPUS (fix7): hanya dipakai untuk pusat mask, dan
-     mask sudah tidak ada lagi — lihat komentar transisi keluar. */
-  :root{
-    /* Fondasi Sangihe — frontmatter DESIGN-81dfc86b.md */
-    --canvas:#171310;
-    --surface-1:#211a14;
-    --surface-2:#2a211a;
-    --surface-3:#33281f;
-    --surface-4:#3d3226;
-    --hairline:#3d3226;
-    --hairline-strong:#57493a;
-    --ink:#f0e6d2;
-    --ink-muted:#d8c9ab;
-    --ink-subtle:#b3a284;
-    --primary:#e07b2a;
-    --primary-hover:#eda05c;
-    --primary-focus:#7aa7d9;
-    --on-primary:#1c130a;
-    --danger:#cd4239;
-    --danger-soft:rgba(205,66,57,.16);
-    /* Teks error: danger dicerahkan agar kontras AA di latar gelap
-       (aturan DESIGN.md §2: warna status dicerahkan seperlunya);
-       nilai diambil dari --error prototipe. */
-    --error-text:#f2b8b5;
-    /* Chip caption peta: canvas 78% */
-    --canvas-78:rgba(23,19,16,.78);
-    --radius-control:6px;
-    --radius-card:8px;
-    --radius-micro:4px;
-  }
-  *{box-sizing:border-box}
-  html,body{height:100%}
-  body{
-    margin:0;
-    font-family:Inter,-apple-system,system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
-    color:var(--ink);
-    background:var(--canvas);
-  }
-  .layout{display:grid;grid-template-columns:minmax(360px,5fr) 7fr;min-height:100vh}
-
-  /* ---------- sisi formulir ---------- */
-  .panel{
-    display:flex;flex-direction:column;justify-content:space-between;
-    padding:40px 32px;
-    background:var(--canvas);
-    border-right:1px solid var(--hairline);
-  }
-  .brand{display:flex;align-items:baseline;gap:12px}
-  .brand .mark{
-    font-family:Georgia,"Times New Roman",serif;
-    font-size:26px;font-weight:600;letter-spacing:.01em;
-  }
-  .brand .mark em{font-style:normal;color:var(--primary)}
-  .brand .place{
-    font-family:ui-monospace,"Cascadia Mono",Consolas,monospace;
-    font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-subtle);
-  }
-  .card{max-width:380px;width:100%;margin:auto 0}
-  h1{
-    font-family:Georgia,"Times New Roman",serif;
-    font-size:clamp(30px,3.4vw,40px);line-height:1.12;font-weight:600;
-    margin:0 0 12px;
-  }
-  .lede{margin:0 0 32px;color:var(--ink-muted);font-size:14px;line-height:1.5}
-  label{
-    display:block;font-size:12px;font-weight:600;
-    color:var(--ink-subtle);margin:0 0 8px;
-  }
-  .field{margin-bottom:20px}
-  .input-wrap{position:relative}
-  input[type="password"]{
-    width:100%;height:48px;padding:0 48px 0 14px;
-    font-size:16px;color:var(--ink);
-    background:var(--surface-2);
-    border:1px solid var(--hairline);border-radius:var(--radius-control);
-    outline:none;transition:border-color .15s ease;
-  }
-  input[type="password"]:focus{border-color:var(--primary-focus);outline:2px solid var(--primary-focus);outline-offset:2px}
-  .toggle{
-    position:absolute;right:6px;top:50%;transform:translateY(-50%);
-    display:flex;align-items:center;justify-content:center;
-    height:36px;width:36px;padding:0;border:0;border-radius:var(--radius-micro);background:transparent;
-    color:var(--primary-focus);cursor:pointer;
-    transition:background-color .15s ease;
-  }
-  .toggle:hover{background:rgba(122,167,217,.12)}
-  .toggle:focus-visible{outline:2px solid var(--primary-focus);outline-offset:2px}
-  button[type="submit"]{
-    width:100%;height:48px;margin-top:4px;
-    font-size:16px;font-weight:600;color:var(--on-primary);
-    background:var(--primary);border:0;border-radius:var(--radius-control);cursor:pointer;
-    transition:background-color .15s ease;
-  }
-  button[type="submit"]:hover{background:var(--primary-hover)}
-  button[type="submit"]:focus-visible{outline:2px solid var(--primary-focus);outline-offset:2px}
-  button[type="submit"]:disabled{opacity:.6;cursor:wait}
-  .error{
-    display:none;margin-top:16px;padding:12px 16px;border-radius:var(--radius-card);
-    font-size:14px;line-height:1.5;
-    background:var(--danger-soft);border:1px solid rgba(205,66,57,.4);color:var(--error-text);
-  }
-  .error.show{display:block}
-  .foot{
-    font-family:ui-monospace,"Cascadia Mono",Consolas,monospace;
-    font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-subtle);
-    display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;
-  }
-  .foot .dot{color:var(--primary)}
-  .foot .copy{font-size:15px;line-height:0;vertical-align:-2px;color:var(--ink)}
-
-  /* ---------- sisi peta ---------- */
-  .map{position:relative;overflow:hidden;background:var(--canvas);margin:0}
-  .map img{
-    position:absolute;inset:0;width:100%;height:100%;
-    object-fit:cover;object-position:50% 42%;
-    /* Morf .45s (bukan .95s): harus selesai SEBELUM navigasi 500ms, supaya
-       snapshot halaman lama sudah berada di keadaan akhir (= background
-       dashboard fullscreen). Yang dimorf: kotak (left/top/width/height),
-       object-position (50% 42% -> center, supaya pita gambar yang
-       terlihat berakhir sama dengan dashboard), opacity. transform tidak
-       dipakai lagi. Tanpa mask: background dashboard baru tidak memakai
-       mask, jadi tidak ada yang perlu dimunculkan di akhir morf. */
-    transition:left .45s cubic-bezier(.45,0,.2,1),top .45s cubic-bezier(.45,0,.2,1),width .45s cubic-bezier(.45,0,.2,1),height .45s cubic-bezier(.45,0,.2,1),object-position .45s cubic-bezier(.45,0,.2,1),opacity .45s ease;
-  }
-  .map figcaption{
-    position:absolute;left:24px;bottom:20px;
-    font-family:ui-monospace,"Cascadia Mono",Consolas,monospace;
-    font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--ink);
-    background:var(--canvas-78);padding:8px 12px;border-radius:var(--radius-control);
-    border:1px solid var(--hairline-strong);
-    transition:opacity .4s ease;
-  }
-  /* ---------- transisi keluar menuju dashboard (CATATAN 4c, fix7) ---------- */
-  /* DASHBOARD LAMA vs BARU: keadaan akhir lama — kotak 1100x1100
-     (left calc(58.333vw - 800px), top -200px), opacity .25, mask elips
-     100vw x 70vh — adalah background dashboard LAMA (body::before
-     styles.css: 1100px, right -300px top -200px, mask yang sama).
-     Dashboard BARU (fix7, worker A): body::before fixed inset 0,
-     background-size cover, background-position center, opacity .20
-     (diturunkan dari .25 atas keputusan Hoshino opsi (a) 27 Des 2026),
-     TANPA mask, aset 3200. Keadaan akhir lama TIDAK sama dengan itu
-     (kotak 1100px vs viewport penuh, posisi/skala/pusat gambar beda),
-     jadi mata menangkap lompatan saat halaman berganti.
-     PERBAIKAN (fix7): peta login DIMORF ke kotak viewport penuh yang
-     persis sama dengan background dashboard baru — left calc(-41.667vw)
-     relatif .map (= 0 di layar: .map mulai di 5/12 vw, jadi -5/12 vw
-     mengembalikan tepi kiri ke 0), top 0, width 100vw, height
-     100vh/100dvh, object-fit cover, object-position center, opacity
-     .20. Skala cover = max(vw,vh)/3200 di kedua sisi, pusat gambar yang
-     terlihat = pusat layar di kedua sisi. Morf .45s, selesai sebelum
-     navigasi 500ms, jadi snapshot halaman lama = keadaan awal dashboard:
-     kontur tidak bergerak saat berganti halaman, hanya dissolve.
-     KENAPA MASK DIHAPUS: background dashboard baru tidak memakai mask
-     sama sekali (kontur samar merata .20 di seluruh layar), jadi mask di
-     akhir morf hanya akan membuat snapshot login lebih gelap di tepi
-     daripada dashboard — lompatan yang sama dengan yang diperbaiki fix6,
-     hanya lebih halus. Dengan mask dihapus, --mcx/--mcy (dan @property-
-     nya) tidak dipakai lagi di mana pun dan ikut dihapus; object-position
-     masuk daftar transisi sebagai gantinya.
-     Dashboard TIDAK perlu fade tambahan: background-nya sudah .20 sejak
-     cat pertama. Formulir dan caption memudar keluar (.45s/.4s) seperti
-     semula. Tanpa animasi bila prefers-reduced-motion (transisi dimatikan
-     blok reduce di bawah + navigasi langsung). */
-  .card,.brand,.foot{transition:opacity .45s ease,transform .45s ease}
-  body.leaving .map img{
-    left:calc(-41.667vw);top:0;width:100vw;height:100vh;height:100dvh;
-    object-position:center;opacity:.20;
-  }
-  /* Selama leaving, .map tidak boleh memotong peta: kotak akhir gambar
-     meluber ke kiri .map selebar 5/12 vw (di 1440px selebar 600px, di
-     1024px ~427px) dan ke bawah (mobile: dari strip 38vh ke viewport
-     penuh). Tanpa ini, kontur di panel kiri (desktop) dan di bawah
-     strip (mobile) hilang dari snapshot — pop-in saat berganti halaman.
-     overflow bukan properti yang bisa beranimasi: perubahannya diskret
-     saat kelas ditambah, tetapi saat itu img masih di kotak istirahat
-     (di dalam .map), jadi tidak ada pop. */
-  body.leaving .map{overflow:visible}
-  body.leaving .card{opacity:0;transform:translateX(-26px)}
-  body.leaving .brand,body.leaving .foot{opacity:0}
-  body.leaving .map figcaption{opacity:0}
-
-  /* ---------- masuk dari logout (fix8, worker B) ---------- */
-  /* Kebalikan persis keluarnya saat login sukses: kartu kembali dari
-     translateX(-26px) + memudar masuk; brand/kaki/caption memudar masuk.
-     Urutan bertahap mengikuti pola wp-from-login di dashboard (judul dulu,
-     lalu kartu, lalu sisanya): brand 0, kartu .08, kaki .16, caption .24 —
-     masing-masing .5s cubic-bezier(.2,.7,.3,1), sama seperti login-naik di
-     styles.css. Total nominal: keluar dashboard ~500ms + masuk .5s ≈ 1,0 dtk
-     (dalam 0,9–1,1 dtk yang disetujui; elemen terakhir selesai .74 dtk
-     setelah halaman dimuat, sama seperti masuk dashboard dari login).
-     Fill "backwards" (BUKAN "both" seperti login-naik): setelah animasi
-     selesai elemen kembali ke gaya alaminya, supaya transisi keluar
-     berikutnya (body.leaving, opacity/transform .45s) tidak tertahan oleh
-     fill forwards — fill forwards menang di kaskade dan akan menahan
-     opacity di 1 saat body.leaving meminta 0. Peta TIDAK dianimasikan di
-     sini: keadaan akhirnya sudah dicocokkan di sisi dashboard (morf logout
-     worker A), dan pergantian dokumen ditutup dissolve lintas-dokumen.
-     Tanpa flag, halaman ini tidak berubah sama sekali. Tanpa animasi bila
-     prefers-reduced-motion (blok reduce di bawah). */
-  html[data-enter="logout"] .brand{animation:logout-masuk-fade .5s cubic-bezier(.2,.7,.3,1) backwards}
-  html[data-enter="logout"] .card{animation:logout-masuk .5s cubic-bezier(.2,.7,.3,1) backwards;animation-delay:.08s}
-  html[data-enter="logout"] .foot{animation:logout-masuk-fade .5s cubic-bezier(.2,.7,.3,1) backwards;animation-delay:.16s}
-  html[data-enter="logout"] .map figcaption{animation:logout-masuk-fade .5s cubic-bezier(.2,.7,.3,1) backwards;animation-delay:.24s}
-  @keyframes logout-masuk{from{opacity:0;transform:translateX(-26px)}to{opacity:1;transform:translateX(0)}}
-  @keyframes logout-masuk-fade{from{opacity:0}to{opacity:1}}
-
-  @media (min-width:1280px){
-    .panel{padding:40px 56px}
-  }
-  @media (max-width:900px){
-    .layout{grid-template-columns:1fr;grid-template-rows:auto 1fr}
-    .map{order:-1;height:38vh;min-height:240px}
-    .panel{border-right:0;border-top:1px solid var(--hairline);padding:28px 24px 24px}
-    .card{margin:28px 0}
-    /* Layar sempit: akhir morf = aturan desktop, kecuali left: .map di
-       sini mulai di x=0 (satu kolom penuh), jadi left 0 — bukan
-       calc(-41.667vw). Transisi, object-position, opacity, dan ukuran
-       diwarisi dari aturan desktop di atas; tanpa mask, seperti
-       dashboard baru. Aturan .map (order -1, 38vh) di atas tetap
-       dibutuhkan untuk kotak istirahat. */
-    body.leaving .map img{left:0}
-  }
-  @media (prefers-reduced-motion:reduce){
-    *{transition:none !important}
-    /* Masuk dari logout: tanpa animasi, langsung tampil (seperti pola
-       login-naik di styles.css — daftar selektor sama persis dengan aturan
-       dasar di atas supaya matinya animasi benar-benar menang). */
-    html[data-enter="logout"] .brand,
-    html[data-enter="logout"] .card,
-    html[data-enter="logout"] .foot,
-    html[data-enter="logout"] .map figcaption{animation:none}
-  }
+@font-face {
+  font-family: Inter;
+  src: url(/assets/inter-var.woff2) format("woff2-variations");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+:root {
+  --sea: #0b1026;
+  --panel-black: #070b1d;
+  --surface: #161d42;
+  --ink: #e8ecff;
+  --ink-2: #c3cbf2;
+  --ink-3: #8b95c4;
+  --ember: #ff7a45;
+  --blue: #5b7fff;
+  --line: rgba(232, 236, 255, .12);
+  --card-light: #f4f6ff;
+  --card-light-ink: #161d42;
+  --on-primary: #2a1005;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; height: 100%; }
+body {
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: var(--sea);
+  color: var(--ink);
+  font-size: 14px;
+  overflow: hidden;
+}
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.kontur {
+  position: fixed;
+  inset: 0;
+  background: url(/assets/kontur-sangihe-banua-wuhu-3200.webp) center/cover no-repeat;
+  opacity: 1;
+  transform: scale(1.02);
+  transition: opacity .6s ease, transform .6s ease;
+  pointer-events: none;
+  z-index: 0;
+}
+.wrap {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  min-height: 100dvh;
+}
+.kiri {
+  background: var(--panel-black);
+  padding: 48px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.logo { font-size: 20px; font-weight: 800; letter-spacing: -.03em; line-height: 1.05; text-transform: uppercase; }
+.logo small { display: block; color: var(--ink-3); font-size: 12px; font-weight: 400; line-height: 18px; letter-spacing: -.006em; margin-top: 4px; }
+.kiri h1 { font-size: 60px; font-weight: 700; letter-spacing: -.04em; line-height: .98; margin: 64px 0 0; max-width: 520px; }
+.kiri h1 b { font-weight: 700; color: var(--ember); }
+.kiri .sub { align-self: flex-end; color: var(--ink-2); font-size: 14px; font-weight: 600; line-height: 1.35; letter-spacing: -.01em; max-width: 280px; margin: auto 0 0; }
+.kaki { padding-top: 48px; font-size: 12px; font-weight: 600; line-height: 16px; color: var(--ink-3); }
+.kanan { display: flex; align-items: center; justify-content: center; padding: 48px 24px; }
+.card {
+  width: 100%;
+  max-width: 416px;
+  background: var(--card-light);
+  color: var(--card-light-ink);
+  border-radius: 16px;
+  padding: 40px;
+  box-shadow: 0 44px 53px rgba(0, 0, 0, .35), 0 18px 22px rgba(0, 0, 0, .25);
+}
+.card h2 { font-size: 24px; font-weight: 700; letter-spacing: .0136em; line-height: 34px; margin: 0 0 8px; text-align: left; }
+.card p { color: #5a648f; margin: 0 0 28px; font-size: 14px; line-height: 20px; letter-spacing: -.015em; text-align: left; }
+label.f { display: block; font-size: 12px; font-weight: 600; line-height: 18px; letter-spacing: -.006em; margin: 0 0 8px; color: #3d4778; }
+.field { position: relative; margin-bottom: 16px; }
+.field svg { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); width: 20px; height: 20px; color: #8b95c4; pointer-events: none; }
+.field input { margin-bottom: 0; padding-left: 48px; padding-right: 76px; }
+.field .mata {
+  position: absolute; right: 8px; top: 50%; transform: translateY(-50%); height: 32px;
+  display: flex; align-items: center; padding: 0 12px; font-size: 12px; font-weight: 600;
+  color: #5a648f; cursor: pointer; border-radius: 999px; border: none; background: transparent; font: inherit;
+}
+.field .mata:hover { background: #eef1ff; }
+.field .mata:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+input {
+  width: 100%; height: 48px; font: inherit; font-size: 16px; font-weight: 400; letter-spacing: -.025em;
+  background: #fff; border: 1px solid #ccd3ee; color: #161d42; border-radius: 12px; padding: 0 16px; margin-bottom: 16px;
+  transition: border-color .2s ease, box-shadow .2s ease;
+}
+input:focus { outline: none; border-color: #5b7fff; box-shadow: 0 0 0 4px rgba(91, 127, 255, .18); }
+.btn {
+  display: flex; align-items: center; justify-content: center; width: 100%; height: 52px; cursor: pointer;
+  border: none; border-radius: 999px; background: var(--ember); color: var(--on-primary); font-weight: 600; font-size: 16px;
+  letter-spacing: -.025em; margin-top: 4px;
+  transition: transform .15s ease, box-shadow .2s ease, background-color .2s ease;
+}
+.btn:hover { box-shadow: 0 10px 24px rgba(255, 122, 69, .4); transform: translateY(-1px); }
+.btn:active { transform: translateY(0) scale(.99); }
+.btn:disabled { opacity: .6; cursor: not-allowed; transform: none; box-shadow: none; }
+.error { display: none; margin: 12px 0 0; font-size: 13px; color: #b3261e; }
+.error.show { display: block; }
+.note { color: #8b95c4; font-size: 12px; line-height: 18px; letter-spacing: -.006em; text-align: center; margin: 20px 0 0; }
+/* ---------- masuk dari logout (kebalikan keluarnya saat login sukses) ---------- */
+html[data-enter="logout"] .logo { animation: login-in .5s ease both 0s; }
+html[data-enter="logout"] .kiri h1 { animation: login-in .5s ease both .08s; }
+html[data-enter="logout"] .card { animation: login-in .5s ease both .16s; }
+html[data-enter="logout"] .kiri .sub { animation: login-in .5s ease both .24s; }
+html[data-enter="logout"] .kaki { animation: login-in .5s ease both .32s; }
+@keyframes login-in { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+/* ---------- keluar menuju dashboard: kontur membesar pelan + memudar ----------
+   Morf kontur 0.6s + panel 0.45s selesai sebelum navigasi 650ms, jadi
+   snapshot halaman lama = keadaan awal dashboard. Bila pengguna meminta
+   reduced motion: langsung pindah, tanpa animasi (ditangani skrip). */
+body.leaving .kontur { opacity: .32; transform: translate3d(-4%, -2%, 0) scale(1.12); }
+body.leaving .kiri, body.leaving .kanan { opacity: 0; transform: translateY(12px); transition: opacity .45s ease, transform .45s ease; }
+body.leaving .kanan { transition-delay: .05s; }
+@media (max-width: 900px) {
+  body { overflow: auto; }
+  .wrap { grid-template-columns: 1fr; min-height: 100dvh; }
+  .kiri { padding: 32px 24px; }
+  .kiri h1 { font-size: 48px; margin-top: 32px; }
+  .kiri .sub { max-width: none; }
+  .kaki { padding-top: 32px; }
+  .kanan { padding: 24px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0ms !important; transition-duration: .01ms !important; }
+}
 </style>
-</head>
-<body>
 <script>
-/* CATATAN fix8 (worker B): bila kedatangan berasal dari logout di dashboard,
-   tandai <html> supaya CSS memainkan masuk-bertahap (brand → kartu → kaki →
-   caption) sebagai kebalikan persis keluarnya saat login sukses. Flag sekali
-   pakai: langsung dihapus di sini, jadi refresh/muat-ulang berikutnya masuk
+/* Bila kedatangan berasal dari logout di dashboard, tandai <html> supaya
+   CSS memainkan masuk-bertahap (logo → h1 → kartu → sub → kaki) sebagai
+   kebalikan persis keluarnya saat login sukses. Flag sekali pakai:
+   langsung dihapus di sini, jadi refresh/muat-ulang berikutnya masuk
    biasa. sessionStorage (bukan localStorage) supaya flag tidak bertahan
-   antar sesi/tab lain. Flag diset oleh csrf.js logout() (worker A) sebelum
-   navigasi ke /login. Pola sama dengan wp-from-login di index.html. */
+   antar sesi/tab lain. Flag diset oleh csrf.js logout() sebelum navigasi
+   ke /login. Pola sama dengan wp-from-login di index.html. */
 try {
   if (sessionStorage.getItem("wp-from-logout") === "1") {
     sessionStorage.removeItem("wp-from-logout");
@@ -295,55 +177,45 @@ try {
   }
 } catch (e) { /* penyimpanan tidak tersedia: masuk biasa */ }
 </script>
-<main class="layout">
-  <section class="panel" aria-label="Formulir masuk">
-    <header class="brand">
-      <span class="mark">Work<em>Pulse</em></span>
-      <span class="place">Endpoint Monitoring</span>
-    </header>
-
+</head>
+<body class="login-page">
+<div class="kontur" aria-hidden="true"></div>
+<div class="wrap">
+  <div class="kiri">
+    <div class="logo">WorkPulse<small>Endpoint Monitoring · Kabupaten Kepulauan Sangihe</small></div>
+    <h1>Kekuatan terbesar<br>bekerja <b>diam-diam</b><br>di bawah permukaan.</h1>
+    <p class="sub">Tema Banua Wuhu — gunung api bawah laut di dekat Pulau Mahangetang, yang puncaknya hanya beberapa meter di bawah permukaan dan melepaskan gelembung gas panas ke air.</p>
+    <div class="kaki">© 2026 Adalbert Mayhard Tiwa</div>
+  </div>
+  <main class="kanan">
     <div class="card">
-      <h1>Selamat datang kembali.</h1>
-      <p class="lede">Masuk untuk memantau aktivitas sistem secara real-time.</p>
-
+      <h2>Masuk</h2>
+      <p>Gunakan akun admin untuk membuka dashboard.</p>
       <form id="login-form">
+        <label class="f" for="password">Kata sandi</label>
         <div class="field">
-          <label for="password">Kata sandi</label>
-          <div class="input-wrap">
-            <input id="password" name="password" type="password" autocomplete="current-password" autofocus required>
-            <button class="toggle" type="button" id="toggle-password" aria-pressed="false" aria-label="Lihat kata sandi"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.4 10.4 0 0 1 12 5c6.5 0 10 7 10 7a13.2 13.2 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.5 13.5 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg></button>
-          </div>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+          <input id="password" name="password" type="password" autocomplete="current-password" autofocus required>
+          <button class="mata" type="button" id="toggle-password" aria-pressed="false">Lihat</button>
         </div>
-        <button type="submit" id="submit-btn">Masuk</button>
+        <button class="btn" type="submit" id="submit-btn">Masuk</button>
         <p class="error" id="error" role="alert"></p>
       </form>
+      <p class="note">Hanya untuk petugas yang berwenang.</p>
     </div>
-
-    <footer class="foot">
-      <span><span class="copy">&copy;</span> 2026 Adalbert Mayhard Tiwa</span>
-      <span>Sangihe, Sulawesi Utara</span>
-    </footer>
-  </section>
-
-  <figure class="map" aria-label="Peta topografi Kepulauan Sangihe">
-    <img src="/assets/login-sangihe-topografi-gelap-3200.webp" alt="Peta topografi gelap Kepulauan Sangihe" fetchpriority="high">
-    <figcaption>Kabupaten Kepulauan Sangihe</figcaption>
-  </figure>
-</main>
+  </main>
+</div>
 
 <script>
 "use strict";
-/* Ikon mata (lucide eye / eye-off), 18px, stroke 1.5 — satu set ikon. */
-var EYE_OFF = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.4 10.4 0 0 1 12 5c6.5 0 10 7 10 7a13.2 13.2 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.5 13.5 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg>';
-var EYE = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
-
+/* Pengalih kata sandi — tombol teks "Lihat" dari prototipe (bukan ikon mata
+   live lama). Teks beralih Lihat/Sembunyikan. */
 var toggle = document.getElementById("toggle-password");
 var passwordInput = document.getElementById("password");
 toggle.addEventListener("click", function () {
   var show = passwordInput.type === "password";
   passwordInput.type = show ? "text" : "password";
-  toggle.innerHTML = show ? EYE : EYE_OFF;
-  toggle.setAttribute("aria-label", show ? "Sembunyikan kata sandi" : "Lihat kata sandi");
+  toggle.textContent = show ? "Sembunyikan" : "Lihat";
   toggle.setAttribute("aria-pressed", String(show));
   passwordInput.focus();
 });
@@ -380,20 +252,20 @@ form.addEventListener("submit", async function (e) {
       if (!data || typeof data.csrfToken !== "string" || data.csrfToken === "") {
         console.warn("login: respons 200 tanpa csrfToken; mengandalkan cookie sesi + GET /csrf");
       }
-      /* CATATAN 4c — transisi keluar menuju dashboard: peta DIMORF ke
-         kotak background dashboard yang persis sama (CSS body.leaving di
-         atas: posisi/skala/opacity sama, tanpa mask), formulir + caption memudar
-         keluar; dashboard melanjutkan dengan masuk-bertahap (flag
-         wp-from-login sekali pakai, dibaca skrip inline index.html).
-         Morf .45s selesai sebelum navigasi 500ms di sini, jadi snapshot
-         halaman lama = keadaan awal dashboard. Total ~1,1 dtk: keluar
-         500ms di sini + masuk .5s bertahap di dashboard. Bila pengguna
-         meminta reduced motion: langsung pindah, tanpa animasi. */
+      /* Transisi keluar menuju dashboard: kontur DIMORF ke posisi
+         istirahat dashboard (CSS body.leaving di atas: opacity .32,
+         translate(-4%,-2%) scale(1.12) — sama persis dengan posisi
+         istirahat .kontur di dashboard), panel memudar keluar; dashboard
+         melanjutkan dengan masuk-bertahap (flag wp-from-login sekali
+         pakai, dibaca skrip inline index.html). Morf 0.6s selesai sebelum
+         navigasi 650ms di sini, jadi snapshot halaman lama = keadaan awal
+         dashboard. Bila pengguna meminta reduced motion: langsung pindah,
+         tanpa animasi. */
       var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       if (!reduceMotion) {
         try { sessionStorage.setItem("wp-from-login", "1"); } catch (ignored) { /* tanpa flag: masuk biasa */ }
         document.body.classList.add("leaving");
-        setTimeout(function () { window.location.href = "/"; }, 500);
+        setTimeout(function () { window.location.href = "/"; }, 650);
       } else {
         window.location.href = "/";
       }

@@ -1,99 +1,113 @@
-'use strict';
-/* PC & Agent — halaman live (polling 2 detik, GET saja, tanpa POST).
-   Sumber data: GET /clients/agents (lihat ReadEndpoints.BuildAgentRow).
+/* PC & Agent — tema Banua Wuhu (DESIGN-3c57be77.md, disetujui Hoshino
+   2026-12-28), diterapkan dari prototipe pc-agent-baru.html.
+   Menggantikan tema Sangihe Contour.
+   Sumber data: GET /clients/agents (lihat ReadEndpoints.BuildAgentRow)
+   + GET /clients/{id}/live + GET /clients/{id}/timeline?date=YYYY-MM-DD
+   (hari ini, untuk Aplikasi terdepan + Skor) + GET /rules (cache 5
+   menit). Polling 2 detik, GET saja, tanpa POST.
    Tanpa data contoh: bila server tidak menjawab, tampilkan keadaan
-   error/basi yang jujur (DESIGN §7), bukan data contoh. Tanpa CDN/framework. */
+   error yang jujur (banner) dengan data terakhir, bukan data contoh.
+   Status tiga arah (aturan 4): Aktif (lingkaran), Idle (kotak),
+   Mati/terkunci (cincin); PC yang ditemukan tapi belum terdaftar tampil
+   "Belum terdaftar". Idle dihitung setelah 30 menit tanpa input
+   (snapshot live segar: state 1 + sejak > 30 menit). Agent aktif =
+   snapshot live diperbarui dalam 1 menit terakhir (heartbeat < 1 mnt).
+   Skor hari ini = rumus Laporan (category.js computeMetrics, satu hari
+   satu PC). Tanpa CDN/framework. */
+"use strict";
 
+const TZ = "Asia/Jakarta";
 const POLL_MS = 2000;
-const UNKNOWN_VERSION = 'tidak diketahui';
+const UNKNOWN_VERSION = "tidak diketahui";
+const LIVE_STALE_MS = 10 * 1000;
+const IDLE_MIN_MS = 30 * 60 * 1000;
+const ONLINE_WINDOW_MS = 180 * 1000;
+const CAT = window.WorkPulseCategory;
 
 let rows = [];
-let filter = 'all';
-let latestVersion = null;
+let live = {};
+let todayTimelines = {};
+let rules = null, rulesAt = 0;
 let pollTimer = null;
 let lastOkAt = null;
+let latestVersion = null;
+let pollInFlight = false;
 
 const $ = (id) => document.getElementById(id);
-const bodyEl = $('agentsBody');
-const badgeEl = $('liveBadge');
-const errBanner = $('errBanner');
-const agentsCard = $('agentsCard');
+const bodyEl = $("agentsBody");
+const errBanner = $("errBanner");
 
 /* ---------- Drawer sidebar di HP + tombol Keluar (pola sama seperti app.js) ---------- */
-const sidebarEl = document.querySelector('.sidebar');
-const backdropEl = $('backdrop');
-const healthDotEl = $('healthDot');
-function closeDrawer() { sidebarEl.classList.remove('open'); backdropEl.classList.remove('show'); }
-$('menuBtn').addEventListener('click', () => {
-  const open = !sidebarEl.classList.contains('open');
-  sidebarEl.classList.toggle('open', open);
-  backdropEl.classList.toggle('show', open);
+const sidebarEl = $("sidebar");
+const backdropEl = $("backdrop");
+function closeDrawer() { sidebarEl.classList.remove("open"); backdropEl.classList.remove("show"); $("menuBtn").setAttribute("aria-expanded", "false"); }
+$("menuBtn").addEventListener("click", () => {
+  const open = !sidebarEl.classList.contains("open");
+  sidebarEl.classList.toggle("open", open);
+  backdropEl.classList.toggle("show", open);
+  $("menuBtn").setAttribute("aria-expanded", String(open));
 });
-backdropEl.addEventListener('click', closeDrawer);
-/* H-D2: tombol Keluar — POST /logout dengan header CSRF, lalu ke /login. */
-const btnLogout = $('btnLogout');
-if (btnLogout && window.WorkPulseCsrf) btnLogout.addEventListener('click', () => window.WorkPulseCsrf.logout());
-function setHealth(ok) {
-  if (!healthDotEl) return;
-  healthDotEl.textContent = ok ? 'Server OK' : 'Server tidak terjangkau';
-  healthDotEl.classList.toggle('down', !ok);
-}
+backdropEl.addEventListener("click", closeDrawer);
+const btnLogout = $("btnLogout");
+if (btnLogout && window.WorkPulseCsrf) btnLogout.addEventListener("click", () => window.WorkPulseCsrf.logout());
 
 /* ---------- Waktu (WIB, 24 jam) ---------- */
-const timeFmt = new Intl.DateTimeFormat('id-ID', {
-  timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', hour12: false,
+const timeFmt = new Intl.DateTimeFormat("id-ID", {
+  timeZone: TZ, hour: "2-digit", minute: "2-digit", hour12: false,
 });
-/* Tanggal tampil DD/MM/YYYY (item 6 Ziko) — jam tetap timeFmt di atas. */
-const dateFmt = new Intl.DateTimeFormat('id-ID', {
-  timeZone: 'Asia/Jakarta', day: '2-digit', month: '2-digit', year: 'numeric',
+const dateFmt = new Intl.DateTimeFormat("id-ID", {
+  timeZone: TZ, day: "2-digit", month: "2-digit", year: "numeric",
 });
-
+function wibDate(d = new Date()) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+}
+function fmtDur(sec) {
+  sec = Math.max(0, Math.round(sec));
+  if (sec < 60) return sec + " dtk";
+  const m = Math.floor(sec / 60), h = Math.floor(m / 60);
+  if (h === 0) return m + " mnt";
+  return h + "j " + (m % 60) + "m";
+}
+function esc(s) {
+  return String(s ?? "").replace(/[&<>\"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
 function parseTime(iso) {
   if (!iso) return null;
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? null : d;
 }
-
 /* "baru saja" / "12 menit lalu" / "kemarin 16:42" / "12/01/2026 16:42"
-   (DD/MM/YYYY, item 6 Ziko — sebelumnya "12 Jan 16:42"). */
+   (DD/MM/YYYY). */
 function formatSince(iso) {
   const d = parseTime(iso);
-  if (!d) return '—';
+  if (!d) return "—";
   const now = new Date();
   const ageMs = now - d;
-  if (ageMs < 0) return 'baru saja';
+  if (ageMs < 0) return "baru saja";
   const secs = Math.floor(ageMs / 1000);
-  if (secs < 10) return 'baru saja';
-  if (secs < 60) return secs + ' detik lalu';
+  if (secs < 10) return "baru saja";
+  if (secs < 60) return secs + " detik lalu";
   const mins = Math.floor(secs / 60);
-  if (mins < 60) return mins + ' menit lalu';
+  if (mins < 60) return mins + " menit lalu";
   const hours = Math.floor(mins / 60);
-  if (hours < 24 && d.toDateString() === now.toDateString()) return 'hari ini ' + timeFmt.format(d);
+  if (hours < 24 && d.toDateString() === now.toDateString()) return "hari ini " + timeFmt.format(d);
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
-  if (d.toDateString() === yesterday.toDateString()) return 'kemarin ' + timeFmt.format(d);
-  return dateFmt.format(d) + ' ' + timeFmt.format(d);
-}
-
-function isTodayWib(iso) {
-  const d = parseTime(iso);
-  if (!d) return false;
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(d) === today;
+  if (d.toDateString() === yesterday.toDateString()) return "kemarin " + timeFmt.format(d);
+  return dateFmt.format(d) + " " + timeFmt.format(d);
 }
 
 /* ---------- Versi ---------- */
 /* "Terbaru" = versi tertinggi yang TERLIHAT dari data (bukan rilis resmi:
    server belum punya konsep versi terbaru). Bila tidak ada versi yang
-   diketahui, null — KPI menulis "terbaru: tidak diketahui". */
+   diketahui, null. */
 function versionParts(v) {
-  const core = String(v).split('-')[0].split('+')[0];
-  return core.split('.').map((p) => {
+  const core = String(v).split("-")[0].split("+")[0];
+  return core.split(".").map((p) => {
     const n = parseInt(p, 10);
     return Number.isNaN(n) ? 0 : n;
   });
 }
-
 function compareVersions(a, b) {
   const pa = versionParts(a);
   const pb = versionParts(b);
@@ -104,7 +118,6 @@ function compareVersions(a, b) {
   }
   return 0;
 }
-
 function computeLatestVersion(list) {
   let best = null;
   for (const r of list) {
@@ -113,7 +126,6 @@ function computeLatestVersion(list) {
   }
   return best;
 }
-
 function needsUpdate(row) {
   return latestVersion !== null
     && row.agent_version
@@ -121,149 +133,153 @@ function needsUpdate(row) {
     && compareVersions(row.agent_version, latestVersion) < 0;
 }
 
-/* ---------- Status ---------- */
-/* Bentuk berbeda per status + label teks (DESIGN §2). */
-const STATUS_VIEW = {
-  online: { shape: '●', label: 'Online', cls: 'st-online' },
-  agent_issue: { shape: '▲', label: 'Bermasalah', cls: 'st-issue' },
-  pc_off: { shape: '○', label: 'Tidak melapor', cls: 'st-off' },
-  not_enrolled: { shape: '◇', label: 'Belum terdaftar', cls: 'st-notenrolled' },
-};
-
 function el(tag, cls, text) {
   const n = document.createElement(tag);
   if (cls) n.className = cls;
   if (text !== undefined && text !== null) n.textContent = text;
   return n;
 }
-
-/* Label "Catatan": teks status BUKAN aksi. Tidak ada mekanisme remote
-   update/periksa agent, jadi tidak ada tombol Detail/Update/Periksa. */
-function noteFor(row) {
-  if (!row.enrolled) return { text: 'Belum terdaftar', cls: 'note-pill', title: 'PC ditemukan di jaringan tapi belum didaftarkan; aktivitasnya tidak dicatat.' };
-  if (row.status === 'pc_off') return { text: 'Periksa manual', cls: 'note-pill bad', title: 'PC tidak melapor — periksa langsung di tempat. Tidak ada aksi jarak jauh.' };
-  if (needsUpdate(row)) return { text: 'Perlu update', cls: 'note-pill warn', title: 'Agent di bawah versi tertinggi yang terlihat (' + latestVersion + '). Update dilakukan manual di PC.' };
-  return { text: 'Sehat', cls: 'note-pill ok', title: 'Service berjalan dan data masuk.' };
-}
-
 function displayName(row) {
   return row.display_name || row.hostname || row.client_id;
 }
 
-/* ---------- Render ---------- */
-function filteredRows() {
-  if (filter === 'issue') return rows.filter((r) => r.status === 'agent_issue' || r.status === 'pc_off');
-  if (filter === 'update') return rows.filter((r) => needsUpdate(r));
-  return rows;
+/* ---------- Status tiga arah (aturan 4) ---------- */
+function isLiveFresh(l) {
+  return !!l && !!l.updated_at && Date.now() - new Date(l.updated_at).getTime() < LIVE_STALE_MS;
+}
+function lastActivityMs(row) {
+  const t = row.last_seen ? new Date(row.last_seen).getTime() : 0;
+  return Number.isNaN(t) ? 0 : t;
+}
+/* Sama seperti Dashboard (app.js): idle dihitung setelah 30 menit tanpa
+   input; tanpa snapshot live segar, dipakai interval terakhir hari ini +
+   kesegaran aktivitas 3 menit. */
+function pcStatusOf(row) {
+  if (!row.enrolled) return { key: "not_enrolled", label: "Belum terdaftar", dot: "mati", sinceMs: 0 };
+  const l = live[row.client_id];
+  if (isLiveFresh(l)) {
+    const st = Number(l.state);
+    const sinceMs = l.since ? new Date(l.since).getTime() : 0;
+    if (st === 2) return { key: "active", label: "Aktif", dot: "aktif", sinceMs };
+    if (st === 1) {
+      const elapsed = sinceMs ? Date.now() - sinceMs : 0;
+      if (elapsed > IDLE_MIN_MS) return { key: "idle", label: "Idle", dot: "idle", sinceMs };
+      return { key: "active", label: "Aktif", dot: "aktif", sinceMs };
+    }
+    return { key: "off", label: "Mati/terkunci", dot: "mati", sinceMs };
+  }
+  const lastAct = lastActivityMs(row);
+  if (!lastAct || Date.now() - lastAct >= ONLINE_WINDOW_MS) {
+    return { key: "off", label: "Mati/terkunci", dot: "mati", sinceMs: lastAct };
+  }
+  const tl = todayTimelines[row.client_id] || [];
+  if (tl.length) {
+    const last = tl.slice().sort((a, b) => new Date(a.end || a.start) - new Date(b.end || b.start)).pop();
+    const st = Number(last.state);
+    const sinceMs = new Date(last.end || last.start).getTime();
+    if (st === 2) return { key: "active", label: "Aktif", dot: "aktif", sinceMs };
+    if (st === 1) return { key: "idle", label: "Idle", dot: "idle", sinceMs };
+    return { key: "off", label: "Mati/terkunci", dot: "mati", sinceMs };
+  }
+  return { key: "off", label: "Mati/terkunci", dot: "mati", sinceMs: lastAct };
+}
+function topAppOf(clientId) {
+  const tl = todayTimelines[clientId] || [];
+  const appDur = {};
+  for (const r of tl) {
+    if (r.state === 2 && r.app) appDur[r.app] = (appDur[r.app] || 0) + (r.dur || 0);
+  }
+  const top = Object.entries(appDur).sort((a, b) => b[1] - a[1])[0];
+  return top ? top[0] : "—";
+}
+function scoreOf(clientId) {
+  const tl = todayTimelines[clientId] || [];
+  if (!CAT || !rules) return null;
+  const perDay = (rules.workHours && rules.workHours.workMinutesPerDay) || 480;
+  return CAT.computeMetrics(tl, rules, { workMinutes: perDay }).score;
 }
 
+/* ---------- Render ---------- */
 function renderKpis() {
   const enrolled = rows.filter((r) => r.enrolled);
-  const healthy = rows.filter((r) => r.service_status === 'Berjalan');
+  const statuses = enrolled.map((r) => ({ r, s: pcStatusOf(r) }));
+  // Agent aktif = snapshot live diperbarui dalam 1 menit terakhir.
+  const activeLive = enrolled.filter((r) => {
+    const l = live[r.client_id];
+    return !!l && !!l.updated_at && Date.now() - new Date(l.updated_at).getTime() < 60 * 1000;
+  }).length;
+  const idleCount = statuses.filter((x) => x.s.key === "idle").length;
+  const offList = statuses.filter((x) => x.s.key === "off");
   const updates = rows.filter((r) => needsUpdate(r));
-  const silent = rows.filter((r) => r.status === 'pc_off');
 
-  $('kpiRegistered').textContent = String(enrolled.length);
-  const reportedToday = enrolled.filter((r) => isTodayWib(r.last_seen)).length;
-  $('kpiRegisteredSub').textContent = reportedToday + ' melapor hari ini';
-
-  $('kpiHealthy').textContent = healthy.length + ' / ' + rows.length;
-  $('kpiUpdate').textContent = String(updates.length);
-  $('kpiUpdateSub').textContent = latestVersion === null
-    ? 'terbaru: tidak diketahui'
-    : 'terbaru yang terlihat: ' + latestVersion;
-
-  $('kpiSilent').textContent = String(silent.length);
-  if (silent.length === 0) {
-    $('kpiSilentSub').textContent = 'semua melapor';
+  $("kpiAgentActive").textContent = String(activeLive);
+  $("kpiIdle").textContent = String(idleCount);
+  $("kpiOff").textContent = String(offList.length);
+  if (!offList.length) {
+    $("kpiOffSub").textContent = "semua melapor";
   } else {
-    const oldest = silent
-      .filter((r) => r.last_seen)
-      .sort((a, b) => String(a.last_seen).localeCompare(String(b.last_seen)))[0];
-    $('kpiSilentSub').textContent = oldest
-      ? displayName(oldest) + ' sejak ' + formatSince(oldest.last_seen)
-      : 'tidak ada data terakhir';
+    const earliest = offList.map((x) => x.s.sinceMs || 0).filter((t) => t > 0);
+    $("kpiOffSub").textContent = earliest.length
+      ? "sejak " + timeFmt.format(new Date(Math.min(...earliest)))
+      : "tidak ada data terakhir";
   }
+  $("kpiUpdate").textContent = String(updates.length);
+  $("kpiUpdateSub").textContent = latestVersion === null
+    ? "terbaru: tidak diketahui"
+    : "versi di bawah " + latestVersion;
 }
 
 function renderTable() {
-  const list = filteredRows();
-  $('agentsCount').textContent = rows.length + ' PC';
+  $("paSub").textContent = rows.length + " PC";
   bodyEl.replaceChildren();
 
   if (rows.length === 0) {
-    const tr = el('tr');
-    const td = el('td', 'empty', 'Belum ada data. PC akan muncul setelah agen pertama kali melapor.');
-    td.colSpan = 8;
+    const tr = el("tr");
+    const td = el("td", "empty", "Belum ada data. PC akan muncul setelah agen pertama kali melapor.");
+    td.colSpan = 5;
     tr.appendChild(td);
     bodyEl.appendChild(tr);
     return;
   }
 
-  if (list.length === 0) {
-    const tr = el('tr');
-    const td = el('td', 'empty', 'Tidak ada PC yang cocok dengan saringan ini.');
-    td.colSpan = 8;
-    tr.appendChild(td);
-    bodyEl.appendChild(tr);
-    return;
-  }
+  const shown = rows.slice().sort((a, b) => {
+    if (!!a.enrolled !== !!b.enrolled) return a.enrolled ? -1 : 1;
+    return displayName(a).localeCompare(displayName(b), "id-ID");
+  });
+  for (const row of shown) {
+    const tr = document.createElement("tr");
 
-  for (const row of list) {
-    const tr = document.createElement('tr');
-
-    const pcTd = el('td');
-    pcTd.appendChild(el('b', 'mono', displayName(row)));
+    const pcTd = el("td");
+    pcTd.appendChild(el("b", null, displayName(row)));
     if (row.display_name && row.hostname && row.display_name !== row.hostname) {
-      pcTd.appendChild(el('div', 'host-sub mono', row.hostname));
+      pcTd.appendChild(el("div", "sub2", row.hostname));
     } else if (row.lan_ip) {
-      pcTd.appendChild(el('div', 'host-sub mono', row.lan_ip));
+      pcTd.appendChild(el("div", "sub2", row.lan_ip));
     }
     tr.appendChild(pcTd);
 
-    const stTd = el('td');
-    const view = STATUS_VIEW[row.status] || STATUS_VIEW.pc_off;
-    const st = el('span', 'st ' + view.cls);
-    st.appendChild(el('span', 'shape', view.shape));
-    st.appendChild(document.createTextNode(view.label));
-    stTd.appendChild(st);
-    if (row.status_reason) stTd.appendChild(el('span', 'status-reason', row.status_reason));
+    const stTd = el("td");
+    const s = pcStatusOf(row);
+    const stLine = el("span", "status-line");
+    stLine.appendChild(el("span", "dot " + s.dot));
+    stLine.appendChild(el("span", "st", s.label));
+    stTd.appendChild(stLine);
+    if (row.status_reason) stTd.appendChild(el("div", "sub2", row.status_reason));
     tr.appendChild(stTd);
 
-    tr.appendChild(el('td', null, formatSince(row.last_seen)));
+    tr.appendChild(el("td", null, row.enrolled ? topAppOf(row.client_id) : "—"));
 
-    const verTd = el('td');
+    const verTd = el("td");
     if (!row.agent_version || row.agent_version === UNKNOWN_VERSION) {
-      verTd.appendChild(el('span', 'ver ver-unknown', UNKNOWN_VERSION));
+      verTd.appendChild(el("span", null, UNKNOWN_VERSION));
     } else {
-      verTd.appendChild(el('span', 'ver' + (needsUpdate(row) ? ' ver-old' : ''), row.agent_version));
+      verTd.appendChild(el("span", needsUpdate(row) ? "ver-old" : null, row.agent_version));
+      if (needsUpdate(row)) verTd.appendChild(document.createTextNode(" · perlu update"));
     }
     tr.appendChild(verTd);
 
-    const svcTd = el('td');
-    svcTd.appendChild(el('span', row.service_status === 'Berjalan' ? 'svc-ok' : 'mut', row.service_status));
-    tr.appendChild(svcTd);
-
-    const gapTd = el('td');
-    if (!row.last_data_at) {
-      gapTd.appendChild(el('span', 'mut', '—'));
-    } else {
-      const gap = el('span', row.data_gap === 'lengkap' ? 'gap-ok' : 'gap-bad',
-        timeFmt.format(parseTime(row.last_data_at)) + ' · ' + row.data_gap);
-      gapTd.appendChild(gap);
-    }
-    tr.appendChild(gapTd);
-
-    /* Sistem operasi: server belum mencatat OS client — jujur "tidak
-       diketahui", bukan tebakan dari hostname. */
-    tr.appendChild(el('td', 'mut', 'tidak diketahui'));
-
-    const noteTd = el('td');
-    const note = noteFor(row);
-    const noteEl = el('span', note.cls, note.text);
-    noteEl.title = note.title;
-    noteTd.appendChild(noteEl);
-    tr.appendChild(noteTd);
+    const sc = row.enrolled ? scoreOf(row.client_id) : null;
+    tr.appendChild(el("td", "num", sc === null ? "—" : sc + "%"));
 
     bodyEl.appendChild(tr);
   }
@@ -271,75 +287,72 @@ function renderTable() {
 
 function render() {
   latestVersion = computeLatestVersion(rows);
+  const enrolled = rows.filter((r) => r.enrolled).length;
+  $("paMeta").textContent = enrolled + " PC terdaftar · agent versi " + (latestVersion || UNKNOWN_VERSION);
   renderKpis();
   renderTable();
-  $('footUpdated').textContent = lastOkAt
-    ? 'diperbarui ' + timeFmt.format(lastOkAt) + ' WIB'
-    : '—';
-}
-
-function setLive(on, stale) {
-  badgeEl.classList.toggle('on', on && !stale);
-  badgeEl.textContent = on ? (stale ? 'Live (basi)' : 'Live') : 'Tidak live';
 }
 
 /* ---------- Polling ---------- */
-/* WP-DASH-016 (S-6): in-flight guard — setInterval 2000 ms tidak boleh
-   mengirim refresh baru bila refresh sebelumnya belum selesai (pola yang
-   sama dengan laporan.js: state.loading). refresh() di sini hanya penjaga;
-   isi lama pindah ke refreshInner() supaya flag selalu direset lewat
-   finally. */
-let pollInFlight = false;
 async function refresh() {
   if (pollInFlight) return;
   pollInFlight = true;
   try { await refreshInner(); } finally { pollInFlight = false; }
 }
+async function fetchJSON(path) {
+  const r = await fetch(path, { headers: { Accept: "application/json" } });
+  if (r.status === 401) {
+    try { location.href = "/login"; } catch (e) { /* lingkungan tanpa location */ }
+    const err = new Error(path + " -> 401");
+    err.status = 401;
+    throw err;
+  }
+  if (!r.ok) throw new Error(path + " -> " + r.status);
+  return r.json();
+}
 async function refreshInner() {
-  let resp;
-  try {
-    resp = await fetch('/clients/agents', { headers: { Accept: 'application/json' } });
-  } catch (e) {
-    onPollError('Server tidak terjangkau — menampilkan data terakhir.');
-    return;
-  }
-  /* WP-DASH-001: 401 = sesi login tidak valid -> redirect ke /login
-     seperti app.js (apiFetch) dan laporan.js; jangan terjebak polling
-     401 tiap 2 detik dengan banner yang tidak pernah hilang. */
-  if (resp.status === 401) {
-    try { location.href = '/login'; } catch (e) { /* lingkungan tanpa location */ }
-    return;
-  }
-  if (!resp.ok) {
-    onPollError('Server menjawab HTTP ' + resp.status + ' — menampilkan data terakhir.');
-    return;
-  }
   let data;
   try {
-    data = await resp.json();
+    data = await fetchJSON("/clients/agents");
   } catch (e) {
-    onPollError('Respons server bukan JSON — menampilkan data terakhir.');
+    if (e && e.status === 401) return;
+    onPollError("Server tidak terjangkau — menampilkan data terakhir.");
     return;
   }
   if (!Array.isArray(data)) {
-    onPollError('Respons server bukan daftar — menampilkan data terakhir.');
+    onPollError("Respons server bukan daftar — menampilkan data terakhir.");
     return;
   }
   rows = data;
+  try {
+    if (!rules || Date.now() - rulesAt > 5 * 60 * 1000) {
+      try { rules = await fetchJSON("/rules"); rulesAt = Date.now(); }
+      catch (e) { rules = null; }
+    }
+    const date = wibDate();
+    const newLive = {};
+    const newTimelines = {};
+    await Promise.all(rows.filter((r) => r.enrolled).map(async (r) => {
+      try { newLive[r.client_id] = await fetchJSON("/clients/" + encodeURIComponent(r.client_id) + "/live"); }
+      catch (e) { /* tidak ada live state untuk client ini */ }
+      try { newTimelines[r.client_id] = await fetchJSON("/clients/" + encodeURIComponent(r.client_id) + "/timeline?date=" + date); }
+      catch (e) { newTimelines[r.client_id] = []; }
+    }));
+    live = newLive;
+    todayTimelines = newTimelines;
+  } catch (e) {
+    if (e && e.status === 401) return;
+    /* /live + timeline gagal tapi /clients/agents berhasil: tetap tampilkan
+       tabel dengan status fallback (interval terakhir), bukan kosong. */
+  }
   lastOkAt = new Date();
   errBanner.hidden = true;
-  agentsCard.classList.remove('tbl-stale');
-  setHealth(true);
-  setLive(true, false);
   render();
 }
 
 function onPollError(message) {
-  $('errText').textContent = message;
+  $("errText").textContent = message;
   errBanner.hidden = false;
-  setHealth(false);
-  setLive(false, false);
-  if (rows.length > 0) agentsCard.classList.add('tbl-stale');
 }
 
 function startPolling() {
@@ -347,20 +360,7 @@ function startPolling() {
   pollTimer = setInterval(() => { refresh(); }, POLL_MS);
 }
 
-document.querySelectorAll('.seg button').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('.seg button').forEach((b) => {
-      b.classList.remove('on');
-      b.setAttribute('aria-pressed', 'false');
-    });
-    btn.classList.add('on');
-    btn.setAttribute('aria-pressed', 'true');
-    filter = btn.getAttribute('data-filter') || 'all';
-    renderTable();
-  });
-});
-
-$('btnRetry').addEventListener('click', () => { refresh(); });
+$("btnRetry").addEventListener("click", () => { refresh(); });
 
 refresh();
 startPolling();
