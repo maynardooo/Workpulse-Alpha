@@ -262,7 +262,8 @@ public sealed class AdminAuthService
 /// - /health (health check tetap terbuka),
 /// - GET /login, POST /login, dan GET /login.html (halaman login),
 /// - endpoint client yang punya auth Bearer-nya sendiri via TokenStore
-///   (POST /ingest/..., POST /live/..., GET /clients/{id}/config) — ini
+///   (POST /ingest/..., POST /live/..., GET /clients/{id}/config,
+///   GET /client/updates/manifest, GET /client/updates/package/...) — ini
 ///   TIDAK boleh diblokir cookie admin, karena Service/Agent di PC client
 ///   tidak punya cookie admin; mereka sudah diautentikasi token client.
 ///   Keputusan sadar: memblokir /ingest akan mematikan seluruh monitoring.
@@ -465,6 +466,16 @@ public sealed class AdminAuthMiddleware
         // GET path APA PUN berakhiran /config (mis. /x/config) lolos tanpa
         // sesi — kini hanya pola ini yang dibebaskan.
         if (IsClientConfigPath(path) && HttpMethods.IsGet(method))
+        {
+            return true;
+        }
+
+        // GET /client/updates/manifest + GET /client/updates/package/{version}
+        // — auth Bearer (TokenStore), dipakai Service untuk update Agent
+        // (Fase 3.3). Prefix /client/updates/ eksak: /client/updates (tanpa
+        // segmen berikut) dan /client/... lainnya tetap wajib sesi admin.
+        if (path.StartsWith("/client/updates/", StringComparison.OrdinalIgnoreCase)
+            && HttpMethods.IsGet(method))
         {
             return true;
         }

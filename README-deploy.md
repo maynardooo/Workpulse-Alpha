@@ -340,8 +340,79 @@ Service lama, menimpa file (kecuali `appsettings.json` —
 `NeverOverwrite`), lalu men-start Service lagi. Identitas + data utuh,
 versi dashboard naik. Downgrade (instal MSI lebih lama di atas yang
 lebih baru) **ditolak** dengan pesan — itu disengaja.
-Update Agent jarak jauh yang didorong server **belum ada**
-(Fase 3.3) — sampai ada, update Service dilakukan per PC dengan MSI ini.
+Update Agent jarak jauh yang didorong server (Fase 3.3): sisi server
+sudah ada — manifest + endpoint paket + penanda update di config dan
+PC & Agent (lihat "Menerbitkan rilis client" di bawah). Update Service
+tetap dilakukan per PC dengan MSI ini; Agent ter-update sendiri dari
+server bila updater client sudah terpasang.
+
+#### Menerbitkan rilis client (update Agent dari server, Fase 3.3)
+
+Satu nomor versi untuk satu rilis client: **`1.0.<N>` dengan N = nomor
+deploy** (deploy-41 → `1.0.41`) — sama seperti `ProductVersion` MSI.
+Rilis Agent diterbitkan ke server dengan menyalin file (BUKAN endpoint
+upload — sengaja tidak ada; pola yang sama seperti `tokens.json`):
+publish Agent → zip + sha256 → salin ke `./data/updates/` di joey →
+`POST /admin/updates/reload`. Lokasi `./data/updates/` ikut ter-backup
+bersama data (bukan di image Docker), jadi rilis client tidak butuh
+rebuild server. **Jangan terbitkan rilis sebelum updater client
+(`ClientUpdateService`) terpasang di Service** — tanpa itu tidak ada
+yang mengunduh paketnya; penanda "update available" di dashboard hanya
+penanda.
+
+```bash
+# Di mesin build (viculus), dari root repo. N = nomor deploy (mis. 41).
+N=41
+# 1. Publish Agent SAJA, self-contained win-x64, dengan stempel versi.
+env -u DOTNET_ROOT /home/joey/.dotnet/dotnet publish src/WorkPulse.Agent \
+  -c Release -r win-x64 --self-contained \
+  /p:Version=1.0.$N /p:AssemblyVersion=1.0.$N /p:FileVersion=1.0.$N \
+  -o /tmp/wp-agent-1.0.$N
+# 2. Zip isi publish (zip berisi WorkPulseAgent.exe + runtime-nya di top
+#    level; updater mengekstraknya langsung ke direktori Agent\).
+#    `zip` tidak ada di viculus — pakai zipfile python3.
+python3 -c "import pathlib, zipfile; p = pathlib.Path('/tmp/wp-agent-1.0.$N'); z = zipfile.ZipFile('/tmp/WorkPulseAgent.zip', 'w', zipfile.ZIP_DEFLATED); [z.write(f, f.relative_to(p)) for f in sorted(p.rglob('*')) if f.is_file()]; z.close()"
+SHA=$(sha256sum /tmp/WorkPulseAgent.zip | cut -d' ' -f1)
+SIZE=$(stat -c%s /tmp/WorkPulseAgent.zip)
+echo "sha256=$SHA size=$SIZE"
+# 3. Tulis manifest.json untuk rilis ini (sesuaikan version/url/sha256/
+#    size_bytes; min_service_version = versi Service tertua yang masih
+#    boleh memakai Agent ini — naikkan bila protokol pipe berubah).
+cat > /tmp/manifest.json <<'EOF'
+{
+  "version": "1.0.41",
+  "published_at": "2026-12-28T10:00:00+07:00",
+  "agent": {
+    "version": "1.0.41",
+    "url": "/client/updates/package/1.0.41",
+    "sha256": "<sha256-dari-langkah-2>",
+    "size_bytes": 48234496
+  },
+  "service": { "version": "1.0.41", "requires_msi": true },
+  "min_service_version": "1.0.39"
+}
+EOF
+# 4. Salin paket + manifest ke ./data/updates/ di joey (direktori deploy
+#    server — yang di-mount ./data:/data di docker-compose.yml).
+scp /tmp/WorkPulseAgent.zip joey:<dir-deploy>/data/updates/1.0.41/WorkPulseAgent.zip
+scp /tmp/manifest.json joey:<dir-deploy>/data/updates/manifest.json
+#    Simpan juga salinan sha256-nya di samping zip (dipakai verifikasi manual):
+echo "$SHA  WorkPulseAgent.zip" | ssh joey "cat > <dir-deploy>/data/updates/1.0.41/WorkPulseAgent.zip.sha256"
+# 5. Muat ulang manifest tanpa restart server (butuh sesi admin + CSRF;
+#    bisa juga dari dashboard — endpoint ini belum ada tombolnya).
+curl -s -X POST http://<server>:5199/admin/updates/reload -H "Cookie: <cookie-sesi>" -H "X-CSRF-Token: <token>"
+#    Jawaban: {"ok":true,"version":"1.0.41"}; manifest korup -> 500 WP-UPD-007.
+```
+
+Verifikasi: `GET /client/updates/manifest` (Bearer client) mengembalikan
+manifest; `GET /clients/{id}/config` membawa `update.available=true`
+untuk PC yang versinya lebih lama; halaman PC & Agent menandai PC itu
+`update_available=true`. PC yang sudah di versi terbaru tidak membawa
+field `update`. Bila `min_service_version` tidak terpenuhi di PC,
+updater menolak paket (WP-UPD-005) — terbitkan MSI Service baru dulu.
+Bila hash tidak cocok, update ditolak total tanpa penukaran file
+(WP-UPD-002); bila Agent baru gagal start, rollback otomatis ke versi
+lama (WP-UPD-006). Detail kode error: `docs/ERROR-CODES.md` WP-UPD-001..007.
 
 #### Migrasi satu kali dari instalasi manual `sc.exe` (Dell)
 
@@ -555,7 +626,9 @@ menyatakan selesai (plan §9.6):
   90 hari** (Fase 1.4); **HEALTHCHECK** di Dockerfile (Fase 4.2);
   **tag image per-deploy** yang formal (Fase 4.1);
   **`docker-compose.yml` masuk repo** (Fase 4.5).
-- **Update Agent jarak jauh dari server** (Fase 3.3).
+- **Update Agent jarak jauh dari server** (Fase 3.3, sisi server selesai:
+  manifest + endpoint paket + penanda update; sisi client
+  `ClientUpdateService` + rollback otomatis masih dikerjakan agen paralel).
 - **Ganti password / buat akun admin di dashboard** (Fase 2.9,
   selesai): menu Akun Admin, hash PBKDF2 ber-salt (Fase 2.3).
 - **Rate limit ingest + live** (Fase 2.2, selesai): ingest 60/menit/

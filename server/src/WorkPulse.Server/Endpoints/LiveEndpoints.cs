@@ -11,7 +11,8 @@ namespace WorkPulse.Server.Endpoints;
 /// Endpoint live-state + config interval live:
 /// - POST /live/{client_id} (auth Bearer, sama seperti /ingest)
 /// - GET /clients/{client_id}/live (tanpa auth, seperti read endpoint lain)
-/// - GET /clients/{client_id}/config (auth Bearer)
+/// - GET /clients/{client_id}/config (auth Bearer) — membawa field `update`
+///   bila ada versi Agent lebih baru di manifest (Fase 3.3, WP-UPD-007).
 /// - POST /clients/{client_id}/config dan POST /config: WAJIB sesi admin +
 ///   CSRF (WP-AUTH-007, DIPUTUSKAN Fase 2.1 — sesuai AdminAuthMiddleware).
 ///   Komentar lama ("TANPA auth tambahan ... Siapa pun di LAN bisa mengubah
@@ -25,13 +26,15 @@ public sealed class LiveEndpoints
     private readonly LiveStateStore _liveStateStore;
     private readonly SqliteStorage _sqliteStorage;
     private readonly ILogger<LiveEndpoints> _logger;
+    private readonly UpdateManifestStore? _updateManifestStore;
 
-    public LiveEndpoints(TokenStore tokenStore, LiveStateStore liveStateStore, SqliteStorage sqliteStorage, ILogger<LiveEndpoints> logger)
+    public LiveEndpoints(TokenStore tokenStore, LiveStateStore liveStateStore, SqliteStorage sqliteStorage, ILogger<LiveEndpoints> logger, UpdateManifestStore? updateManifestStore = null)
     {
         _tokenStore = tokenStore ?? throw new ArgumentNullException(nameof(tokenStore));
         _liveStateStore = liveStateStore ?? throw new ArgumentNullException(nameof(liveStateStore));
         _sqliteStorage = sqliteStorage ?? throw new ArgumentNullException(nameof(sqliteStorage));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _updateManifestStore = updateManifestStore;
     }
 
     /// <summary>
@@ -117,7 +120,45 @@ public sealed class LiveEndpoints
         }
 
         var (intervalMs, source) = GetEffectiveInterval(clientId);
-        return Results.Ok(new { client_id = clientId, live_interval_ms = intervalMs, source });
+
+        // Fase 3.3: penanda "update available" utama — field `update` hanya
+        // ada bila manifest ada dan versi client lebih lama (atau belum
+        // pernah melapor versi). Tanpa manifest / versi sudah terbaru,
+        // respons tetap seperti dulu (tanpa field `update`).
+        var update = BuildUpdateInfo(clientId);
+        if (update is null)
+        {
+            return Results.Ok(new { client_id = clientId, live_interval_ms = intervalMs, source });
+        }
+
+        return Results.Ok(new { client_id = clientId, live_interval_ms = intervalMs, source, update });
+    }
+
+    /// <summary>Field `update` untuk GetConfig (Fase 3.3): null bila tidak
+    /// ada manifest atau versi client sudah terbaru. Versi client diambil
+    /// dari `agent_version` tersimpan di SQLite; bila belum ada versi
+    /// tersimpan, info update disertakan bila manifest ada.</summary>
+    private object? BuildUpdateInfo(string clientId)
+    {
+        var manifest = _updateManifestStore?.Manifest;
+        if (manifest is null)
+        {
+            return null;
+        }
+
+        var storedVersion = _sqliteStorage.GetAgentVersion(clientId)?.Version;
+        if (!UpdateManifestStore.IsNewerThan(manifest.Version, storedVersion))
+        {
+            return null;
+        }
+
+        return new
+        {
+            available = true,
+            version = manifest.Version,
+            sha256 = manifest.Agent.Sha256,
+            url = manifest.Agent.Url,
+        };
     }
 
     public async Task<IResult> SetClientConfigAsync(string clientId, HttpRequest request, CancellationToken cancellationToken)

@@ -31,7 +31,8 @@ public sealed record AgentInfo(
     string StatusReason,
     string? LastSeen,
     string? LastDataAt,
-    string DataGap);
+    string DataGap,
+    bool UpdateAvailable);
 
 /// <summary>
 /// Endpoint baca untuk dashboard: health, clients, latest, timeline.
@@ -53,6 +54,7 @@ public sealed class ReadEndpoints
     private readonly JsonlStorage _jsonlStorage;
     private readonly TokenStore _tokenStore;
     private readonly LiveStateStore? _liveStateStore;
+    private readonly UpdateManifestStore? _updateManifestStore;
 
     public ReadEndpoints(SqliteStorage sqliteStorage, JsonlStorage jsonlStorage, TokenStore tokenStore)
         : this(sqliteStorage, jsonlStorage, tokenStore, null)
@@ -64,14 +66,16 @@ public sealed class ReadEndpoints
     /// di Program.cs, jadi container otomatis memakai konstruktor ini (yang
     /// parameternya paling banyak dan semuanya bisa di-resolve) — TIDAK perlu
     /// ubah Program.cs. Tanpa LiveStateStore, status dihitung dari upload +
-    /// discovery saja (live dianggap tidak ada).
+    /// discovery saja (live dianggap tidak ada). Tanpa UpdateManifestStore,
+    /// `update_available` selalu false.
     /// </summary>
-    public ReadEndpoints(SqliteStorage sqliteStorage, JsonlStorage jsonlStorage, TokenStore tokenStore, LiveStateStore? liveStateStore)
+    public ReadEndpoints(SqliteStorage sqliteStorage, JsonlStorage jsonlStorage, TokenStore tokenStore, LiveStateStore? liveStateStore, UpdateManifestStore? updateManifestStore = null)
     {
         _sqliteStorage = sqliteStorage;
         _jsonlStorage = jsonlStorage;
         _tokenStore = tokenStore;
         _liveStateStore = liveStateStore;
+        _updateManifestStore = updateManifestStore;
     }
 
     public IResult Health() => Results.Ok(new { status = "ok" });
@@ -146,6 +150,7 @@ public sealed class ReadEndpoints
         last_seen = row.LastSeen,
         last_data_at = row.LastDataAt,
         data_gap = row.DataGap,
+        update_available = row.UpdateAvailable,
     };
 
     /// <summary>
@@ -203,7 +208,8 @@ public sealed class ReadEndpoints
                 displayNames.TryGetValue(id, out var n) ? n : null,
                 disc?.Item2,
                 disc?.Item3,
-                now));
+                now,
+                _updateManifestStore?.Manifest?.Version));
         }
 
         // Yang paling baru melapor di atas.
@@ -217,6 +223,9 @@ public sealed class ReadEndpoints
     /// Versi: versi /live tersimpan dulu, lalu versi discovery, lalu
     /// "tidak diketahui". `agent_version_updated_at` mengikuti sumber
     /// versi yang dipakai (updated_at tabel, atau last_seen discovery).
+    /// `latestAgentVersion` (Fase 3.3, opsional): versi manifest terbaru —
+    /// `update_available` true hanya bila versi yang ditampilkan dikenal
+    /// dan lebih lama dari itu; versi "tidak diketahui" → false.
     /// </summary>
     internal static AgentInfo BuildAgentRow(
         string clientId,
@@ -227,7 +236,8 @@ public sealed class ReadEndpoints
         string? displayName,
         string? hostname,
         string? lanIp,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        string? latestAgentVersion = null)
     {
         var health = ClientHealthEvaluator.Evaluate(signals, now);
 
@@ -282,7 +292,12 @@ public sealed class ReadEndpoints
             health.StatusReason,
             lastSeen?.ToString("O"),
             signals.UploadLastSeen?.ToString("O"),
-            dataGap);
+            dataGap,
+            // Fase 3.3: penanda update di halaman PC & Agent — hanya bila
+            // versi yang ditampilkan dikenal dan lebih lama dari manifest.
+            latestAgentVersion is not null
+                && agentVersion != "tidak diketahui"
+                && UpdateManifestStore.IsNewerThan(latestAgentVersion, agentVersion));
     }
 
     private static DateTimeOffset? MaxTime(params DateTimeOffset?[] times)

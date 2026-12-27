@@ -13,7 +13,7 @@
 
 - **Format:** `WP-<AREA>-<NNN>`. `WP` = WorkPulse. `AREA` = area (lihat §2). `NNN` = nomor urut 3 digit per area.
 - **Satu kegagalan = satu kode.** Kegagalan yang sama di beberapa tempat (mis. token DPAPI rusak di uploader dan di live reporter) = satu kode, dengan semua titik kodenya dicantumkan. Konstruktor `?? throw new ArgumentNullException` (puluhan situs) dikelompokkan menjadi sedikit kode (mis. konfigurasi/DI), bukan satu kode per situs.
-- **Jangan mengarang.** Setiap kode harus punya titik kode yang bisa dicek. Titik yang belum bisa dipastikan masuk §13 (tidak bisa dipetakan) atau §14 (meragukan).
+- **Jangan mengarang.** Setiap kode harus punya titik kode yang bisa dicek. Titik yang belum bisa dipastikan masuk §16 (tidak bisa dipetakan) atau §17 (meragukan).
 - **11 kode starter dipertahankan nomornya** (dari plan `Plan-Sampai-Layak-Deploy-WorkPulse-2026-12-27.md`, Fase 1.6). Dua deskripsinya **dikoreksi** berdasarkan bukti kode:
   - `WP-DB-001`: starter menulis "tokens.json korup → server gagal start". **Salah.** `TokenStore` dimuat lazy lewat factory DI (`Program.cs:91`), jadi server start normal dan baru 500 di request pertama. Arti dikoreksi di bawah.
   - `WP-AUTH-003`: nomor baris starter (`AdminAuth.cs:120-135`) sudah bergeser; titik benarnya `AdminAuth.cs:283` (403) dan `:134-149` (validasi).
@@ -41,9 +41,10 @@
 | EXT | Ekstensi browser (Meet, snapshot, native host) | 11 | 0 | 1 | 6 | 4 |
 | NET | API/HTTP: validasi envelope, discovery UDP, batas body | 9 | 0 | 2 | 2 | 5 |
 | OPS | Operasional: Docker, CI | 2 | 0 | 0 | 0 | 2 |
-| **Total** | | **154** | **7** | **22** | **76** | **49** |
+| UPD | Update Agent dari server (manifest, paket, penanda update) | 7 | 0 | 2 | 4 | 1 |
+| **Total** | | **161** | **7** | **24** | **80** | **50** |
 
-Area baru yang ditambahkan dari daftar awal: **SYNC** (live state/interval — bukan sekadar HTTP) dan **OPS** (Docker/CI — bukan kegagalan runtime, tapi kegagalan rantai deploy).
+Area baru yang ditambahkan dari daftar awal: **SYNC** (live state/interval — bukan sekadar HTTP) dan **OPS** (Docker/CI — bukan kegagalan runtime, tapi kegagalan rantai deploy) dan **UPD** (update Agent dari server, Fase 3.3).
 
 ---
 
@@ -261,7 +262,21 @@ Area baru yang ditambahkan dari daftar awal: **SYNC** (live state/interval — b
 | **WP-OPS-001** | Dockerfile tanpa HEALTHCHECK — server gantung tidak terdeteksi. Proses hidup tapi tidak lagi merespons (deadlock, rebuild menahan kunci — lihat WP-DB-009); orchestrator menganggap container sehat; `/health` tidak pernah dipanggil otomatis; operator baru tahu dari dashboard yang macet. | `server/Dockerfile` (seluruh file, 29 baris — tidak ada `HEALTHCHECK`; hanya `EXPOSE 8080`, `ENTRYPOINT ["dotnet", "WorkPulse.Server.dll"]`). | Rendah | "Server terlihat jalan tapi tidak merespons." | Tidak ada health check otomatis; dashboard macet tanpa peringatan container. | Tambah `HEALTHCHECK` yang memanggil `/health` di Dockerfile (rencana Fase 4 plan). |
 | **WP-OPS-002** | CI tidak pernah membangun image Docker — Dockerfile rusak baru ketahuan saat deploy. Job `build-and-test` + `code-analysis` di `windows-latest`: restore, build Debug/Release, test, format, analyzer — tidak ada langkah `docker build` atau `dotnet publish` server, dan tidak ada job Linux. Kesalahan di `server/Dockerfile` (path COPY salah, base image tak tersedia) atau perilaku khusus Linux lolos CI hijau. | `.github/workflows/ci.yml:1-72`. | Rendah | — (tidak terlihat pengguna) | CI hijau, deploy gagal. | Tambah langkah `docker build` (dan job Linux) ke CI; ini juga temuan S-1/S-2 dari audit (CI tidak membangun/menguji server — lihat WP-DB-004 dan plan Fase 1.1). |
 
-## 15. Titik kegagalan yang tidak bisa dipetakan (dengan alasan)
+## 15. UPD — Update Agent dari server (7 kode)
+
+WP-UPD-001..006 adalah kejadian di sisi client (Service, `ClientUpdateService.cs` — Fase 3.3, ditulis agen paralel; titik kodenya dicatat di sini sesuai rancangan Fase-3-Scoping §6.4/§6.5, diverifikasi ulang saat kode client itu masuk). WP-UPD-007 adalah sisi server dan sudah ada titik kodenya. `WP-SRVC-033` SENGAJA tidak ada di katalog ini: Q1 memutuskan Tafsir B (tunda-lalu-lanjut tanpa veto), jadi tidak ada kode veto shutdown.
+
+| Kode | Arti | Titik kode | Tingkat | Pesan pengguna | Detail internal / log | Perbaikan |
+|---|---|---|---|---|---|---|
+| **WP-UPD-001** | Update Agent berhasil (versi lama → baru) — Information, bukan kegagalan. | `ClientUpdateService.cs` (Fase 3.3, sisi client) — log setelah heartbeat Agent baru ≤60 detik + `agent_version` di `/live` naik. | Rendah | "Agent diperbarui ke versi terbaru." | Log Information versi lama → baru. | Tidak ada tindakan; bila versi di dashboard tidak naik, lihat WP-UPD-006. |
+| **WP-UPD-002** | Hash paket tidak cocok → update ditolak, tidak ada file ditukar; Agent lama tetap jalan. | `ClientUpdateService.cs` langkah verifikasi hash (Fase 3.3, sisi client). | Tinggi | "Pembaruan ditolak karena paket tidak cocok. Agent lama tetap berjalan." | Log Error + versi ditandai gagal (tidak dicoba lagi sampai manifest berubah). | Terbitkan ulang paket (zip + sha256 + manifest konsisten); jangan paksa pasang paket yang hash-nya tidak cocok. |
+| **WP-UPD-003** | Backup Agent lama gagal → update dibatalkan sebelum penukaran. | `ClientUpdateService.cs` langkah backup (Fase 3.3, sisi client). | Sedang | "Pembaruan dibatalkan karena cadangan tidak bisa dibuat." | Log Error; Agent lama tetap jalan. | Periksa disk + izin tulis `C:\ProgramData\WorkPulse\Updates\`; ulangi setelah manifest berubah / Service restart. |
+| **WP-UPD-004** | Agent lama gagal dihentikan → update dibatalkan; watchdog didaftarkan ulang. | `ClientUpdateService.cs` langkah stop (Fase 3.3, sisi client). | Sedang | "Pembaruan dibatalkan karena Agent lama tidak bisa dihentikan." | Log Error; Agent lama tetap jalan dengan file lama. | Periksa Agent yang menggantung (pipe/sesi); restart Service bila perlu. |
+| **WP-UPD-005** | Paket ditolak: `min_service_version` tidak terpenuhi (Service lokal lebih tua dari yang diminta manifest). | `ClientUpdateService.cs` langkah banding versi (Fase 3.3, sisi client). | Sedang | "Pembaruan ini butuh Service yang lebih baru." | Log penolakan; paket tidak diunduh. | Update Service dulu lewat MSI (bila `service.requires_msi=true`), lalu Agent menyusul. |
+| **WP-UPD-006** | Agent baru gagal start/heartbeat (≤60 detik) → rollback otomatis ke versi lama dari backup. | `ClientUpdateService.cs` verifikasi + rollback (Fase 3.3, sisi client). | Tinggi | "Agent baru gagal jalan; kembali ke versi lama." | Log Error + versi baru ditandai "jangan coba lagi" sampai manifest berubah; PC kembali ke keadaan sebelum update. | Periksa log Agent baru (crash/pipe); terbitkan paket perbaikan; rollback manual hanya bila rollback otomatis juga gagal. |
+| **WP-UPD-007** | Manifest update tidak valid/korup (server): JSON bukan objek / `version` bukan nomor versi / `agent.sha256` bukan 64-hex / `agent.url` kosong. | `Services/UpdateManifestStore.cs` (`Parse`, `Load`) + `Endpoints/UpdateEndpoints.cs` (`GetManifest`, `ReloadManifest`): GET manifest + POST reload dijawab 500. | Sedang | "Informasi pembaruan tidak bisa dibaca. Coba lagi nanti." | Log Error saat load/reload; `LoadError` tercatat di store; dashboard tanpa penanda update; client tetap jalan dengan versi lama. | Perbaiki `manifest.json` di `./data/updates/` (validasi: version + agent.sha256 64-hex + agent.url), lalu `POST /admin/updates/reload`. |
+
+## 16. Titik kegagalan yang tidak bisa dipetakan (dengan alasan)
 
 | Titik | Alasan tidak dipetakan |
 |---|---|
@@ -274,10 +289,10 @@ Area baru yang ditambahkan dari daftar awal: **SYNC** (live state/interval — b
 | `catch (OperationCanceledException)` di mana-mana | Pembatalan/shutdown normal, bukan error. |
 | `catch {}` tanpa log di `TransitionQueue` | Sudah dipetakan sebagai WP-AGENT-011 (bukan tidak bisa dipetakan — dicantumkan di sini hanya untuk menegaskan bahwa "tidak ada log" bukan berarti "tidak ada kode"). |
 | Perilaku yang bergantung pada data live (mis. apakah uploader me-retry baris yang dilaporkan `rejected`) | Terjawab dari sisi client: tidak — cursor maju dan baris hilang (WP-UPL-003). Tidak ada titik server yang bisa dipetakan untuk itu. |
-| `GetInt32` pada `COUNT(*)` di `InventoryFromReader` (`SqliteStorage.cs:~1000`) | Belum terverifikasi apakah `Microsoft.Data.Sqlite` mengonversi Int64→Int32 bila muat; bila tidak, GET `/inventory` 500. Perlu satu kali uji runtime — masuk §16, bukan kode. |
-| Dua konstruktor `ReadEndpoints` (`ReadEndpoints.cs:62-75`) | Komentar mengklaim DI memakai konstruktor 4-parameter; bila `LiveStateStore` tidak ter-resolve, status dihitung tanpa sinyal live (degradasi diam-diam, bukan error). Perilaku fallback belum diuji — masuk §16. |
+| `GetInt32` pada `COUNT(*)` di `InventoryFromReader` (`SqliteStorage.cs:~1000`) | Belum terverifikasi apakah `Microsoft.Data.Sqlite` mengonversi Int64→Int32 bila muat; bila tidak, GET `/inventory` 500. Perlu satu kali uji runtime — masuk §17, bukan kode. |
+| Dua konstruktor `ReadEndpoints` (`ReadEndpoints.cs:62-75`) | Komentar mengklaim DI memakai konstruktor 4-parameter (kini 5 parameter, yang ke-5 — `UpdateManifestStore` — opsional, Fase 3.3); bila `LiveStateStore` tidak ter-resolve, status dihitung tanpa sinyal live (degradasi diam-diam, bukan error). Perilaku fallback belum diuji — masuk §17. |
 
-## 16. Hal yang meragukan (belum bisa dipastikan)
+## 17. Hal yang meragukan (belum bisa dipastikan)
 
 1. **WP-AUTH-007** — komentar vs middleware soal auth POST `/config`: perlu diputuskan mana perilaku yang dimaksud (lihat tabel).
 2. **`GetInt32` pada `COUNT(*)`** (`SqliteStorage.cs:~1000`) — perlu satu kali uji runtime; bila gagal, GET `/inventory` 500.
@@ -298,7 +313,7 @@ Area baru yang ditambahkan dari daftar awal: **SYNC** (live state/interval — b
 17. **Kebocoran `JsonDocument` di `IngestEndpoint.cs:121`** — sudah dipetakan sebagai WP-NET-009 (kebocoran kecil, bukan kegagalan fungsional).
 18. **`LockScreenDetector` hanya mengenali `LockApp.exe`** — bila Windows mengganti nama proses lock screen, lock akan salah dilaporkan sebagai ActiveApp. Bukan kegagalan saat ini; dicatat sebagai risiko masa depan.
 
-## 17. "Bukan error" — tampak seperti kegagalan, tapi alur normal
+## 18. "Bukan error" — tampak seperti kegagalan, tapi alur normal
 
 - **404 "Belum ada live state"** (`LiveEndpoints.cs:90`), **404 "Belum ada data/baris untuk client"** (`ReadEndpoints.cs:128,352`), **404 rename client tak dikenal** (`RenameEndpoints.cs:65`), **404 aturan tidak ditemukan** (`RulesEndpoints.cs:137`) — validasi yang benar.
 - **413 batch >500 baris** (`IngestEndpoint.cs:153`) — batas yang disengaja.
@@ -323,7 +338,7 @@ Area baru yang ditambahkan dari daftar awal: **SYNC** (live state/interval — b
 - **Meet TTL, `stats_failed` fallback, `Exit(3)`** — by design (dengan catatan di WP-EXT-004 dan WP-AGENT-009).
 - **Backoff dan retry** (pipe, uploader, discovery, watchdog) — mekanisme pemulihan yang benar; yang dikatalogkan adalah bila retry-nya tanpa batas, tanpa eskalasi, atau menelan kegagalan diam-diam.
 
-## 18. Cara memakai katalog ini
+## 19. Cara memakai katalog ini
 
 1. **Saat menulis log baru:** pakai kode katalog, bukan pesan bebas. Contoh Serilog: `Log.Error("WP-DB-001 tokens.json korup: {Error}", ex.Message)` — kode di awal, detail sesudahnya.
 2. **Saat API menjawab error:** sertakan `code` + `correlation_id` di ProblemDetails (RFC 7807) — sesuai Fase 1.6 plan. 500 generik tanpa kode tidak boleh lagi terjadi untuk kegagalan yang sudah punya kode.
@@ -332,7 +347,9 @@ Area baru yang ditambahkan dari daftar awal: **SYNC** (live state/interval — b
 5. **Kaitan dengan plan:** katalog ini adalah isi dari `docs/ERROR-CODES.md` yang diminta Fase 1.6 plan. Kode starter 11 dipertahankan; penomoran baru dimulai dari nomor setelah starter di tiap area (tidak ada nomor yang dipakai ulang). Bila katalog ini masuk repo, letakkan di `docs/ERROR-CODES.md` dan perbarui plan Fase 1.6 agar menunjuk ke sana.
 6. **Pemeliharaan:** tiap temuan baru dari audit berikutnya mendapat nomor berikutnya di areanya; nomor yang sudah dipakai tidak pernah dipakai ulang, sekalipun kodenya sudah diperbaiki (kode yang sudah tidak relevan ditandai "ditutup", bukan dihapus).
 
-## 19. Riwayat perubahan katalog
+## 20. Riwayat perubahan katalog
+
+- **2026-12-27 (Fase 3.3, server):** area baru WP-UPD-001..007 (update Agent dari server: manifest + paket + penanda update di config/PC & Agent); WP-SRVC-033 SENGAJA tidak ditambahkan (Q1 memutuskan Tafsir B — tidak ada veto shutdown). Total 161 kode.
 
 - **2026-12-27 (Fase 2.1/2.2/2.3/2.4/2.9):** WP-AUTH-008 baru (401 tanpa sesi, penutup S-2), WP-AUTH-009 (rate limit ingest/live 429), WP-AUTH-010 (client_id tak terdaftar 400, penutup S-3), WP-AUTH-011 (manajemen akun admin + PBKDF2 ber-salt + migrasi legacy), WP-UPL-019 (rotasi/pencabutan/reload token); WP-AUTH-002/007 dan WP-UPL-001/018 diperbarui. Total 154 kode.
 - **2026-12-27 (Fase 3.2):** WP-UPL-019 diperluas (POST /admin/tokens/issue + duplikat 409); perbaikan tulis token: Dockerfile `chown workpulse:workpulse /app` + catch `UnauthorizedAccessException` → 500 WP-UPL-019 (issue live sempat 500 karena `/app` root-owned); tata letak tokens.json diubah ke direktori mount `./tokens` → `/app/tokens` (rename di atas single-file bind mount EBUSY). Total tetap 154 kode.

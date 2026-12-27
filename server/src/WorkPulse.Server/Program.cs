@@ -90,6 +90,9 @@ public static class AppBuilder
         builder.Services.AddSingleton<AdminAccountService>(sp =>
             new AdminAccountService(sp.GetRequiredService<SqliteStorage>()));
         builder.Services.AddSingleton<AdminEndpoints>();
+        builder.Services.AddSingleton<UpdateManifestStore>(sp =>
+            new UpdateManifestStore(Path.Combine(dataRoot, "updates"), sp.GetService<ILogger<UpdateManifestStore>>()));
+        builder.Services.AddSingleton<UpdateEndpoints>();
         builder.Services.AddSingleton<JsonlStorage>(sp => new JsonlStorage(dataRoot, sp.GetService<ILogger<JsonlStorage>>()));
         builder.Services.AddSingleton<SqliteStorage>(sp => new SqliteStorage(
             Path.Combine(dataRoot, "workpulse.db"),
@@ -376,5 +379,18 @@ public static class AppBuilder
 
         app.MapPost("/admin/tokens/reload", () =>
             app.Services.GetRequiredService<AdminEndpoints>().ReloadTokens());
+
+        // Update Agent dari server (Fase 3.3): manifest + paket di balik
+        // Bearer client (dibebaskan dari cookie admin oleh
+        // AdminAuthMiddleware, seperti /ingest dan POST /live); reload
+        // di balik sesi admin + CSRF (middleware).
+        app.MapGet("/client/updates/manifest", (HttpRequest request) =>
+            app.Services.GetRequiredService<UpdateEndpoints>().GetManifest(request));
+
+        app.MapGet("/client/updates/package/{version}", (string version, HttpRequest request) =>
+            app.Services.GetRequiredService<UpdateEndpoints>().GetPackage(version, request));
+
+        app.MapPost("/admin/updates/reload", () =>
+            app.Services.GetRequiredService<UpdateEndpoints>().ReloadManifest());
     }
 }
