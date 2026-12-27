@@ -31,7 +31,7 @@ lewat variabel lingkungan.
 | `WORKPULSE_TOKENS_FILE` | `/app/tokens/tokens.json` | Peta client_id → hash token SHA256 |
 | `WORKPULSE_DISCOVERY_PORT` | `5198` | Port UDP listener discovery LAN |
 | `WORKPULSE_DISCOVERY_ENABLED` | `true` | Listener discovery aktif |
-| `ASPNETCORE_URLS` | — | Alamat listen, mis. `http://+:8080` |
+| `ASPNETCORE_URLS` | — | Alamat listen, mis. `http://+:5199` |
 
 ## Enrollment client baru
 
@@ -164,7 +164,7 @@ curl $BASE/clients
 ```bash
 docker build -t workpulse-server .
 docker run -d --name workpulse-server \
-  -p 8080:8080 \
+  -p 5199:5199 \
   -v workpulse-data:/data \
   -v ./tokens:/app/tokens \
   -e WORKPULSE_DATA_ROOT=/data \
@@ -173,7 +173,7 @@ docker run -d --name workpulse-server \
 ```
 
 Image multi-stage (sdk:8.0 → aspnet:8.0), berjalan sebagai user
-non-root `workpulse`, expose 8080, volume `/data`.
+non-root `workpulse`, expose 5199, volume `/data`.
 
 > **Di joey (dan di mana pun discovery dipakai): jangan pakai `-p` /
 > bridge.** Container harus memakai `network_mode: host` supaya broadcast
