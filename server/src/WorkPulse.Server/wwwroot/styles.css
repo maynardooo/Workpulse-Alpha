@@ -357,3 +357,15 @@ html, body { overscroll-behavior-y: none; }
 .rename-cancel { background: var(--raised); border: 1px solid var(--hairline); color: var(--body); }
 .rename-cancel:hover { background: var(--hover); color: var(--text); }
 .rename-err { font-size: 12px; color: var(--red); margin-top: 8px; }
+
+/* ---------- transisi pindah halaman (menu) ---------- */
+/* Halaman baru bergeser masuk dari kanan; halaman lama bergeser keluar ke kiri.
+   Menggantikan flicker saat pindah Dashboard <-> Laporan (dan tautan .html lain).
+   Hormati prefers-reduced-motion: tanpa animasi, langsung pindah. */
+.main { animation: pageIn 180ms var(--ease) both; }
+@keyframes pageIn { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: translateX(0); } }
+.main.page-leave { animation: pageOut 180ms var(--ease) both; }
+@keyframes pageOut { to { opacity: 0; transform: translateX(-24px); } }
+@media (prefers-reduced-motion: reduce) {
+  .main, .main.page-leave { animation: none; }
+}
