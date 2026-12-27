@@ -3,8 +3,17 @@ name: CI
 on:
   push:
     branches: [ main, develop ]
+    # Tag deploy-* juga memicu CI; job build-msi hanya jalan pada tag ini
+    # (lihat `if:` pada job itu). Job lain tetap jalan sebagai gerbang hijau
+    # pada commit bertag.
+    tags: [ 'deploy-*' ]
   pull_request:
     branches: [ main, develop ]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Versi MSI yang dibangun (format 1.0.N, contoh 1.0.41)'
+        required: true
 
 env:
   DOTNET_VERSION: '8.0.x'
@@ -106,3 +115,105 @@ jobs:
 
       - name: Run static analysis
         run: dotnet build ${{ env.SOLUTION_FILE }} --configuration Release /p:RunAnalyzers=true /p:TreatWarningsAsErrors=true
+
+  # ---------------------------------------------------------------------------
+  # build-msi — MSI v2 WorkPulse (Fase 3.1)
+  #
+  # Trigger:
+  #   - push tag `deploy-N`  -> versi MSI 1.0.N (N dari tag)
+  #   - workflow_dispatch    -> versi dari input `version` (format 1.0.N,
+  #                             dipakai untuk menguji job ini sebelum tagging)
+  # Job ini TIDAK jalan pada push biasa ke main/develop (lihat `if:` di bawah).
+  #
+  # Hasil: artifact `WorkPulse-1.0.N-x64.msi` (file .msi di dalamnya bernama
+  # sama), retensi 90 hari. Lihat di Actions -> run ini -> Artifacts.
+  #
+  # Kontrak dengan authoring WiX (file di installer/WorkPulse.Installer/):
+  #   WorkPulse.Installer.wixproj (SDK 5.0.2, tidak masuk workpulse.sln),
+  #   Package.wxs / Service.wxs / Config.wxs, heat-exclude-exe.xsl, serta
+  #   ServiceFiles.wxs / AgentFiles.wxs yang di-generate langkah `heat`
+  #   di bawah. Job ini mengharapkan file-file itu sudah ada di repo
+  #   (dibuat pekerjaan authoring WiX); tanpa mereka, langkah heat/build
+  #   gagal — itu sengaja, bukan untuk diakali di sini.
+  # ---------------------------------------------------------------------------
+  build-msi:
+    name: Build MSI
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/deploy-')
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Tentukan versi MSI
+        id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if ($env:EVENT_NAME -eq 'workflow_dispatch') {
+            $version = $env:INPUT_VERSION
+          } else {
+            if ($env:REF_NAME -notmatch '^deploy-([0-9]+)$') {
+              throw "Tag '$env:REF_NAME' bukan deploy-N (diharapkan deploy-<angka>)"
+            }
+            $version = "1.0.$($Matches[1])"
+          }
+          if ($version -notmatch '^1\.0\.[0-9]+$') {
+            throw "Versi '$version' tidak cocok dengan format 1.0.N"
+          }
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "version=$version"
+          Write-Host "Versi MSI: $version"
+
+      - name: Publish Service
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: dotnet publish src/WorkPulse.Service -c Release -r win-x64 --self-contained -o installer/WorkPulse.Installer/publish/service /p:Version=$env:VERSION /p:AssemblyVersion=$env:VERSION /p:FileVersion=$env:VERSION
+
+      - name: Publish Agent
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: dotnet publish src/WorkPulse.Agent -c Release -r win-x64 --self-contained -o installer/WorkPulse.Installer/publish/agent /p:Version=$env:VERSION /p:AssemblyVersion=$env:VERSION /p:FileVersion=$env:VERSION
+
+      - name: Install WiX 5.0.2
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          Add-Content -Path $env:GITHUB_PATH -Value "$env:USERPROFILE\.dotnet\tools"
+
+      - name: Heat Service
+        run: wix heat dir installer/WorkPulse.Installer/publish/service -cg ServiceFiles -dr INSTALLFOLDER -out installer/WorkPulse.Installer/ServiceFiles.wxs -t installer/WorkPulse.Installer/heat-exclude-exe.xsl
+
+      - name: Heat Agent
+        run: wix heat dir installer/WorkPulse.Installer/publish/agent -cg AgentFiles -dr AgentFolder -out installer/WorkPulse.Installer/AgentFiles.wxs -t installer/WorkPulse.Installer/heat-exclude-exe.xsl
+
+      - name: Build MSI
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: dotnet build installer/WorkPulse.Installer/WorkPulse.Installer.wixproj -c Release -p:WorkPulseVersion=$env:VERSION -p:PublishServiceDir="$env:GITHUB_WORKSPACE\installer\WorkPulse.Installer\publish\service" -p:PublishAgentDir="$env:GITHUB_WORKSPACE\installer\WorkPulse.Installer\publish\agent"
+
+      - name: Siapkan artifact MSI
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $msi = Get-ChildItem installer/WorkPulse.Installer/bin/Release -Recurse -Filter *.msi -File |
+            Select-Object -First 1
+          if (-not $msi) { throw 'Tidak ada .msi hasil build di installer/WorkPulse.Installer/bin/Release' }
+          New-Item -ItemType Directory -Force -Path msi-artifact | Out-Null
+          $dest = "msi-artifact/WorkPulse-$env:VERSION-x64.msi"
+          Copy-Item $msi.FullName $dest
+          Get-Item $dest | Format-Table Name, Length
+
+      - name: Upload MSI
+        uses: actions/upload-artifact@v4
+        with:
+          name: WorkPulse-${{ steps.version.outputs.version }}-x64.msi
+          path: msi-artifact/WorkPulse-${{ steps.version.outputs.version }}-x64.msi
+          retention-days: 90

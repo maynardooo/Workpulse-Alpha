@@ -4,17 +4,16 @@ Panduan deploy dan operasi WorkPulse (client Windows + server Linux
 Docker). Dokumen ini dirujuk `server/src/WorkPulse.Server/Auth/AdminAuth.cs:36`
 (bagian "Login admin" di bawah) dan `docker-compose.yml` server.
 
-**Status rilis — tag deploy terakhir: `deploy-39` (commit `0f10710`,
-27 Desember 2026).** Setiap deploy memperbarui baris ini. Catatan: HEAD
-saat ini (`2825294`, job CI server, temuan S-1) belum diberi tag deploy —
-deploy berikutnya memakai tag baru, bukan tag lama.
+**Status rilis — tag deploy terakhir: `deploy-41` (commit `5d4b525`,
+27 Desember 2026).** Setiap deploy memperbarui baris ini; HEAD saat ini
+sama dengan tag tersebut.
 
 **Keputusan yang memengaruhi deploy ini** (Plan Sampai Layak Deploy,
 27 Des 2026): server Linux **tanpa TLS** — hanya dipakai di LAN/Tailscale
 (keputusan 0.5); client publish **self-contained** (keputusan 0.7);
 perekaman **24/7** (keputusan 0.2); retensi data **90 hari** (keputusan 0.4);
-installer **MSI v2 dari nol** (keputusan 0.6, Fase 3.1 — belum ada, lihat
-"Yang belum ada" di bawah). Server Windows di luar cakupan.
+installer **MSI v2 dari nol** (keputusan 0.6, Fase 3.1 — lihat
+"Installer MSI" di bawah). Server Windows di luar cakupan.
 
 ## Ringkasan sistem
 
@@ -88,7 +87,9 @@ atau chat.
 ## Build & tes (sebelum deploy)
 
 Deploy hanya dari commit bertag dan CI hijau (`.github/workflows/ci.yml`:
-job client `workpulse.sln` + job server `server/WorkPulse.Server.sln`).
+job client `workpulse.sln` + job server `server/WorkPulse.Server.sln` +
+job `build-msi` untuk MSI, yang hanya jalan pada tag `deploy-*` /
+`workflow_dispatch`).
 
 ```bash
 # Client + tes (.NET 8 SDK, dipin server/global.json: 8.0.428)
@@ -121,7 +122,7 @@ lihat `COPY` di `server/Dockerfile`):
 
 ```bash
 cd server
-docker build -t workpulse-server:deploy-40 .
+docker build -t workpulse-server:deploy-41 .
 ```
 
 - Multi-stage `sdk:8.0` → `aspnet:8.0`; `EXPOSE 8080`;
@@ -130,7 +131,7 @@ docker build -t workpulse-server:deploy-40 .
 - Berjalan sebagai user non-root `workpulse` (**uid 999** di dalam
   container). File di volume data harus bisa ditulis uid 999 —
   lihat "Backup & restore" untuk akibatnya bila tidak.
-- Tag per-deploy (`workpulse-server:deploy-40`): simpan tag lama untuk
+- Tag per-deploy (`workpulse-server:deploy-41`): simpan tag lama untuk
   rollback. Sebelum Fase 4.1, tag yang dipakai adalah
   `workpulse-server:local` (menimpa tag yang sama tiap build).
 
@@ -143,7 +144,7 @@ deploy server:
 ```yaml
 services:
   workpulse-server:
-    image: workpulse-server:deploy-40
+    image: workpulse-server:deploy-41
     network_mode: host
     environment:
       ASPNETCORE_URLS: http://+:5199
@@ -270,8 +271,157 @@ nonaktif secara default (`"Enabled": false` di
 - Tidak perlu instal .NET Runtime di PC (publish self-contained,
   keputusan 0.7).
 
-### Publish & instal
+### Installer MSI (Fase 3.1) — jalur utama
 
+Satu MSI per rilis client, dibangun **di CI `windows-latest`** dari commit
+bertag (job `build-msi` di `.github/workflows/ci.yml`):
+
+- **Skema versi: `1.0.<N>`**, N = nomor deploy (tag `deploy-41` →
+  `1.0.41`). Versi yang sama dipakai di tiga tempat: `ProductVersion` MSI,
+  `AssemblyVersion`/`FileVersion` kedua exe (distempel saat publish), dan
+  `agent_version` yang dilaporkan Service ke server — jadi versi terpasang
+  bisa dibandingkan dengan versi terbaru lewat `GET /clients/agents`.
+- **Manufacturer:** `Adalbert Mayhard Tiwa`.
+- **UpgradeCode:** `325BCCD2-92C8-492B-9A4D-168FE9DDC837`
+  — **JANGAN PERNAH DIUBAH.** UpgradeCode adalah identitas keluarga
+  produk MSI: bila diubah, instalasi versi baru tidak lagi mengenali
+  versi lama sebagai upgrade — PC berakhir dengan dua entri WorkPulse
+  di Add/Remove Programs dan dua Service yang berebut nama
+  `WorkPulseService`. UpgradeCode yang sama juga yang membuat upgrade
+  MSI→MSI dan penolakan downgrade bekerja.
+- **Layout instalasi:** Service + runtime-nya di
+  `C:\Program Files\WorkPulse\` (KeyPath `WorkPulseService.exe`),
+  Agent + runtime-nya sendiri di subdirektori
+  `C:\Program Files\WorkPulse\Agent\` (`AgentExePath` /
+  `AgentWorkingDir` di `appsettings.json` menunjuk ke sana). Agent
+  dipisah supaya file runtime-nya bisa ditukar tanpa menyentuh Service
+  yang sedang hidup (prasyarat update Agent jarak jauh, Fase 3.3).
+- **`appsettings.json` Permanent + NeverOverwrite:** file ini setelah
+  enroll berisi identitas PC (`ClientId`, `ServerBaseUrl`, `TokenFile`) —
+  upgrade MSI tidak menimpanya, uninstall MSI tidak menghapusnya.
+  Identitas PC bertahan melewati upgrade DAN uninstall; penghapusan
+  total hanya manual.
+
+#### Mendapatkan MSI
+
+Job `build-msi` jalan otomatis pada **push tag `deploy-*`** (versi dari
+tag), atau manual lewat **workflow_dispatch** dengan input `version`
+(format `1.0.N` — dipakai untuk menguji job sebelum tagging). Job tidak
+jalan pada push biasa ke main. Artifact hasil build:
+`WorkPulse-1.0.N-x64.msi` (Actions → run `build-msi` → Artifacts),
+retensi 90 hari.
+
+#### Instal
+
+```powershell
+msiexec /i WorkPulse-1.0.N-x64.msi /quiet /norestart /l*v install.log
+```
+
+Tanpa langkah manual lain — bila muncul dialog/prompt, itu cacat MSI,
+bukan langkah runbook. PC baru masih butuh enroll sekali setelah instal
+(lihat "Enrollment client baru" langkah 2).
+
+#### Verifikasi client
+
+- `sc.exe query WorkPulseService` → `STATE: RUNNING`.
+- Proses `WorkPulseAgent.exe` hidup di sesi pengguna (bukan Session 0).
+- PC muncul di dashboard (`/clients`); interval pertama masuk;
+  keadaan lock/idle/shutdown tercatat.
+- Versi sama di tiga tempat: ARP `DisplayVersion` = `1.0.N`
+  (`Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\* |
+  Where DisplayName -match WorkPulse`); `FileVersion` kedua exe =
+  `1.0.N`; `agent_version` di dashboard = `1.0.N`.
+- Periksa log (lihat "Lokasi log") — tidak ada error berulang.
+
+#### Update client (MSI→MSI)
+
+Instal MSI versi baru di atas yang lama — `MajorUpgrade` menghentikan
+Service lama, menimpa file (kecuali `appsettings.json` —
+`NeverOverwrite`), lalu men-start Service lagi. Identitas + data utuh,
+versi dashboard naik. Downgrade (instal MSI lebih lama di atas yang
+lebih baru) **ditolak** dengan pesan — itu disengaja.
+Update Agent jarak jauh yang didorong server **belum ada**
+(Fase 3.3) — sampai ada, update Service dilakukan per PC dengan MSI ini.
+
+#### Migrasi satu kali dari instalasi manual `sc.exe` (Dell)
+
+PC yang masih memakai instalasi manual (Service dibuat dengan
+`sc.exe create`, instalasi flat satu direktori) harus dimigrasi SEKALI
+ke MSI — `ServiceInstall` MSI akan tabrakan bila Service
+`WorkPulseService` sudah terdaftar di luar MSI. **Backup dulu, baru
+hapus** — urutannya penting:
+
+```powershell
+# 1. Backup appsettings.json LAMA (berisi identitas enroll: Uploader.Enabled,
+#    ServerBaseUrl, ClientId, TokenFile). Simpan di ProgramData — lokasi ini
+#    TIDAK disentuh MSI maupun langkah hapus di bawah.
+Copy-Item 'C:\Program Files\WorkPulse\appsettings.json' 'C:\ProgramData\WorkPulse\backup-appsettings-sebelum-msi.json'
+
+# 2. Hentikan + hapus Service manual, lalu hapus folder instalasi lama.
+#    Biarkan C:\ProgramData\WorkPulse\ utuh (JSONL, token DPAPI, cursor).
+sc.exe stop WorkPulseService   # tunggu STATE: STOPPED
+sc.exe delete WorkPulseService
+taskkill /IM WorkPulseAgent.exe /F   # bila Agent masih hidup
+Remove-Item -Recurse 'C:\Program Files\WorkPulse\'
+
+# 3. Instal MSI (lihat "Instal" di atas).
+msiexec /i WorkPulse-1.0.N-x64.msi /quiet /norestart /l*v install.log
+
+# 4. Terapkan kembali HANYA kunci Uploader dari backup ke appsettings.json
+#    BARU — JANGAN salin file backup menimpa file baru secara utuh:
+#    backup masih berisi AgentExePath/AgentWorkingDir FLAT (tanpa Agent\),
+#    sedangkan instalasi MSI menaruh Agent di subdirektori Agent\.
+#    Menimpa utuh = Service meluncurkan Agent dari path yang salah.
+sc.exe stop WorkPulseService
+$cfg = Get-Content 'C:\Program Files\WorkPulse\appsettings.json' | ConvertFrom-Json
+$bak = Get-Content 'C:\ProgramData\WorkPulse\backup-appsettings-sebelum-msi.json' | ConvertFrom-Json
+$cfg.Uploader.Enabled = $bak.Uploader.Enabled
+$cfg.Uploader.ServerBaseUrl = $bak.Uploader.ServerBaseUrl
+$cfg.Uploader.ClientId = $bak.Uploader.ClientId
+$cfg.Uploader.TokenFile = $bak.Uploader.TokenFile
+$cfg | ConvertTo-Json -Depth 10 | Set-Content 'C:\Program Files\WorkPulse\appsettings.json'
+sc.exe start WorkPulseService
+```
+
+Token DPAPI di `C:\ProgramData\WorkPulse\Auth\token.dat` **tidak
+disentuh** selama migrasi dan tetap berlaku — uploader langsung jalan
+dengan identitas lama, **tanpa enroll ulang**. Verifikasi: `agent_version`
+di dashboard = `1.0.N`, interval baru masuk, tidak ada `AuthProblem`.
+Setelah Dell memakai MSI, upgrade berikutnya murni MSI→MSI.
+
+#### Rollback client
+
+Rollback antar-rilis berstempel = instal MSI versi lama. Karena downgrade
+langsung ditolak `MajorUpgrade`, urutannya: uninstall MSI yang sedang
+terpasang dulu (lihat "Uninstall" — identitas + data bertahan), lalu
+instal MSI versi lama. Verifikasi: `agent_version` dashboard kembali ke
+versi lama, PC melapor lagi. Simpan artifact MSI tiap deploy (retensi
+artifact 90 hari); di luar itu, MSI bisa dibangun ulang dari tag
+(`workflow_dispatch` dengan versi `1.0.N` pada commit bertag itu).
+Prosedur rollback lengkap + simulasi ke tag deploy-39 adalah gerbang
+Fase 3.4. Jalur darurat tanpa MSI: publish flat dari tag lama (lihat
+"Jalur darurat" di bawah).
+
+#### Uninstall client
+
+```powershell
+msiexec /x WorkPulse-1.0.N-x64.msi /quiet /norestart
+# atau dengan ProductCode: msiexec /x {ProductCode} /quiet /norestart
+```
+
+Service di-stop + dihapus, semua file di
+`C:\Program Files\WorkPulse\` dihapus **kecuali `appsettings.json`**
+(Permanent — disengaja, bukan "uninstall tidak bersih"), entri
+Add/Remove Programs hilang, dan `C:\ProgramData\WorkPulse\` (JSONL,
+token DPAPI, cursor upload, antrean offline) **tidak** dihapus. Instal
+ulang MSI → PC kembali melapor **tanpa enroll ulang** (bukti identitas
+bertahan). Penghapusan total hanya manual: hapus
+`C:\Program Files\WorkPulse\appsettings.json` +
+`C:\ProgramData\WorkPulse\` sendiri bila memang ingin dibuang.
+
+### Jalur darurat (publish flat + `sc.exe`, tanpa MSI)
+
+Hanya bila MSI tidak bisa dipakai (mis. rollback ke tag sebelum MSI ada).
 Publish **harus flat** ke satu direktori instalasi — publish ke
 subfolder `Service\`/`Agent\` membuat Service tetap menjalankan
 binari lama tanpa error apa pun (pelajaran deploy 21 Des 2026):
@@ -301,51 +451,6 @@ Lokasi instalasi default (jangan diubah tanpa mengubah
 `src/WorkPulse.Service/appsettings.json`). Data client di
 `C:\ProgramData\WorkPulse\Data\`, antrean offline di
 `C:\ProgramData\WorkPulse\Queue\`.
-
-### Verifikasi client
-
-- `sc.exe query WorkPulseService` → `STATE: RUNNING`.
-- Proses `WorkPulseAgent.exe` hidup di sesi pengguna (bukan Session 0).
-- PC muncul di dashboard (`/clients`); interval pertama masuk;
-  keadaan lock/idle/shutdown tercatat.
-- Periksa log (lihat "Lokasi log") — tidak ada error berulang.
-
-### Update client
-
-Sama seperti deploy ulang (stop → salin flat → start → verifikasi).
-Update Agent jarak jauh yang didorong server **belum ada**
-(Fase 3.3) — sampai ada, update dilakukan per PC dengan cara ini.
-Versi binari tidak tercatat di `agent_version` (selalu `1.0.0.0`,
-temuan N1-client) — versi yang berlaku adalah **tag git deploy**,
-bukan angka di dashboard.
-
-### Rollback client
-
-Simpan hasil publish tiap deploy (folder per tag, mis.
-`publish-deploy-39/`). Rollback = deploy ulang tag lama:
-
-```powershell
-sc.exe stop WorkPulseService
-# ... salin isi publish-<tag-lama> ke C:\Program Files\WorkPulse\ ...
-sc.exe start WorkPulseService
-# Verifikasi: binari + log menunjukkan versi lama; PC melapor lagi
-```
-
-(Prosedur ditulis dulu per plan §9.5 / Fase 3.4; simulasi rollback ke
-tag deploy-39 adalah gerbang Fase 3.)
-
-### Uninstall client
-
-```powershell
-sc.exe stop WorkPulseService
-sc.exe delete WorkPulseService
-# Hapus C:\Program Files\WorkPulse\
-# Matikan proses WorkPulseAgent.exe yang masih hidup bila ada (taskkill)
-```
-
-Data di `C:\ProgramData\WorkPulse\` **tidak** ikut terhapus —
-hapus manual bila memang ingin dibuang. Belum ada uninstaller MSI
-(MSI v2 adalah Fase 3.1); tidak ada code signing pada binari saat ini.
 
 ## Backup & restore
 
@@ -390,15 +495,17 @@ gagal 500 (WP-UPL-019).
 Setelah restore terbukti, barulah arahkan compose live ke data hasil
 restore (atau salin kembali dengan `cp -a` + `chown` yang sama).
 
-Retensi data 90 hari sudah diputuskan (keputusan 0.4), tapi
-penghapusan otomatis (sweep) **belum diimplementasikan** (Fase 1.4) —
-sampai ada, data lama tidak terhapus sendiri.
+Retensi data 90 hari sudah diputuskan (keputusan 0.4) dan
+penghapusan otomatis (sweep) **sudah jalan** (Fase 1.4,
+`server/src/WorkPulse.Server/Services/RetentionService.cs` —
+`BackgroundService`, default 90 hari): data lebih lama dari 90 hari
+dihapus dari JSONL (sumber kebenaran) dan SQLite.
 
 ## Rollback server
 
 ```bash
-git checkout deploy-39        # tag lama yang mau dikembalikan
-cd server && docker build -t workpulse-server:deploy-39 .
+git checkout deploy-40        # tag lama yang mau dikembalikan
+cd server && docker build -t workpulse-server:deploy-40 .
 docker compose down && docker compose up -d   # recreate dari image lama
 ```
 
@@ -417,7 +524,7 @@ restore"). Simulasi rollback server adalah gerbang Fase 4.6.
 | Data client: `C:\ProgramData\WorkPulse\Data\` | JSONL harian per PC |
 | Antrean offline Agent: `C:\ProgramData\WorkPulse\Queue\agent-queue.jsonl` | Transisi yang belum terkirim ke Service |
 | Data server: `./data/` | JSONL per client + `workpulse.db` (SQLite read-model) |
-| Token server: `./tokens/tokens.json` (direktori `./tokens/` di-mount ke `/app/tokens`) | Peta client_id → hash token (di-mount read-write sejak Fase 2.4; rotasi butuh tulis) |
+| Token server: `./tokens/tokens.json` (direktori `./tokens/` di-mount ke `/app/tokens`) | Peta client_id → hash token (direktori `./tokens/` di-mount read-write sejak Fase 3.2; rotasi butuh tulis) |
 
 Batasan yang diketahui: log Service/Agent dibatasi jumlah file (30),
 bukan ukuran — satu file log bisa membengkak (Fase 2.6 menambahkan
@@ -438,8 +545,10 @@ menyatakan selesai (plan §9.6):
 
 ## Yang belum ada (TODO — lihat plan)
 
-- **MSI v2 dari nol** (Fase 3.1, keputusan 0.6) — instalasi saat ini
-  publish-flat + `sc.exe create`; tidak ada code signing.
+- **MSI v2 dari nol** (Fase 3.1, keputusan 0.6, selesai) — instalasi
+  utama sekarang MSI (lihat "Installer MSI" di atas); publish-flat +
+  `sc.exe create` tinggal sebagai jalur darurat. Belum ada code signing
+  pada MSI/binari.
 - **Rotasi token enrollment** (Fase 2.4, selesai) + pencabutan token +
   reload tanpa restart.
 - **Backup terjadwal + restore otomatis** (Fase 4.3); **sweep retensi
