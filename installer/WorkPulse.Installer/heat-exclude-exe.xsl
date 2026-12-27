@@ -1,17 +1,21 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Transform XSL untuk `wix heat`: menghapus Component yang berisi File
-  WorkPulseService.exe ATAU WorkPulseAgent.exe dari output heat.
+  Transform XSL untuk Heat: menghapus Component yang berisi File
+  WorkPulseService.exe ATAU WorkPulseAgent.exe dari output heat — BESERTA
+  ComponentRef yang menunjuk ke komponen itu.
 
   Alasan: kedua exe itu KeyPath di komponen hand-authored — Service di
-  Service.wxs, Agent di komponen Agent hand-authored — dan satu file
-  tidak boleh terdaftar di dua komponen (duplikat KeyPath).
+  Service.wxs, Agent di Agent.wxs — dan satu file tidak boleh terdaftar
+  di dua komponen (duplikat KeyPath).
 
-  Cara pakai (dijalankan agen/CI di Windows, untuk KEDUA heat run):
-    wix heat dir <publish-service> -out ServiceFiles.wxs -t heat-exclude-exe.xsl
-    wix heat dir <publish-agent>   -out AgentFiles.wxs   -t heat-exclude-exe.xsl
-  dengan direktori heat yang sesuai (ServiceFiles memakai INSTALLFOLDER,
-  AgentFiles memakai AgentFolder — lihat README.md).
+  ComponentRef WAJIB ikut dihapus: bila hanya Component yang dihapus
+  sementara ComponentRef-nya tertinggal di ComponentGroup, linker gagal
+  dengan WIX0094 (run 52121140655).
+
+  Dipakai via item HarvestDirectory di WorkPulse.Installer.wixproj
+  (metadata Transforms), untuk KEDUA harvest (ServiceFiles memakai
+  INSTALLFOLDER, AgentFiles memakai AgentFolder). Di WiX v4/v5 TIDAK ADA
+  subcommand `wix heat` — jangan kembalikan langkah heat CLI.
 -->
 <xsl:stylesheet version="1.0"
     xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
@@ -31,4 +35,8 @@
   <!-- ... kecuali Component yang berisi File exe Service atau Agent:
        hapus komponen itu seluruhnya dari output. -->
   <xsl:template match="wix:Component[wix:File[contains(@Source, 'WorkPulseService.exe') or contains(@Source, 'WorkPulseAgent.exe')]]" />
+
+  <!-- ... dan ComponentRef yang menunjuk ke komponen exe yang dihapus:
+       hapus juga, kalau tidak linker gagal WIX0094. -->
+  <xsl:template match="wix:ComponentRef[@Id = //wix:Component[wix:File[contains(@Source, 'WorkPulseService.exe') or contains(@Source, 'WorkPulseAgent.exe')]]/@Id]" />
 </xsl:stylesheet>
