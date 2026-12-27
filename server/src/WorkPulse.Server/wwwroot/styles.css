@@ -123,17 +123,24 @@ button, select, input { -webkit-tap-highlight-color: transparent; }
    4,58:1 vs garis p99; ink 7,99:1 dan ink-muted 6,06:1 lolos bahkan vs
    p99.9. Hoshino memilih opsi (a) 27 Des 2026: opacity diturunkan ke .20
    (di bawah batas .206), lalu deploy — angka lengkapnya ada di skrip itu. */
+/* Nilai eksplisit yang SAMA PERSIS dengan cover/center/inset:0 untuk aset
+   persegi 3200 (fix8): cover = kotak max(100vw,100vh), center = 50% 50%.
+   Ditulis eksplisit supaya bisa DITRANSISIKAN menuju keadaan akhir
+   logout (body.leaving di bawah): keyword cover/center dan inset:0
+   (width auto) tidak berinterpolasi dengan panjang, jadi morf akan
+   meloncat di tengah jalan bila tetap keyword. Tanpa perubahan visual:
+   opacity .20 TETAP (keputusan Hoshino opsi (a), deploy 38). */
 body::before {
-  content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  content: ""; position: fixed; left: 0; top: 0; width: 100vw; width: 100dvw; height: 100vh; height: 100dvh; z-index: 0; pointer-events: none;
   background-image: url("assets/login-sangihe-topografi-gelap-3200.webp");
   background-repeat: no-repeat;
-  background-size: cover;
-  background-position: center;
+  background-size: max(100vw, 100vh) max(100vw, 100vh);
+  background-position: 50% 50%;
   opacity: .20;
 }
 @media (max-width: 900px) {
   body::before {
-    background-size: cover; background-position: center;
+    background-size: max(100vw, 100vh) max(100vw, 100vh); background-position: 50% 50%;
     /* Tanpa mask juga di layar sempit: fullscreen cover tidak punya tepi
        gambar di dalam viewport, jadi tidak ada garis berhenti mendadak
        yang perlu disembunyikan; opacity .20 tetap berlaku. */
@@ -732,6 +739,80 @@ html[data-enter="login"] .main > .foot { animation-delay: .24s; }
   html[data-enter="login"] .main > .grid-row,
   html[data-enter="login"] .main > .detail-card,
   html[data-enter="login"] .main > .foot { animation: none; }
+}
+
+/* ---------- keluar menuju login (fix8, 2026-12-27) ---------- */
+/* Kebalikan PERSIS transisi login -> dashboard (login.html body.leaving):
+   di sana peta login DIMORF dari panel kanan (kotak 7/12 vw, object-position
+   50% 42%, opacity 1) ke fullscreen cover center opacity .20; di sini
+   background dashboard DIMORF dari fullscreen cover center opacity .20
+   KEMBALI ke kotak panel kanan login — kotak, skala, pusat gambar, dan
+   opacity akhir SAMA PERSIS dengan .map img istirahat di login.html
+   (dibuktikan skrip geometry-logout.py utk 1440x900, 1024x768, 880x700,
+   390x844: selisih 0 di semua komponen). background-size/position akhir
+   ditulis eksplisit (bukan cover) karena cover tidak berinterpolasi.
+   Konten memudar TURUN bertahap — kebalikan entry "Naik halus"
+   (login-naik: naik 12px, delay atas-dulu 0/.08/.16/.24): di sini turun
+   12px, delay bawah-dulu lewat :nth-last-child (anak terakhir .main =
+   .foot keluar dulu, .topbar terakhir), langkah .05 dtk.
+   Durasi: morf .9 dtk + fade .45 dtk (terakhir selesai .95 dtk);
+   csrf.js logout() bernavigasi di 1000 ms — total 1,0 dtk, di tengah
+   pita 0,9–1,1 dtk yang disetujui. Dipasang oleh csrf.js logout()
+   (kelas body.leaving) setelah POST /logout selesai; tanpa animasi bila
+   prefers-reduced-motion (JS bernavigasi langsung, aturan di bawah
+   hanya pengaman bila kelas sempat terpasang).
+   Transisi HANYA di body.leaving::before (bukan di aturan dasar):
+   supaya resize viewport saat tidak leaving tidak ikut beranimasi. */
+body.leaving .main { animation: none; }
+body.leaving .main > * { animation: logout-turun .45s ease both; }
+body.leaving .main > *:nth-last-child(1) { animation-delay: 0s; }
+body.leaving .main > *:nth-last-child(2) { animation-delay: .05s; }
+body.leaving .main > *:nth-last-child(3) { animation-delay: .10s; }
+body.leaving .main > *:nth-last-child(4) { animation-delay: .15s; }
+body.leaving .main > *:nth-last-child(5) { animation-delay: .20s; }
+body.leaving .main > *:nth-last-child(6) { animation-delay: .25s; }
+body.leaving .main > *:nth-last-child(7) { animation-delay: .30s; }
+body.leaving .main > *:nth-last-child(8) { animation-delay: .35s; }
+body.leaving .main > *:nth-last-child(9) { animation-delay: .40s; }
+body.leaving .main > *:nth-last-child(10) { animation-delay: .45s; }
+body.leaving .main > *:nth-last-child(11) { animation-delay: .50s; }
+/* Sidebar + topbar mobile: bingkai keluar terakhir, bersama .topbar
+   (delay .50 dtk = .topbar di halaman anak terbanyak, Laporan). */
+body.leaving .sidebar,
+body.leaving .mobile-topbar { animation: logout-turun .45s ease .50s both; }
+@keyframes logout-turun { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(12px); } }
+body.leaving::before {
+  transition: left .9s cubic-bezier(.45,0,.2,1), top .9s cubic-bezier(.45,0,.2,1), width .9s cubic-bezier(.45,0,.2,1), height .9s cubic-bezier(.45,0,.2,1), background-size .9s cubic-bezier(.45,0,.2,1), background-position .9s cubic-bezier(.45,0,.2,1), opacity .9s ease;
+  /* Panel kanan login: .layout login = grid minmax(360px,5fr) 7fr, jadi
+     panel = 5/12 vw (lantai 360px tak pernah mengikat di vw > 900:
+     5/12 x 901 = 375) dan peta mulai di 5/12 vw selebar 7/12 vw,
+     tinggi 100vh; object-position 50% 42%; opacity istirahat 1
+     (tak dideklarasi di .map img login.html — JANGAN asumsikan .20).
+     background-size akhir = cover kotak itu = max(7/12 vw, 100vh). */
+  left: calc(5 * 100vw / 12); top: 0;
+  width: calc(7 * 100vw / 12); height: 100vh; height: 100dvh;
+  background-size: max(calc(7 * 100vw / 12), 100vh) max(calc(7 * 100vw / 12), 100vh);
+  background-position: 50% 42%;
+  opacity: 1;
+}
+@media (max-width: 900px) {
+  /* Layar sempit: akhir morf = STRIP ATAS login (.map order -1, 38vh,
+     min-height 240px, satu kolom penuh), BUKAN panel kanan desktop. */
+  body.leaving::before {
+    left: 0; top: 0;
+    width: 100vw; width: 100dvw;
+    height: max(38vh, 240px); height: max(38dvh, 240px);
+    background-size: max(100vw, 38vh, 240px) max(100vw, 38vh, 240px);
+    background-size: max(100dvw, 38dvh, 240px) max(100dvw, 38dvh, 240px);
+    background-position: 50% 42%;
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  body.leaving::before { transition: none; }
+  body.leaving .main > *,
+  body.leaving .sidebar,
+  body.leaving .mobile-topbar { animation: none; }
 }
 
 /* ============ PC & Agent (dipindah dari blok <style> pc-agent.html) ============ */

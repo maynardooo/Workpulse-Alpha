@@ -226,6 +226,31 @@
   body.leaving .brand,body.leaving .foot{opacity:0}
   body.leaving .map figcaption{opacity:0}
 
+  /* ---------- masuk dari logout (fix8, worker B) ---------- */
+  /* Kebalikan persis keluarnya saat login sukses: kartu kembali dari
+     translateX(-26px) + memudar masuk; brand/kaki/caption memudar masuk.
+     Urutan bertahap mengikuti pola wp-from-login di dashboard (judul dulu,
+     lalu kartu, lalu sisanya): brand 0, kartu .08, kaki .16, caption .24 —
+     masing-masing .5s cubic-bezier(.2,.7,.3,1), sama seperti login-naik di
+     styles.css. Total nominal: keluar dashboard ~500ms + masuk .5s ≈ 1,0 dtk
+     (dalam 0,9–1,1 dtk yang disetujui; elemen terakhir selesai .74 dtk
+     setelah halaman dimuat, sama seperti masuk dashboard dari login).
+     Fill "backwards" (BUKAN "both" seperti login-naik): setelah animasi
+     selesai elemen kembali ke gaya alaminya, supaya transisi keluar
+     berikutnya (body.leaving, opacity/transform .45s) tidak tertahan oleh
+     fill forwards — fill forwards menang di kaskade dan akan menahan
+     opacity di 1 saat body.leaving meminta 0. Peta TIDAK dianimasikan di
+     sini: keadaan akhirnya sudah dicocokkan di sisi dashboard (morf logout
+     worker A), dan pergantian dokumen ditutup dissolve lintas-dokumen.
+     Tanpa flag, halaman ini tidak berubah sama sekali. Tanpa animasi bila
+     prefers-reduced-motion (blok reduce di bawah). */
+  html[data-enter="logout"] .brand{animation:logout-masuk-fade .5s cubic-bezier(.2,.7,.3,1) backwards}
+  html[data-enter="logout"] .card{animation:logout-masuk .5s cubic-bezier(.2,.7,.3,1) backwards;animation-delay:.08s}
+  html[data-enter="logout"] .foot{animation:logout-masuk-fade .5s cubic-bezier(.2,.7,.3,1) backwards;animation-delay:.16s}
+  html[data-enter="logout"] .map figcaption{animation:logout-masuk-fade .5s cubic-bezier(.2,.7,.3,1) backwards;animation-delay:.24s}
+  @keyframes logout-masuk{from{opacity:0;transform:translateX(-26px)}to{opacity:1;transform:translateX(0)}}
+  @keyframes logout-masuk-fade{from{opacity:0}to{opacity:1}}
+
   @media (min-width:1280px){
     .panel{padding:40px 56px}
   }
@@ -244,10 +269,32 @@
   }
   @media (prefers-reduced-motion:reduce){
     *{transition:none !important}
+    /* Masuk dari logout: tanpa animasi, langsung tampil (seperti pola
+       login-naik di styles.css — daftar selektor sama persis dengan aturan
+       dasar di atas supaya matinya animasi benar-benar menang). */
+    html[data-enter="logout"] .brand,
+    html[data-enter="logout"] .card,
+    html[data-enter="logout"] .foot,
+    html[data-enter="logout"] .map figcaption{animation:none}
   }
 </style>
 </head>
 <body>
+<script>
+/* CATATAN fix8 (worker B): bila kedatangan berasal dari logout di dashboard,
+   tandai <html> supaya CSS memainkan masuk-bertahap (brand → kartu → kaki →
+   caption) sebagai kebalikan persis keluarnya saat login sukses. Flag sekali
+   pakai: langsung dihapus di sini, jadi refresh/muat-ulang berikutnya masuk
+   biasa. sessionStorage (bukan localStorage) supaya flag tidak bertahan
+   antar sesi/tab lain. Flag diset oleh csrf.js logout() (worker A) sebelum
+   navigasi ke /login. Pola sama dengan wp-from-login di index.html. */
+try {
+  if (sessionStorage.getItem("wp-from-logout") === "1") {
+    sessionStorage.removeItem("wp-from-logout");
+    document.documentElement.setAttribute("data-enter", "logout");
+  }
+} catch (e) { /* penyimpanan tidak tersedia: masuk biasa */ }
+</script>
 <main class="layout">
   <section class="panel" aria-label="Formulir masuk">
     <header class="brand">

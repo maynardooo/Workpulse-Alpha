@@ -22,6 +22,12 @@ AppBuilder.UseGlobalExceptionHandler(app);
 // Header keamanan (H-D2/M-D9) di SEMUA respons, termasuk 401/302.
 AppBuilder.UseSecurityHeaders(app);
 
+// Header anti-cache dokumen + API (fix8-C): no-store supaya tombol kembali
+// setelah logout tidak menampilkan dashboard lama dari cache/bfcache.
+// SEBELUM auth + file statis agar menempel di SEMUA respons (401/302
+// middleware, halaman, JSON API) — bukan hanya file statis.
+AppBuilder.UseNoStoreCacheHeaders(app);
+
 // Auth admin HARUS sebelum file statis: kalau tidak, wwwroot (index.html,
 // app.js, ...) lolos tanpa login. Middleware melindungi semua route + file
 // statis kecuali /health, /login(+POST), /login.html, dan endpoint client
@@ -140,6 +146,69 @@ public static class AppBuilder
             context.Response.Headers["X-Frame-Options"] = "DENY";
             await next();
         });
+    }
+
+    /// <summary>
+    /// Header anti-cache untuk dokumen + respons API (fix8-C — celah logout:
+    /// tanpa ini, tombol kembali setelah logout bisa menampilkan salinan
+    /// dashboard dari cache browser/bfcache sesaat).
+    ///
+    /// Dipasang sebagai middleware sendiri, SEBELUM auth + file statis, dan
+    /// BUKAN sebagai OnPrepareResponse di UseStaticFiles — alasannya:
+    /// OnPrepareResponse hanya menjangkau file statis, sementara yang
+    /// sensitif juga mencakup respons JSON API (/clients, /rules, ...),
+    /// redirect 302 ke /login, dan 401 dari middleware auth. Middleware
+    /// di posisi ini menempelkan header sebelum next() sehingga bertahan
+    /// di respons apa pun yang dihasilkan di hilir (file statis maupun
+    /// endpoint tidak pernah menimpa Cache-Control).
+    ///
+    /// Yang DIBERI no-store: semua path KECUALI aset statis berekstensi
+    /// (.js/.css/.webp/.png/...). Aset dikecualikan dengan sadar: bfcache
+    /// hanya menyimpan dokumen (bukan subresource), aset tidak membawa
+    /// data sensitif, dan tidak ada caching aset yang disengaja untuk
+    /// dirusak (tidak ada max-age/OnPrepareResponse di mana pun — grep
+    /// Cache-Control di server C# kosong sebelum perubahan ini); memberi
+    /// no-store pada apexcharts.min.js (994 KB) + webp 3200 (1,5 MB)
+    /// hanya memaksa unduh ulang tiap navigasi tanpa keuntungan keamanan.
+    /// Halaman publik (/login, /login.html, /health) ikut no-store:
+    /// tidak merugikan, dan menutup celah yang sama di halaman login.
+    /// </summary>
+    public static void UseNoStoreCacheHeaders(WebApplication app)
+    {
+        app.Use(async (context, next) =>
+        {
+            if (!IsCacheableAssetPath(context.Request.Path.Value))
+            {
+                context.Response.Headers.CacheControl = "no-store";
+                context.Response.Headers.Pragma = "no-cache";
+                context.Response.Headers.Expires = "0";
+            }
+            await next();
+        });
+    }
+
+    /// <summary>True bila path adalah aset statis berekstensi (JS/CSS/
+    /// gambar/font/source-map) — kelompok yang TIDAK diberi no-store.</summary>
+    private static bool IsCacheableAssetPath(string? path)
+    {
+        if (string.IsNullOrEmpty(path))
+        {
+            return false;
+        }
+        var ext = Path.GetExtension(path);
+        return ext.Equals(".js", StringComparison.OrdinalIgnoreCase)
+            || ext.Equals(".css", StringComparison.OrdinalIgnoreCase)
+            || ext.Equals(".webp", StringComparison.OrdinalIgnoreCase)
+            || ext.Equals(".png", StringComparison.OrdinalIgnoreCase)
+            || ext.Equals(".jpg", StringComparison.OrdinalIgnoreCase)
+            || ext.Equals(".jpeg", StringComparison.OrdinalIgnoreCase)
+            || ext.Equals(".gif", StringComparison.OrdinalIgnoreCase)
+            || ext.Equals(".svg", StringComparison.OrdinalIgnoreCase)
+            || ext.Equals(".ico", StringComparison.OrdinalIgnoreCase)
+            || ext.Equals(".woff", StringComparison.OrdinalIgnoreCase)
+            || ext.Equals(".woff2", StringComparison.OrdinalIgnoreCase)
+            || ext.Equals(".ttf", StringComparison.OrdinalIgnoreCase)
+            || ext.Equals(".map", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Pasang middleware auth admin. Dipanggil SEBELUM UseStaticFiles

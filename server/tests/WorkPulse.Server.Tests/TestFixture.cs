@@ -64,10 +64,12 @@ public sealed class TestFixture : IAsyncLifetime
         builder.Configuration["WorkPulse:TokensFile"] = TokensFile;
         AppBuilder.ConfigureServices(builder, DataRoot, TokensFile);
         var app = builder.Build();
-        // Urutan sama seperti Program.cs: exception handler dulu, lalu auth,
-        // lalu file statis, lalu endpoint.
+        // Urutan sama seperti Program.cs: exception handler dulu, lalu
+        // header keamanan + anti-cache, lalu auth, lalu file statis,
+        // lalu endpoint.
         AppBuilder.UseGlobalExceptionHandler(app);
         AppBuilder.UseSecurityHeaders(app);
+        AppBuilder.UseNoStoreCacheHeaders(app);
         AppBuilder.UseAdminAuth(app);
         app.UseDefaultFiles();
         app.UseStaticFiles();
