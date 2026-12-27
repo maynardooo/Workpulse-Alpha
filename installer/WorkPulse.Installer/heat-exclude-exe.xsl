@@ -34,9 +34,9 @@
 
   <!-- ... kecuali Component yang berisi File exe Service atau Agent:
        hapus komponen itu seluruhnya dari output. -->
-  <xsl:template match="wix:Component[wix:File[contains(@Source, 'WorkPulseService.exe') or contains(@Source, 'WorkPulseAgent.exe')]]" />
+  <xsl:template match="wix:Component[wix:File[contains(@Source, 'WorkPulseService.exe') or contains(@Source, 'WorkPulseAgent.exe') or contains(@Source, 'appsettings.json')]]" />
 
   <!-- ... dan ComponentRef yang menunjuk ke komponen exe yang dihapus:
        hapus juga, kalau tidak linker gagal WIX0094. -->
-  <xsl:template match="wix:ComponentRef[@Id = //wix:Component[wix:File[contains(@Source, 'WorkPulseService.exe') or contains(@Source, 'WorkPulseAgent.exe')]]/@Id]" />
+  <xsl:template match="wix:ComponentRef[@Id = //wix:Component[wix:File[contains(@Source, 'WorkPulseService.exe') or contains(@Source, 'WorkPulseAgent.exe') or contains(@Source, 'appsettings.json')]]/@Id]" />
 </xsl:stylesheet>
