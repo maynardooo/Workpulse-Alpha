@@ -342,12 +342,20 @@ public sealed class AdminAuthMiddleware
             return true;
         }
 
-        // CATATAN 4c: SATU aset peta login — file .webp terpisah yang dipakai
+        // CATATAN 4c: DUA aset peta login — file .webp terpisah yang dipakai
         // login.html sebagai <img> dan dashboard sebagai background samar
         // (styles.css body::before). Path persis, GET saja; /assets/* yang
         // lain tetap butuh sesi (tanpa ini, gambar login 302 ke /login dan
         // transisi login → dashboard tidak punya gambar untuk disatukan).
+        // 1600 tetap dibuka karena masih dirujuk halaman lama/cache;
+        // 3200 untuk background fullscreen + login baru.
         if (path.Equals("/assets/login-sangihe-topografi-gelap-1600.webp", StringComparison.OrdinalIgnoreCase)
+            && HttpMethods.IsGet(method))
+        {
+            return true;
+        }
+
+        if (path.Equals("/assets/login-sangihe-topografi-gelap-3200.webp", StringComparison.OrdinalIgnoreCase)
             && HttpMethods.IsGet(method))
         {
             return true;

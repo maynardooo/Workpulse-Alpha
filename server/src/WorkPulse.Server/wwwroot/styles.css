@@ -98,57 +98,44 @@ body {
 a { color: inherit; text-decoration: none; }
 button, select, input { -webkit-tap-highlight-color: transparent; }
 
-/* ---------- Kontur Sangihe di belakang kartu (CATATAN 4b, ITEM 4) ---------- */
-/* Varian "penuh" dari contoh animasi-perpindahan.html Ziko: gambar yang sama
-   dengan login (assets/login-sangihe-topografi-gelap-1600.webp), 1100px,
-   pojok kanan atas. Kartu/panel berlatar surface-1 pekat, jadi teks dan
-   angka di dalamnya tidak pernah menyentuh garis. Sidebar berlatar
-   surface-1 pekat (z-index 2) sehingga copyright/teks kecilnya tetap di
-   permukaan bersih.
-   ITEM 4 (2026-12-27, Hoshino: "background konturnya mana"): kontur terlalu
-   samar. Yang diubah: opacity .18 -> .25 DAN mask dibuka. Mask lama
-   (closest-side, lingkaran tengah) membuat alpha mask ~0 di ruang kosong —
-   sekitar judul, celah panel, bawah grafik — sehingga kontur di sana tak
-   terlihat sama sekali. Mask baru elips 100% x 70% di 50%/40% (tengah agak
-   ke atas, lebih lebar daripada tinggi): alpha penuh di sabuk ruang kosong
-   itu, tetap meluruh ke arah kaki halaman (mask 0,27-0,40 di .foot, alpha
-   efektif ~0,07-0,10) dan sudut-sudut viewport. Alpha efektif di 1440x900:
-   sekitar judul 0 -> .247, celah panel .150 -> .250 (1,7x), bawah grafik
-   .028 -> .193 (6,8x) — jadi keterlihatan di ruang kosong naik jauh di atas
-   2x meski opacity-nya sendiri hanya 1,39x.
-   Kenapa opacity .25, bukan .36 (2x)? Gerbang kontras (skrip
-   ~/workspace/fix5-C/contrast-kontur.js, warna garis disampling dari piksel
-   webp): opacity maksimum yang menjaga ink-subtle >= 4,5:1 terhadap garis
-   terburuk zona topbar (#b8a88e) adalah 0,258; pada .36 ink-subtle jatuh ke
-   3,55:1. Batas ini mengikat karena di lebar <=1280px judul menimpa gambar
-   (tepi kiri gambar x=224 pada 1024px); pada 1440px judul aman karena tepi
-   kiri gambar x=640 sedangkan blok judul berakhir ~600px. Pada .25: kasus
-   terburuk ink-subtle 4,63:1, ink 9,32:1, ink-muted 7,07:1 — semua lolos AA;
-   ink-tertiary .foot tetap 4,42:1 pada latar tipikal (sudah di bawah AA di
-   kanvas polos sebelum perubahan — nilai token lama, bukan akibat kontur).
-   Layar sempit (<=900px): gambar 1100px hampir seluruhnya di luar layar,
-   jadi dipakai cover tengah — TETAP bermask closest-side seperti semula:
-   pada cover, judul tepat di atas pusat gambar (yang padat garis terang),
-   dan closest-side menjaga alpha mask 0 di judul/kaki, jadi kontras judul
-   tidak berubah (ink 14,91:1, ink-subtle 7,40:1). Opacity .25 tetap berlaku
-   di sana (celah antar kartu di lingkaran tengah jadi lebih terang). */
+/* ---------- Kontur Sangihe fullscreen di belakang konten (fix7, 2026-12-27) ---------- */
+/* Peta topografi gelap yang sama dengan login, kini aset 3200
+   (assets/login-sangihe-topografi-gelap-3200.webp), background-size cover +
+   background-position center, position fixed inset 0: memenuhi seluruh
+   viewport di semua lebar, bukan lagi kotak lama di pojok kanan atas.
+   Kartu/panel berlatar surface-1 pekat, jadi teks dan angka di dalamnya
+   tidak pernah menyentuh garis. Sidebar berlatar surface-1 pekat
+   (z-index 2) sehingga copyright/teks kecilnya tetap di permukaan bersih.
+   Mask DIHAPUS sepenuhnya (desktop maupun <=900px). Alasannya, catatan
+   Hoshino pasca-deploy 37: tepi kotak lama terlihat sebagai garis
+   berhenti mendadak — kontur berakhir tiba-tiba di tengah halaman. Dengan
+   cover fullscreen tidak ada lagi tepi gambar di dalam viewport, jadi
+   tidak ada yang perlu disembunyikan mask; mask elips/closest-side hanya
+   menyisakan masalah lama (ruang kosong tanpa kontur, kontras judul yang
+   bergantung posisi) tanpa manfaat.
+   Opacity TETAP .25 — batas gerbang kontras, JANGAN dinaikkan. Gerbang lama
+   .258 dihitung dari garis terburuk aset lama (#b8a88e, mask penuh); hitung
+   ulang fix7-A dari aset 3200 tanpa mask
+   (~/workspace/fix7-A/contrast-fullscreen.py): garis p99.9 zona atas
+   #e0ceb4 memberi batas .206, jadi .25 sudah MELEWATI batas p99.9 —
+   ink-subtle 3,97:1 vs garis paling terang di 1440x900 (gagal AA), lolos
+   4,58:1 vs garis p99; ink 7,99:1 dan ink-muted 6,06:1 lolos bahkan vs
+   p99.9. Menurunkan opacity / mengubah token adalah keputusan desain,
+   bukan perbaikan di sini — angka lengkapnya ada di skrip itu. */
 body::before {
   content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none;
-  background-image: url("assets/login-sangihe-topografi-gelap-1600.webp");
+  background-image: url("assets/login-sangihe-topografi-gelap-3200.webp");
   background-repeat: no-repeat;
-  background-size: 1100px auto;
-  background-position: right -300px top -200px;
+  background-size: cover;
+  background-position: center;
   opacity: .25;
-  -webkit-mask-image: radial-gradient(ellipse 100% 70% at 50% 40%, #000 55%, transparent 98%);
-  mask-image: radial-gradient(ellipse 100% 70% at 50% 40%, #000 55%, transparent 98%);
 }
 @media (max-width: 900px) {
   body::before {
     background-size: cover; background-position: center;
-    /* Mask TETAP closest-side di layar sempit (lihat komentar di atas):
-       melindungi judul/kaki yang pada cover berada di atas pusat gambar. */
-    -webkit-mask-image: radial-gradient(closest-side, #000 55%, transparent 98%);
-    mask-image: radial-gradient(closest-side, #000 55%, transparent 98%);
+    /* Tanpa mask juga di layar sempit: fullscreen cover tidak punya tepi
+       gambar di dalam viewport, jadi tidak ada garis berhenti mendadak
+       yang perlu disembunyikan; opacity .25 tetap berlaku. */
   }
 }
 

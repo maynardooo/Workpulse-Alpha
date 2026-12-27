@@ -133,6 +133,65 @@ public class AuthTests : IClassFixture<TestFixture>
     }
 
     [Fact]
+    public async Task LoginMapAsset1600_GetWithoutCookie_PassesThroughMiddleware()
+    {
+        // CATATAN 4c: 1600 tetap dibuka (masih dirujuk halaman lama/cache).
+        // Seperti login.html: file aset tidak ada di wwwroot test, jadi
+        // StaticFiles menjawab 404 — yang penting BUKAN 302/401.
+        // WAJIB NoRedirectClient: HttpClient default mengikuti redirect,
+        // jadi 302 ke /login akan berakhir 404 juga (via /login.html) dan
+        // test ini lolos palsu bila aturannya dihapus.
+        using var client = NoRedirectClient();
+        var resp = await client.GetAsync("/assets/login-sangihe-topografi-gelap-1600.webp");
+        Assert.Equal(HttpStatusCode.NotFound, resp.StatusCode);
+    }
+
+    [Fact]
+    public async Task LoginMapAsset3200_GetWithoutCookie_PassesThroughMiddleware()
+    {
+        // CATATAN 4c: 3200 dibuka untuk background fullscreen + login baru.
+        // Seperti login.html: file aset tidak ada di wwwroot test, jadi
+        // StaticFiles menjawab 404 — yang penting BUKAN 302/401.
+        // WAJIB NoRedirectClient: lihat komentar test 1600 di atas.
+        using var client = NoRedirectClient();
+        var resp = await client.GetAsync("/assets/login-sangihe-topografi-gelap-3200.webp");
+        Assert.Equal(HttpStatusCode.NotFound, resp.StatusCode);
+    }
+
+    [Fact]
+    public async Task LoginMapAsset1200_GetWithoutCookie_RedirectsToLogin()
+    {
+        // 1200 TIDAK dibuka (CATATAN 4c hanya 1600 + 3200): tanpa cookie
+        // harus 302 ke /login, sama seperti file statis lain.
+        using var client = NoRedirectClient();
+        var resp = await client.GetAsync("/assets/login-sangihe-topografi-gelap-1200.webp");
+        Assert.Equal(HttpStatusCode.Redirect, resp.StatusCode);
+        Assert.Equal("/login", resp.Headers.Location?.ToString());
+    }
+
+    [Fact]
+    public async Task LoginMapAsset3200_PostWithoutCookie_RedirectsToLogin()
+    {
+        // Aturan 3200 GET saja: POST tanpa cookie harus 302 ke /login,
+        // bukan lolos lewat middleware.
+        using var client = NoRedirectClient();
+        var resp = await client.PostAsync("/assets/login-sangihe-topografi-gelap-3200.webp",
+            new StringContent(string.Empty));
+        Assert.Equal(HttpStatusCode.Redirect, resp.StatusCode);
+        Assert.Equal("/login", resp.Headers.Location?.ToString());
+    }
+
+    [Fact]
+    public async Task OtherAsset_GetWithoutCookie_RedirectsToLogin()
+    {
+        // /assets/* lain tetap butuh sesi: path sembarang harus 302.
+        using var client = NoRedirectClient();
+        var resp = await client.GetAsync("/assets/xyz.webp");
+        Assert.Equal(HttpStatusCode.Redirect, resp.StatusCode);
+        Assert.Equal("/login", resp.Headers.Location?.ToString());
+    }
+
+    [Fact]
     public async Task Ingest_WithBearer_WithoutAdminCookie_StillWorks()
     {
         // Client Service/Agent tidak punya cookie admin; upload mereka memakai

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <title>WorkPulse — Masuk</title>
-<link rel="preload" as="image" href="/assets/login-sangihe-topografi-gelap-1600.webp">
+<link rel="preload" as="image" href="/assets/login-sangihe-topografi-gelap-3200.webp">
 <!--
   Halaman login WorkPulse — integrasi Sangihe Contour (Piko, 27 Des 2026).
   Visual dari prototipe login Ziko/Hoshino (DESIGN-81dfc86b.md, disetujui
@@ -15,18 +15,20 @@
   disimpan — sesi dibawa cookie HttpOnly, dashboard mengambil tokennya
   sendiri lewat GET /csrf (csrf.js). Jangan simpan token di localStorage.
 
-  ASET PETA — TEMUAN AUTH (dibuktikan dari server, repo viculus):
-  AdminAuthMiddleware.IsPublic (Auth/AdminAuth.cs:324-346) hanya membuka
-  /health, /login, /login.html, dan SATU aset login:
-  /assets/login-sangihe-topografi-gelap-1600.webp (IsPublic di
-  Auth/AdminAuth.cs dibuka hanya untuk path persis itu, CATATAN 4c —
-  /assets/* yang lain tetap butuh sesi). Karena itu peta di bawah memakai
-  file .webp terpisah, bukan data URI: gambar yang sama dipakai dashboard
-  sebagai background samar (styles.css body::before), sehingga transisi
-  login → dashboard bisa menyatu. Isi file 1600 sama persis dengan data
-  URI lama (upscale Lanczos dari pratinjau 1200x1200 mockup; aHash 0/256,
-  dibuktikan 27 Des 2026) — BUKAN aset asli Hoshino; aset asli 1200/1600
-  masih ditunggu.
+  ASET PETA — 3200 (fix7, 27 Des 2026):
+  <img> dan preload di bawah kini memakai
+  /assets/login-sangihe-topografi-gelap-3200.webp — perbesaran file 1600
+  + penajaman ringan, BUKAN aset asli Hoshino; aset asli masih ditunggu.
+  File 1600 itu sendiri sama persis dengan data URI lama (upscale Lanczos
+  dari pratinjau 1200x1200 mockup; aHash 0/256, dibuktikan 27 Des 2026).
+  Satu aset yang sama dipakai sejak keadaan diam sampai akhir morf,
+  supaya transisi login → dashboard kontinu tanpa ganti src di tengah
+  animasi; dashboard memakai aset yang sama sebagai background samar
+  (styles.css body::before), sehingga transisi login → dashboard bisa
+  menyatu.
+  CATATAN DEPLOY (fix7, sudah diterapkan): file 3200 disalin ke
+  wwwroot/assets DAN AdminAuthMiddleware.IsPublic (Auth/AdminAuth.cs,
+  CATATAN 4c) membuka path persis 3200, GET saja, di samping 1600.
 
   COPY TERBUKA: wording C ("ADMIN · WORKPULSE" / "Masukkan kata sandi
   untuk melanjutkan.") TIDAK dipakai di sini; copy prototipe yang dipakai
@@ -43,11 +45,8 @@
   bobot 650/700 -> 600, toggle diposisikan terhadap wrapper input.
 -->
 <style>
-  /* @property: --mcx/--mcy harus terdaftar agar transisinya beranimasi
-     (tanpa registrasi, perubahan custom property bersifat diskret dan
-     mask melompat di awal morf). Firefox 128+, Chrome 85+. */
-  @property --mcx { syntax:"<length>"; inherits:false; initial-value:0px; }
-  @property --mcy { syntax:"<length>"; inherits:false; initial-value:0px; }
+  /* --mcx/--mcy DIHAPUS (fix7): hanya dipakai untuk pusat mask, dan
+     mask sudah tidak ada lagi — lihat komentar transisi keluar. */
   :root{
     /* Fondasi Sangihe — frontmatter DESIGN-81dfc86b.md */
     --canvas:#171310;
@@ -161,18 +160,14 @@
   .map img{
     position:absolute;inset:0;width:100%;height:100%;
     object-fit:cover;object-position:50% 42%;
-    /* Nilai awal --mcx/--mcy: pusat mask layar (50vw,40vh) dalam koordinat
-       kotak img saat istirahat — lihat komentar transisi keluar di bawah. */
-    --mcx:8.333vw;--mcy:40vh;
     /* Morf .45s (bukan .95s): harus selesai SEBELUM navigasi 500ms, supaya
        snapshot halaman lama sudah berada di keadaan akhir (= background
-       dashboard). Yang dimorf: kotak (left/top/width/height), pusat mask
-       (--mcx/--mcy, terdaftar lewat @property agar beranimasi), opacity.
-       transform tidak dipakai lagi. Mask-image TIDAK masuk morf: ia bukan
-       properti yang bisa beranimasi — ia baru muncul di akhir morf
-       (delay .45s di bawah), saat opacity sudah .25, supaya tepi/sudut
-       peta tidak meredup seketika di opacity penuh (pop vignette). */
-    transition:left .45s cubic-bezier(.45,0,.2,1),top .45s cubic-bezier(.45,0,.2,1),width .45s cubic-bezier(.45,0,.2,1),height .45s cubic-bezier(.45,0,.2,1),--mcx .45s cubic-bezier(.45,0,.2,1),--mcy .45s cubic-bezier(.45,0,.2,1),opacity .45s ease,mask-image 0s linear .45s,-webkit-mask-image 0s linear .45s;
+       dashboard fullscreen). Yang dimorf: kotak (left/top/width/height),
+       object-position (50% 42% -> center, supaya pita gambar yang
+       terlihat berakhir sama dengan dashboard), opacity. transform tidak
+       dipakai lagi. Tanpa mask: background dashboard baru tidak memakai
+       mask, jadi tidak ada yang perlu dimunculkan di akhir morf. */
+    transition:left .45s cubic-bezier(.45,0,.2,1),top .45s cubic-bezier(.45,0,.2,1),width .45s cubic-bezier(.45,0,.2,1),height .45s cubic-bezier(.45,0,.2,1),object-position .45s cubic-bezier(.45,0,.2,1),opacity .45s ease;
   }
   .map figcaption{
     position:absolute;left:24px;bottom:20px;
@@ -182,46 +177,45 @@
     border:1px solid var(--hairline-strong);
     transition:opacity .4s ease;
   }
-  /* ---------- transisi keluar menuju dashboard (CATATAN 4c, diperbaiki) ---------- */
-  /* LOMPATAN KONTUR (diagnosis Ziko, pasca-deploy 35/36 — dibuktikan angka,
-     skrip ~/workspace/fix6/geometry-login-dashboard.js): keadaan akhir lama
-     — translate(30%,-32%) scale(1.9), opacity .16 — TIDAK sama dengan
-     background dashboard (body::before styles.css: 1100px, right -300px
-     top -200px, opacity .25). Pada 1440x900: skala akhir lama 1,069 vs
-     0,688 dashboard (1,55x), pusat (1272,162) vs (1190,350), opacity .16
-     vs .25. Mata menangkap lompatan itu saat halaman berganti.
-     PERBAIKAN: peta login DIMORF ke kotak background dashboard yang persis
-     sama — aset sama, kotak sama (left calc(58.333vw - 800px) relatif .map
-     = tepi kiri gambar dashboard vw-800; top -200px; 1100x1100 — aset
-     1600x1600, jadi 1100px auto = 1100x1100), skala sama (0,6875),
-     mask SAMA dalam ruang layar (elips 100vw x 70vh di pusat (50vw,40vh);
-     persentase dashboard 100%/70% adalah jari-jari terhadap kotak viewport
-     (1440x630 @1440x900), BUKAN setengahnya — dibuktikan angka kontras
-     deploy 36: mask ~1,0 di judul, 0,27-0,40 di kaki;
-     --mcx/--mcy bergerak supaya pusat mask di layar TETAP sementara
-     kotaknya bermorf: --mcx 8.333vw -> calc(800px - 50vw), --mcy 40vh ->
-     calc(40vh + 200px)), opacity sama (.25). Morf .45s, selesai sebelum
+  /* ---------- transisi keluar menuju dashboard (CATATAN 4c, fix7) ---------- */
+  /* DASHBOARD LAMA vs BARU: keadaan akhir lama — kotak 1100x1100
+     (left calc(58.333vw - 800px), top -200px), opacity .25, mask elips
+     100vw x 70vh — adalah background dashboard LAMA (body::before
+     styles.css: 1100px, right -300px top -200px, mask yang sama).
+     Dashboard BARU (fix7, worker A): body::before fixed inset 0,
+     background-size cover, background-position center, opacity .25,
+     TANPA mask, aset 3200. Keadaan akhir lama TIDAK sama dengan itu
+     (kotak 1100px vs viewport penuh, posisi/skala/pusat gambar beda),
+     jadi mata menangkap lompatan saat halaman berganti.
+     PERBAIKAN (fix7): peta login DIMORF ke kotak viewport penuh yang
+     persis sama dengan background dashboard baru — left calc(-41.667vw)
+     relatif .map (= 0 di layar: .map mulai di 5/12 vw, jadi -5/12 vw
+     mengembalikan tepi kiri ke 0), top 0, width 100vw, height
+     100vh/100dvh, object-fit cover, object-position center, opacity
+     .25. Skala cover = max(vw,vh)/3200 di kedua sisi, pusat gambar yang
+     terlihat = pusat layar di kedua sisi. Morf .45s, selesai sebelum
      navigasi 500ms, jadi snapshot halaman lama = keadaan awal dashboard:
-     kontur tidak bergerak saat berganti halaman, hanya dissolve. Mask
-     baru muncul di akhir morf (delay .45s di transisi .map img — mask
-     tidak bisa beranimasi, dan bila muncul di awal, tepi peta meredup
-     seketika di opacity penuh).
+     kontur tidak bergerak saat berganti halaman, hanya dissolve.
+     KENAPA MASK DIHAPUS: background dashboard baru tidak memakai mask
+     sama sekali (kontur samar merata .25 di seluruh layar), jadi mask di
+     akhir morf hanya akan membuat snapshot login lebih gelap di tepi
+     daripada dashboard — lompatan yang sama dengan yang diperbaiki fix6,
+     hanya lebih halus. Dengan mask dihapus, --mcx/--mcy (dan @property-
+     nya) tidak dipakai lagi di mana pun dan ikut dihapus; object-position
+     masuk daftar transisi sebagai gantinya.
      Dashboard TIDAK perlu fade tambahan: background-nya sudah .25 sejak
      cat pertama. Formulir dan caption memudar keluar (.45s/.4s) seperti
      semula. Tanpa animasi bila prefers-reduced-motion (transisi dimatikan
      blok reduce di bawah + navigasi langsung). */
   .card,.brand,.foot{transition:opacity .45s ease,transform .45s ease}
   body.leaving .map img{
-    left:calc(58.333vw - 800px);top:-200px;width:1100px;height:1100px;
-    transform:none;opacity:.25;
-    --mcx:calc(800px - 50vw);--mcy:calc(40vh + 200px);
-    -webkit-mask-image:radial-gradient(ellipse 100vw 70vh at var(--mcx) var(--mcy),#000 55%,transparent 98%);
-    mask-image:radial-gradient(ellipse 100vw 70vh at var(--mcx) var(--mcy),#000 55%,transparent 98%);
+    left:calc(-41.667vw);top:0;width:100vw;height:100vh;height:100dvh;
+    object-position:center;opacity:.25;
   }
   /* Selama leaving, .map tidak boleh memotong peta: kotak akhir gambar
-     meluber ke kiri .map (di 1024px selebar ~203px: gambar mulai x=224,
-     .map mulai x=427) dan ke bawah (mobile: dari strip 38vh ke viewport
-     penuh). Tanpa ini, kontur di strip kiri (desktop sempit) dan di bawah
+     meluber ke kiri .map selebar 5/12 vw (di 1440px selebar 600px, di
+     1024px ~427px) dan ke bawah (mobile: dari strip 38vh ke viewport
+     penuh). Tanpa ini, kontur di panel kiri (desktop) dan di bawah
      strip (mobile) hilang dari snapshot — pop-in saat berganti halaman.
      overflow bukan properti yang bisa beranimasi: perubahannya diskret
      saat kelas ditambah, tetapi saat itu img masih di kotak istirahat
@@ -239,19 +233,13 @@
     .map{order:-1;height:38vh;min-height:240px}
     .panel{border-right:0;border-top:1px solid var(--hairline);padding:28px 24px 24px}
     .card{margin:28px 0}
-    /* Layar sempit: background dashboard = cover + center di kotak viewport
-       dengan mask closest-side. Peta login dimorf ke kotak viewport penuh
-       (cover center, opacity .25, mask yang sama). Mask baru muncul di
-       akhir morf (delay .45s, diskret — mask-image tidak bisa beranimasi):
-       di opacity .25, kemunculannya nyaris tak terlihat, dan snapshot di
-       500ms sudah tepat sama dengan dashboard. */
-    body.leaving .map img{
-      left:0;top:0;width:100vw;height:100vh;height:100dvh;
-      object-position:center;opacity:.25;
-      -webkit-mask-image:radial-gradient(closest-side,#000 55%,transparent 98%);
-      mask-image:radial-gradient(closest-side,#000 55%,transparent 98%);
-      transition:left .45s cubic-bezier(.45,0,.2,1),top .45s cubic-bezier(.45,0,.2,1),width .45s cubic-bezier(.45,0,.2,1),height .45s cubic-bezier(.45,0,.2,1),opacity .45s ease,mask-image 0s linear .45s,-webkit-mask-image 0s linear .45s;
-    }
+    /* Layar sempit: akhir morf = aturan desktop, kecuali left: .map di
+       sini mulai di x=0 (satu kolom penuh), jadi left 0 — bukan
+       calc(-41.667vw). Transisi, object-position, opacity, dan ukuran
+       diwarisi dari aturan desktop di atas; tanpa mask, seperti
+       dashboard baru. Aturan .map (order -1, 38vh) di atas tetap
+       dibutuhkan untuk kotak istirahat. */
+    body.leaving .map img{left:0}
   }
   @media (prefers-reduced-motion:reduce){
     *{transition:none !important}
@@ -290,7 +278,7 @@
   </section>
 
   <figure class="map" aria-label="Peta topografi Kepulauan Sangihe">
-    <img src="/assets/login-sangihe-topografi-gelap-1600.webp" alt="Peta topografi gelap Kepulauan Sangihe" fetchpriority="high">
+    <img src="/assets/login-sangihe-topografi-gelap-3200.webp" alt="Peta topografi gelap Kepulauan Sangihe" fetchpriority="high">
     <figcaption>Kabupaten Kepulauan Sangihe</figcaption>
   </figure>
 </main>
@@ -346,7 +334,7 @@ form.addEventListener("submit", async function (e) {
       }
       /* CATATAN 4c — transisi keluar menuju dashboard: peta DIMORF ke
          kotak background dashboard yang persis sama (CSS body.leaving di
-         atas: posisi/skala/mask/opacity sama), formulir + caption memudar
+         atas: posisi/skala/opacity sama, tanpa mask), formulir + caption memudar
          keluar; dashboard melanjutkan dengan masuk-bertahap (flag
          wp-from-login sekali pakai, dibaca skrip inline index.html).
          Morf .45s selesai sebelum navigasi 500ms di sini, jadi snapshot
