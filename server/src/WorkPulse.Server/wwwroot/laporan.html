@@ -222,7 +222,8 @@
         <button class="range-btn" id="rangeMinggu" data-range="minggu">7 hari</button>
         <button class="range-btn" id="rangeBulan" data-range="bulan">30 hari</button>
       </div>
-      <input id="dateInput" type="date" class="date-input" title="Tanggal laporan">
+      <input id="dateInput" type="text" class="date-input" inputmode="numeric" autocomplete="off" placeholder="DD/MM/YYYY" aria-label="Tanggal laporan (DD/MM/YYYY)" title="Tanggal laporan — ketik DD/MM/YYYY">
+      <span id="dateError" class="date-error" role="alert" hidden>Format tanggal tidak valid — pakai DD/MM/YYYY, contoh 27/12/2026.</span>
       <select id="pcSelect" class="pc-select" title="Pilih PC / karyawan">
         <option value="semua" selected>Semua PC</option>
       </select>

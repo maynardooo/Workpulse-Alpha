@@ -84,7 +84,8 @@ try {
     <div class="crumb"><span class="crumb-path">Pages&nbsp;&nbsp;/&nbsp;&nbsp;Dashboard</span><h1>Denyut kantor hari ini.</h1><p class="sub">Status live per PC — diperbarui tiap 2 detik</p></div>
     <div class="top-actions">
       <div class="search"><span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg></span><input id="searchInput" type="text" placeholder="Cari PC"></div>
-      <input id="dateInput" type="date" class="date-input" title="Tanggal laporan">
+      <input id="dateInput" type="text" class="date-input" inputmode="numeric" autocomplete="off" placeholder="DD/MM/YYYY" aria-label="Tanggal laporan (DD/MM/YYYY)" title="Tanggal laporan — ketik DD/MM/YYYY">
+      <span id="dateError" class="date-error" role="alert" hidden>Format tanggal tidak valid — pakai DD/MM/YYYY, contoh 27/12/2026.</span>
       <select id="pcFilter" class="refresh-select" title="Filter PC">
         <option value="all">Semua PC</option>
       </select>
@@ -150,11 +151,12 @@ try {
         <div><div class="card-title">PC / Klien</div><div class="card-sub">Klik baris untuk melihat timeline · skor sama dengan Laporan</div></div>
         <span class="chip" id="clientsCount">0 PC</span>
       </div>
-      <div class="clients-cards" id="clientsCards"></div>
+      <div class="clients-warn" id="clientsWarn" hidden>Polling gagal — data PC di bawah mungkin sudah lama.</div>
+      <div class="clients-cards" id="clientsCards"><div class="skeleton skeleton-block"></div><div class="skeleton skeleton-line"></div></div>
       <button class="view-toggle" id="clientsViewToggle">Lihat sebagai tabel</button>
       <div class="tbl-wrap"><table class="tbl">
         <thead><tr><th>PC</th><th>IP</th><th>Status</th><th>Status live</th><th>Aktivitas terakhir</th><th>Aktif hari ini</th><th>Skor</th></tr></thead>
-        <tbody id="clientsBody"></tbody>
+        <tbody id="clientsBody"><tr><td colspan="7"><div class="skeleton skeleton-line"></div><div class="skeleton skeleton-line"></div></td></tr></tbody>
       </table></div>
     </div>
 

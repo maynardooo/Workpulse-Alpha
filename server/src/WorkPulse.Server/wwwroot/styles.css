@@ -98,30 +98,58 @@ body {
 a { color: inherit; text-decoration: none; }
 button, select, input { -webkit-tap-highlight-color: transparent; }
 
-/* ---------- Kontur Sangihe samar di belakang kartu (CATATAN 4b) ---------- */
+/* ---------- Kontur Sangihe di belakang kartu (CATATAN 4b, ITEM 4) ---------- */
 /* Varian "penuh" dari contoh animasi-perpindahan.html Ziko: gambar yang sama
    dengan login (assets/login-sangihe-topografi-gelap-1600.webp), 1100px,
-   pojok kanan atas, opacity .18, ditepikan oleh mask radial supaya garis
-   tidak pernah berada di bawah teks: mask closest-side membuat kontur hanya
-   terlihat di elips tengah halaman — judul (kiri atas), kaki halaman
-   (bawah), dan teks sidebar berada di luar elips itu, di atas kanvas bersih.
-   Kartu/panel sendiri berlatar surface-1 pekat, jadi teks dan angka di
-   dalamnya tidak pernah menyentuh garis. Sidebar berlatar surface-1 pekat
-   (z-index 2) sehingga copyright/teks kecilnya tetap di permukaan bersih.
+   pojok kanan atas. Kartu/panel berlatar surface-1 pekat, jadi teks dan
+   angka di dalamnya tidak pernah menyentuh garis. Sidebar berlatar
+   surface-1 pekat (z-index 2) sehingga copyright/teks kecilnya tetap di
+   permukaan bersih.
+   ITEM 4 (2026-12-27, Hoshino: "background konturnya mana"): kontur terlalu
+   samar. Yang diubah: opacity .18 -> .25 DAN mask dibuka. Mask lama
+   (closest-side, lingkaran tengah) membuat alpha mask ~0 di ruang kosong —
+   sekitar judul, celah panel, bawah grafik — sehingga kontur di sana tak
+   terlihat sama sekali. Mask baru elips 100% x 70% di 50%/40% (tengah agak
+   ke atas, lebih lebar daripada tinggi): alpha penuh di sabuk ruang kosong
+   itu, tetap meluruh ke arah kaki halaman (mask 0,27-0,40 di .foot, alpha
+   efektif ~0,07-0,10) dan sudut-sudut viewport. Alpha efektif di 1440x900:
+   sekitar judul 0 -> .247, celah panel .150 -> .250 (1,7x), bawah grafik
+   .028 -> .193 (6,8x) — jadi keterlihatan di ruang kosong naik jauh di atas
+   2x meski opacity-nya sendiri hanya 1,39x.
+   Kenapa opacity .25, bukan .36 (2x)? Gerbang kontras (skrip
+   ~/workspace/fix5-C/contrast-kontur.js, warna garis disampling dari piksel
+   webp): opacity maksimum yang menjaga ink-subtle >= 4,5:1 terhadap garis
+   terburuk zona topbar (#b8a88e) adalah 0,258; pada .36 ink-subtle jatuh ke
+   3,55:1. Batas ini mengikat karena di lebar <=1280px judul menimpa gambar
+   (tepi kiri gambar x=224 pada 1024px); pada 1440px judul aman karena tepi
+   kiri gambar x=640 sedangkan blok judul berakhir ~600px. Pada .25: kasus
+   terburuk ink-subtle 4,63:1, ink 9,32:1, ink-muted 7,07:1 — semua lolos AA;
+   ink-tertiary .foot tetap 4,42:1 pada latar tipikal (sudah di bawah AA di
+   kanvas polos sebelum perubahan — nilai token lama, bukan akibat kontur).
    Layar sempit (<=900px): gambar 1100px hampir seluruhnya di luar layar,
-   jadi dipakai cover tengah — tetap .18, tetap bermask. */
+   jadi dipakai cover tengah — TETAP bermask closest-side seperti semula:
+   pada cover, judul tepat di atas pusat gambar (yang padat garis terang),
+   dan closest-side menjaga alpha mask 0 di judul/kaki, jadi kontras judul
+   tidak berubah (ink 14,91:1, ink-subtle 7,40:1). Opacity .25 tetap berlaku
+   di sana (celah antar kartu di lingkaran tengah jadi lebih terang). */
 body::before {
   content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none;
   background-image: url("assets/login-sangihe-topografi-gelap-1600.webp");
   background-repeat: no-repeat;
   background-size: 1100px auto;
   background-position: right -300px top -200px;
-  opacity: .18;
-  -webkit-mask-image: radial-gradient(closest-side, #000 55%, transparent 98%);
-  mask-image: radial-gradient(closest-side, #000 55%, transparent 98%);
+  opacity: .25;
+  -webkit-mask-image: radial-gradient(ellipse 100% 70% at 50% 40%, #000 55%, transparent 98%);
+  mask-image: radial-gradient(ellipse 100% 70% at 50% 40%, #000 55%, transparent 98%);
 }
 @media (max-width: 900px) {
-  body::before { background-size: cover; background-position: center; }
+  body::before {
+    background-size: cover; background-position: center;
+    /* Mask TETAP closest-side di layar sempit (lihat komentar di atas):
+       melindungi judul/kaki yang pada cover berada di atas pusat gambar. */
+    -webkit-mask-image: radial-gradient(closest-side, #000 55%, transparent 98%);
+    mask-image: radial-gradient(closest-side, #000 55%, transparent 98%);
+  }
 }
 
 /* ---------- Sidebar ---------- */
@@ -235,7 +263,12 @@ body::before {
   height: 40px; background: var(--surface-2); border: 1px solid var(--hairline);
   border-radius: 6px; color: var(--text); font-size: 13px; padding: 0 12px; outline: none; font-family: inherit;
 }
-.date-input::-webkit-calendar-picker-indicator { filter: invert(1); cursor: pointer; }
+/* Pemilih tanggal kustom DD/MM/YYYY (item 2 fix5-B): lebar cukup untuk
+   10 karakter; keadaan error = border danger + pesan .date-error di
+   sebelah lapangan (token Sangihe, tanpa warna baru). */
+.date-input { width: 122px; }
+.date-input[aria-invalid="true"] { border-color: var(--danger); }
+.date-error { color: var(--status-shutdown-text); font-size: 12px; flex: 1 1 100%; }
 .refresh-select option { background: var(--raised); }
 .btn-export {
   height: 40px; background: var(--raised); border: 1px solid var(--hairline);
@@ -369,6 +402,11 @@ body::before {
 .pct-num { font-variant-numeric: tabular-nums; color: var(--text); font-weight: 500; }
 .title-cell { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .empty { text-align: center; color: var(--label); padding: 24px 0; font-size: 13px; }
+/* Peringatan polling gagal di panel PC (DESIGN.md §7.5): kuning, bukan
+   merah — data basi, bukan error fatal. Tombol Coba lagi tetap milik
+   banner server di atas halaman, tidak diduplikasi di sini. */
+.clients-warn { display: none; background: var(--status-idle-soft); border: 1px solid var(--status-idle); color: var(--status-idle-text); border-radius: 6px; padding: 8px 12px; font-size: 12px; margin-bottom: 12px; }
+.clients-warn:not([hidden]) { display: block; }
 /* Tanda status berbentuk huruf (dipakai feed + SEKARANG, app.js STATE_SHAPES):
    ● Aktif · ◐ Idle · ■ Terkunci · ◆ Tidur · ✕ Shutdown · △ Boot · ○ mati/diam. */
 .smark { display: inline-flex; align-items: center; justify-content: center; width: 14px; flex: 0 0 14px; font-size: 12px; line-height: 1; margin-top: 2px; }
@@ -469,7 +507,22 @@ html, body { overscroll-behavior-y: none; }
   .live-now-card { flex: 0 0 auto; margin-bottom: 16px; }
   .grid-row { flex: 1 1 auto; min-height: 0; margin-bottom: 16px; }
   .clients-card { display: flex; flex-direction: column; min-height: 0; }
-  .clients-card .tbl-wrap { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+  /* ITEM 1 (27 Des 2026): .tbl-wrap adalah SATU-SATUNYA penyerap susut di
+     kolom kiri — .hourly-card flex 0 0 auto, .clients-card flex 0 1 auto.
+     Bila isi kolom melebihi tinggi baris satu layar (viewport pendek;
+     susut mulai di bawah ~900px, tabel hilang di bawah ~835px), susut
+     mendarat seluruhnya di sini dan min-height: 0 membiarkannya runtuh ke
+     0px: header kartu tetap terlihat, tabel (termasuk thead + teks kosong)
+     hilang seluruhnya. Lantai 64px menjamin thead (~31px) + 1 baris (36px,
+     DESIGN.md) selalu terlihat; 64px TIDAK mengikat saat isi muat (isi
+     1 baris ~66px), jadi hitungan satu layar 1440×900 tidak berubah.
+     Kelebihan di bawah lantai jadi scroll .main (pengaman yang sudah
+     didokumentasikan di atas). */
+  .clients-card .tbl-wrap { flex: 1 1 auto; min-height: 64px; overflow-y: auto; }
+  /* Teks kosong di tabel PC dipadatkan supaya tetap terbaca saat tabel
+     tinggal setinggi lantai di atas: sel sudah punya padding 8px, jadi
+     padding 24px .empty di sini ganda. */
+  .clients-card .tbl .empty { padding: 12px 0; }
   .feed-card { display: flex; flex-direction: column; min-height: 0; }
   .feed { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
   .hourly-card { flex: 0 0 auto; }

@@ -21,7 +21,7 @@ const TZ = "Asia/Jakarta";
 const CAT = window.WorkPulseCategory;
 const $ = (id) => document.getElementById(id);
 const els = {
-  dateInput: $("dateInput"), pcSelect: $("pcSelect"),
+  dateInput: $("dateInput"), dateError: $("dateError"), pcSelect: $("pcSelect"),
   rangeHari: $("rangeHari"), rangeMinggu: $("rangeMinggu"), rangeBulan: $("rangeBulan"),
   rulesLine: $("rulesLine"), statusLine: $("statusLine"),
   scoreValue: $("scoreValue"), scoreBarFill: $("scoreBarFill"), scoreNote: $("scoreNote"),
@@ -62,7 +62,7 @@ function wibDate(d = new Date()) {
 }
 /* Tanggal TAMPIL selalu DD/MM/YYYY (WIB) — item 6 Ziko: format Amerika
    MM/DD/YYYY dilarang di semua teks tampilan. wibDate() tetap YYYY-MM-DD:
-   itu nilai API (?date=) + input type="date", bukan teks tampilan.
+   itu nilai API (?date=), bukan teks tampilan.
    fmtDateID: string "YYYY-MM-DD" -> "DD/MM/YYYY". fmtDateWib: Date ->
    "DD/MM/YYYY" WIB. Jam TIDAK diubah (tetap formatter id-ID yang ada). */
 function fmtDateWib(d) {
@@ -75,6 +75,58 @@ function fmtDateID(isoDate) {
   const d = new Date(isoDate);
   if (isNaN(d.getTime())) return String(isoDate);
   return fmtDateWib(d);
+}
+/* Pemilih tanggal KUSTOM DD/MM/YYYY (item 2 fix5-B) — sama seperti
+   Dashboard (app.js): kontrol tanggal bawaan browser menampilkan
+   MM/DD/YYYY di locale en-US Dell. Nilai API tetap ISO
+   (?date=YYYY-MM-DD, wibDate() tidak berubah). parseDateID:
+   "DD/MM/YYYY" -> "YYYY-MM-DD" atau null bila tidak valid (tanggal
+   kalender sungguhan: 31/02 ditolak, kabisat dihitung). Tanggal tidak
+   valid TIDAK PERNAH diam-diam diganti tanggal lain: commitDateInput()
+   menampilkan error dan tanggal yang sedang dimuat (state.date) tetap
+   berlaku. */
+function parseDateID(s) {
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(s == null ? "" : s).trim());
+  if (!m) return null;
+  const d = +m[1], mo = +m[2], y = +m[3];
+  if (y < 1 || mo < 1 || mo > 12 || d < 1) return null;
+  const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+  const dim = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo - 1];
+  if (d > dim) return null;
+  return y + "-" + String(mo).padStart(2, "0") + "-" + String(d).padStart(2, "0");
+}
+function setDateError(show) {
+  if (!els.dateError) return;
+  els.dateError.hidden = !show;
+  els.dateInput.setAttribute("aria-invalid", show ? "true" : "false");
+}
+/* Ketik: hanya angka + "/" yang dipertahankan; bila belum ada "/" dan
+   sudah >2 digit, "/" disisipkan otomatis ("27122026" -> "27/12/2026").
+   Yang mengetik "/" sendiri dibiarkan apa adanya ("7/12/2026" sah,
+   dinormalisasi saat commit). */
+function formatDateInput() {
+  let v = els.dateInput.value.replace(/[^\d/]/g, "").slice(0, 10);
+  if (!v.includes("/")) {
+    const d = v.replace(/\D/g, "").slice(0, 8);
+    if (d.length > 4) v = d.slice(0, 2) + "/" + d.slice(2, 4) + "/" + d.slice(4);
+    else if (d.length > 2) v = d.slice(0, 2) + "/" + d.slice(2);
+  }
+  if (v !== els.dateInput.value) els.dateInput.value = v;
+}
+/* Commit (Enter / change): valid -> tampil dinormalisasi + muat tanggal
+   itu (full, supaya kolom "Perubahan" ikut diperbarui); tidak valid ->
+   error yang jelas, teks salah dibiarkan, tanggal lama tetap dimuat.
+   Escape -> kembali ke tanggal yang sedang dimuat. */
+function commitDateInput() {
+  const iso = parseDateID(els.dateInput.value);
+  if (!iso) { setDateError(true); return; }
+  setDateError(false);
+  els.dateInput.value = fmtDateID(iso);
+  if (iso !== state.date) load();
+}
+function cancelDateInput() {
+  els.dateInput.value = fmtDateID(state.date || wibDate());
+  setDateError(false);
 }
 function wibTime(iso) {
   return new Intl.DateTimeFormat("id-ID", { timeZone: TZ, hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
@@ -269,7 +321,10 @@ async function load(opts) {
   // Saat rename sedang diketik, polling tidak boleh membangun ulang tabel.
   if (state.renaming && !full) return;
   state.loading = true;
-  const date = els.dateInput.value || wibDate();
+  // Nilai API tetap ISO: pemilih tanggal kustom menampilkan DD/MM/YYYY,
+  // parseDateID mengubahnya ke ISO; bila tidak valid, tanggal yang sedang
+  // dimuat (state.date) tetap dipakai — bukan tanggal lain.
+  const date = parseDateID(els.dateInput.value) || state.date || wibDate();
   state.date = date;
   state.days = daysInRange(state.range, date);
   state.prevDays = prevDaysFor(state.days);
@@ -470,12 +525,24 @@ function render() {
     : overallDelta > 0 ? "▲ " + overallDelta + "% dari periode sebelumnya · "
     : overallDelta < 0 ? "▼ " + Math.abs(overallDelta) + "% dari periode sebelumnya · "
     : "— 0% dari periode sebelumnya · ";
+  // Waktu produktif 0 -> teks keadaan kosong, bukan "0 dtk kerja".
+  const kerjaSec = s.kerja + s.pelatihan;
+  const prodSec = kerjaSec + s.rapat;
+  const prodText = prodSec > 0
+    ? fmtDur(kerjaSec) + " kerja + " + fmtDur(s.rapat) + " rapat"
+    : "belum ada waktu produktif tercatat";
   els.scoreNote.textContent = m.intervals === 0
     ? "Tidak ada interval pada rentang ini — skor tidak dihitung (bukan 0%)."
-    : deltaText + "dari " + fmtDur(m.totalTerekam) + " tercatat · " + fmtDur(s.kerja + s.pelatihan) + " kerja + " + fmtDur(s.rapat) +
-      " rapat dari " + fmtDur(m.workSeconds) + " jam kerja (" + state.days.length + " hari)";
-  els.statKerja.textContent = fmtDur(s.kerja + s.pelatihan);
-  els.statKerjaSub.textContent = s.pelatihan ? "termasuk pelatihan " + fmtDur(s.pelatihan) : "tidak ada pelatihan";
+    : deltaText + "dari " + fmtDur(m.totalTerekam) + " tercatat · " + prodText +
+      " dari " + fmtDur(m.workSeconds) + " jam kerja (" + state.days.length + " hari)";
+  // Kartu Kerja: nilai besar tetap angka bila ada waktu kerja; bila tidak
+  // ada waktu produktif sama sekali, nilai "—" + teks kosong di sub-baris
+  // (pola keadaan kosong yang sama dengan kartu lain: "—" + penjelasan).
+  // Bila rapat > 0 tapi kerja 0, nilai "0 dtk" tetap jujur — ada waktu
+  // produktif, hanya bukan di kartu Kerja.
+  els.statKerja.textContent = (kerjaSec === 0 && prodSec === 0) ? "—" : fmtDur(kerjaSec);
+  els.statKerjaSub.textContent = (kerjaSec === 0 && prodSec === 0) ? "belum ada waktu produktif tercatat"
+    : s.pelatihan ? "termasuk pelatihan " + fmtDur(s.pelatihan) : "tidak ada pelatihan";
   els.statRapat.textContent = fmtDur(s.rapat);
   els.statMedia.textContent = fmtDur(s.media);
   // Rapat/Media hanya tampil bila ada datanya (> 0); bila 0, kartunya
@@ -509,7 +576,7 @@ function render() {
   }
   if (busiest) {
     els.statHariTersibuk.textContent = new Intl.DateTimeFormat("id-ID", { timeZone: TZ, weekday: "long" }).format(new Date(busiest.day + "T12:00:00+07:00"));
-    els.statHariTersibukSub.textContent = fmtDateID(busiest.day) + " · " + fmtDur(busiest.sec) + " kerja";
+    els.statHariTersibukSub.textContent = fmtDateID(busiest.day) + " · " + (busiest.sec > 0 ? fmtDur(busiest.sec) + " kerja" : "belum ada waktu produktif tercatat");
   } else {
     els.statHariTersibuk.textContent = "—";
     els.statHariTersibukSub.textContent = "belum ada interval pada rentang ini";
@@ -1011,7 +1078,18 @@ function setRange(range) {
 els.rangeHari.addEventListener("click", () => setRange("hari"));
 els.rangeMinggu.addEventListener("click", () => setRange("minggu"));
 els.rangeBulan.addEventListener("click", () => setRange("bulan"));
-els.dateInput.addEventListener("change", () => load());
+els.dateInput.addEventListener("input", formatDateInput);
+els.dateInput.addEventListener("change", commitDateInput);
+els.dateInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { e.preventDefault(); commitDateInput(); }
+  else if (e.key === "Escape") { e.preventDefault(); cancelDateInput(); }
+});
+/* Kosong dihapus -> kembali ke tanggal yang sedang dimuat (bukan error
+   yang tertinggal di lapangan kosong); tanggal tidak valid yang masih
+   berisi teks tetap menampilkan error-nya sampai diperbaiki / Escape. */
+els.dateInput.addEventListener("blur", () => {
+  if (els.dateInput.value.trim() === "") cancelDateInput();
+});
 els.pcSelect.addEventListener("change", () => { state.pc = els.pcSelect.value; render(); });
 /* H-D2: tombol Keluar — POST /logout dengan header CSRF, lalu ke /login. */
 const btnLogout = $("btnLogout");
@@ -1035,7 +1113,7 @@ els.domainAddBtn.addEventListener("click", () => {
   saveRule("upsert", "domain", domain, els.domainCategory.value);
 });
 
-els.dateInput.value = wibDate();
+els.dateInput.value = fmtDateID(wibDate());
 load();
 /* Polling 2 detik (DESIGN §1): muat ulang ringan (periode berjalan saja);
    dilewati bila tab tersembunyi atau load sebelumnya masih berjalan

@@ -28,6 +28,7 @@ const els = {
   statTopApp: $("statTopApp"), statTopAppSub: $("statTopAppSub"),
   liveNow: $("liveNow"), liveNowBadge: $("liveNowBadge"),
   clientsBody: $("clientsBody"), clientsCount: $("clientsCount"),
+  clientsWarn: $("clientsWarn"),
   feed: $("feed"), feedSub: $("feedSub"), feedToggle: $("feedToggle"),
   hourlyChart: $("hourlyChart"), hourlyEmpty: $("hourlyEmpty"),
   hourlyNote: $("hourlyNote"), hourlyAlt: $("hourlyAlt"),
@@ -37,7 +38,7 @@ const els = {
   healthPill: $("healthPill"), footUpdated: $("footUpdated"), liveUpdated: $("liveUpdated"),
   statIssue: $("statIssue"), statIssueSub: $("statIssueSub"), btnRetry: $("btnRetry"),
   mockBanner: $("mockBanner"), searchInput: $("searchInput"),
-  dateInput: $("dateInput"), refreshSelect: $("refreshSelect"),
+  dateInput: $("dateInput"), dateError: $("dateError"), refreshSelect: $("refreshSelect"),
   pcFilter: $("pcFilter"), btnCsv: $("btnCsv"), btnPrint: $("btnPrint"),
 };
 
@@ -49,7 +50,7 @@ function wibDate(d = new Date()) {
 }
 /* Tanggal TAMPIL selalu DD/MM/YYYY (WIB) — item 6 Ziko: format Amerika
    MM/DD/YYYY dilarang di semua teks tampilan. wibDate() tetap YYYY-MM-DD:
-   itu nilai API (?date=) + input type="date", bukan teks tampilan.
+   itu nilai API (?date=), bukan teks tampilan.
    fmtDateID: string "YYYY-MM-DD" -> "DD/MM/YYYY". fmtDateWib: Date ->
    "DD/MM/YYYY" WIB. Jam TIDAK diubah (tetap formatter id-ID yang ada). */
 function fmtDateWib(d) {
@@ -62,6 +63,60 @@ function fmtDateID(isoDate) {
   const d = new Date(isoDate);
   if (isNaN(d.getTime())) return String(isoDate);
   return fmtDateWib(d);
+}
+/* Pemilih tanggal KUSTOM DD/MM/YYYY (item 2 fix5-B): kontrol tanggal
+   bawaan browser menampilkan MM/DD/YYYY di locale en-US Dell — itu
+   format kontrol browser, bukan dari JS, jadi tidak bisa diperbaiki
+   dari JS. Kontrol kustom ini menampilkan + menerima DD/MM/YYYY; nilai
+   API tetap ISO (?date=YYYY-MM-DD, wibDate() tidak berubah).
+   parseDateID: "DD/MM/YYYY" (1-2 digit hari/bulan diterima, lalu
+   dinormalisasi) -> "YYYY-MM-DD", atau null bila tidak valid — tanggal
+   kalender sungguhan (31/02 ditolak, kabisat dihitung), bukan sekadar
+   pola angka. Tanggal tidak valid TIDAK PERNAH diam-diam diganti
+   tanggal lain: commitDateInput() menampilkan error dan tanggal yang
+   sedang dimuat (state.date) tetap berlaku. */
+function parseDateID(s) {
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(s == null ? "" : s).trim());
+  if (!m) return null;
+  const d = +m[1], mo = +m[2], y = +m[3];
+  if (y < 1 || mo < 1 || mo > 12 || d < 1) return null;
+  const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+  const dim = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo - 1];
+  if (d > dim) return null;
+  return y + "-" + String(mo).padStart(2, "0") + "-" + String(d).padStart(2, "0");
+}
+function setDateError(show) {
+  if (!els.dateError) return;
+  els.dateError.hidden = !show;
+  els.dateInput.setAttribute("aria-invalid", show ? "true" : "false");
+}
+/* Ketik: hanya angka + "/" yang dipertahankan; bila belum ada "/" dan
+   sudah >2 digit, "/" disisipkan otomatis ("27122026" -> "27/12/2026").
+   Yang mengetik "/" sendiri dibiarkan apa adanya ("7/12/2026" sah,
+   dinormalisasi saat commit). */
+function formatDateInput() {
+  let v = els.dateInput.value.replace(/[^\d/]/g, "").slice(0, 10);
+  if (!v.includes("/")) {
+    const d = v.replace(/\D/g, "").slice(0, 8);
+    if (d.length > 4) v = d.slice(0, 2) + "/" + d.slice(2, 4) + "/" + d.slice(4);
+    else if (d.length > 2) v = d.slice(0, 2) + "/" + d.slice(2);
+  }
+  if (v !== els.dateInput.value) els.dateInput.value = v;
+}
+/* Commit (Enter / change): valid -> tampil dinormalisasi + muat tanggal
+   itu; tidak valid -> error yang jelas, teks salah dibiarkan supaya
+   pengguna melihat apa yang salah, tanggal lama tetap dimuat.
+   Escape -> kembali ke tanggal yang sedang dimuat. */
+function commitDateInput() {
+  const iso = parseDateID(els.dateInput.value);
+  if (!iso) { setDateError(true); return; }
+  setDateError(false);
+  els.dateInput.value = fmtDateID(iso);
+  if (iso !== state.date) load();
+}
+function cancelDateInput() {
+  els.dateInput.value = fmtDateID(state.date || wibDate());
+  setDateError(false);
 }
 function wibTime(iso) {
   return new Intl.DateTimeFormat("id-ID", { timeZone: TZ, hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
@@ -135,7 +190,10 @@ function setHealth(ok) {
   if (dot) { dot.textContent = ok ? "Server OK" : "Server tidak terjangkau"; dot.classList.toggle("down", !ok); }
 }
 async function load() {
-  const date = els.dateInput.value || wibDate();
+  // Nilai API tetap ISO: pemilih tanggal kustom menampilkan DD/MM/YYYY,
+  // parseDateID mengubahnya ke ISO; bila tidak valid, tanggal yang sedang
+  // dimuat (state.date) tetap dipakai — bukan tanggal lain.
+  const date = parseDateID(els.dateInput.value) || state.date || wibDate();
   state.date = date;
   // H-D2: ambil token CSRF sedini mungkin (bila 401 → alur login seperti
   // biasa, diurus fetchToken; gagal jaringan dibiarkan — POST nanti
@@ -194,14 +252,25 @@ function mergedClients() {
   // Discovery last_seen (kapan PC terakhir terlihat di LAN) disimpan terpisah
   // sebagai seen_last; last_seen tetap waktu upload terakhir dari /clients.
   // enrolled dipertahankan dari server (jangan ditimpa true untuk semua).
-  for (const d of state.discovered) map.set(d.client_id, { ...d, seen_last: d.last_seen, last_seen: null, hasData: false });
+  // ITEM 1: satu entri rusak (mis. tanpa client_id -> .slice melempar di
+  // bawah) tidak boleh mematikan seluruh render — entri itu dilewati +
+  // dicatat, entri lain tetap digabung.
+  for (const d of state.discovered) {
+    try {
+      if (!d || d.client_id == null || d.client_id === "") { console.warn("Entri discovery dilewati: tanpa client_id", d); continue; }
+      map.set(d.client_id, { ...d, seen_last: d.last_seen, last_seen: null, hasData: false });
+    } catch (e) { console.warn("Entri discovery dilewati:", d && d.client_id, e); }
+  }
   for (const c of state.clients) {
-    const cur = map.get(c.client_id) || { client_id: c.client_id, hostname: c.client_id.slice(0, 8), lan_ip: "—", version: "—", enrolled: true };
-    cur.last_seen = c.last_seen; cur.hasData = true; cur.status = c.status; cur.status_reason = c.status_reason;
-    // display_name datang dari /clients maupun /clients/discovered (keduanya
-    // membaca tabel yang sama); ambil yang tidak null.
-    if (c.display_name != null) cur.display_name = c.display_name;
-    map.set(c.client_id, cur);
+    try {
+      if (!c || c.client_id == null || c.client_id === "") { console.warn("Entri client dilewati: tanpa client_id", c); continue; }
+      const cur = map.get(c.client_id) || { client_id: c.client_id, hostname: c.client_id.slice(0, 8), lan_ip: "—", version: "—", enrolled: true };
+      cur.last_seen = c.last_seen; cur.hasData = true; cur.status = c.status; cur.status_reason = c.status_reason;
+      // display_name datang dari /clients maupun /clients/discovered (keduanya
+      // membaca tabel yang sama); ambil yang tidak null.
+      if (c.display_name != null) cur.display_name = c.display_name;
+      map.set(c.client_id, cur);
+    } catch (e) { console.warn("Entri client dilewati:", c && c.client_id, e); }
   }
   return [...map.values()];
 }
@@ -376,7 +445,9 @@ function render() {
   if (window.WorkPulseCategory && state.rules) {
     const mm = WorkPulseCategory.computeMetrics(rows, state.rules, {});
     const workSec = mm.seconds.kerja + mm.seconds.rapat + mm.seconds.pelatihan;
-    els.statActiveSub.innerHTML = "dari <b>" + fmtDur(totSec) + "</b> tercatat · <b>" + fmtDur(activeSec) + "</b> aktif, <b>" + fmtDur(workSec) + "</b> kerja · <a href=\"laporan.html\">Lihat di Produktivitas</a>";
+    // Waktu kerja 0 -> teks keadaan kosong, bukan "0 dtk kerja".
+    const workPart = workSec > 0 ? ", <b>" + fmtDur(workSec) + "</b> kerja" : " · belum ada waktu produktif tercatat";
+    els.statActiveSub.innerHTML = "dari <b>" + fmtDur(totSec) + "</b> tercatat · <b>" + fmtDur(activeSec) + "</b> aktif" + workPart + " · <a href=\"laporan.html\">Lihat di Produktivitas</a>";
   } else {
     els.statActiveSub.innerHTML = "dari <b>" + fmtDur(totSec) + "</b> tercatat";
   }
@@ -419,35 +490,45 @@ function render() {
     return '<span class="work-pill ' + cls + '">' + w + "</span>";
   }
   const liveRows = enrolledClients.map((c) => {
-    const l = state.live[c.client_id];
-    const host = effName(c);
-    const hostSub = hasAlias(c) ? '<div class="ft">' + esc(c.hostname) + "</div>" : "";
-    if (!isLiveFresh(l)) {
-      const h = healthOf(c);
-      /* Basi / PC diam (DESIGN.md §7): status abu + teks ink-tertiary
-         "terakhir melapor HH:MM:SS" — data lama tidak boleh terlihat live. */
-      const dot = h.status === "agent_issue" ? "#d9a514" : "#8a7a5f";
-      const lastSeen = lastActivityMs(c);
-      const lastSeenTxt = lastSeen ? "terakhir melapor " + wibTimeSec(new Date(lastSeen).toISOString()) : "belum pernah melapor";
-      return '<div class="live-now-row stale"><span class="smark" style="color:' + dot + '" aria-hidden="true">○</span>' +
-        '<div class="feed-body"><b>' + esc(host) + "</b> · " + esc(h.label) + hostSub +
-        '<div class="ft stale-note">' + esc(lastSeenTxt) + (h.reason ? " · " + esc(h.reason) : "") + "</div></div></div>";
+    try {
+      const l = state.live[c.client_id];
+      const host = effName(c);
+      const hostSub = hasAlias(c) ? '<div class="ft">' + esc(c.hostname) + "</div>" : "";
+      if (!isLiveFresh(l)) {
+        const h = healthOf(c);
+        /* Basi / PC diam (DESIGN.md §7): status abu + teks ink-tertiary
+           "terakhir melapor HH:MM:SS" — data lama tidak boleh terlihat live. */
+        const dot = h.status === "agent_issue" ? "#d9a514" : "#8a7a5f";
+        const lastSeen = lastActivityMs(c);
+        const lastSeenTxt = lastSeen ? "terakhir melapor " + wibTimeSec(new Date(lastSeen).toISOString()) : "belum pernah melapor";
+        return '<div class="live-now-row stale"><span class="smark" style="color:' + dot + '" aria-hidden="true">○</span>' +
+          '<div class="feed-body"><b>' + esc(host) + "</b> · " + esc(h.label) + hostSub +
+          '<div class="ft stale-note">' + esc(lastSeenTxt) + (h.reason ? " · " + esc(h.reason) : "") + "</div></div></div>";
+      }
+      const elapsed = fmtDur(Math.floor((Date.now() - new Date(l.since).getTime()) / 1000));
+      // Penanda live Bekerja / Non-produktif / Belum dikategorikan (Toshi 13:52).
+      // Hanya bila ada snapshot live segar; baris "tidak live" tidak dapat pill.
+      let workPill = "";
+      if (window.WorkPulseCategory && state.rules) {
+        const w = WorkPulseCategory.liveWorkStatus(l, state.rules);
+        const cls = w === "Bekerja" ? "working" : w === "Belum dikategorikan" ? "unknown" : "not-working";
+        workPill = ' <span class="work-pill ' + cls + '">' + w + "</span>";
+      }
+      return '<div class="live-now-row"><span class="smark" style="color:' + stateColor(l.state) + '" aria-hidden="true">' + stateShape(l.state) + "</span>" +
+        // DESIGN.md: judul jendela HANYA di tampilan detail — panel Sekarang
+        // (ringkasan) menampilkan nama aplikasi saja, tanpa judul.
+        '<div class="feed-body"><b>' + esc(host) + "</b>" + workPill + " · " + STATE_NAMES[l.state] + " · <b>" + esc(l.app || "—") + "</b>" + hostSub +
+        "</div>" +
+        '<span class="feed-time">sejak ' + wibTime(l.since) + "<br>" + elapsed + "</span></div>";
+    } catch (e) {
+      /* ITEM 1: satu snapshot live rusak (mis. updated_at segar tapi since
+         hilang -> wibTime melempar "Invalid time value") tidak boleh
+         mematikan seluruh render — baris ini diganti penanda jujur, PC
+         lain + panel PC di bawah tetap tampil. */
+      console.warn("Baris Sekarang dilewati:", c && c.client_id, e);
+      return '<div class="live-now-row stale"><span class="smark" style="color:#8a7a5f" aria-hidden="true">○</span>' +
+        '<div class="feed-body"><b>' + esc(effName(c)) + "</b> · Live tidak dapat ditampilkan</div></div>";
     }
-    const elapsed = fmtDur(Math.floor((Date.now() - new Date(l.since).getTime()) / 1000));
-    // Penanda live Bekerja / Non-produktif / Belum dikategorikan (Toshi 13:52).
-    // Hanya bila ada snapshot live segar; baris "tidak live" tidak dapat pill.
-    let workPill = "";
-    if (window.WorkPulseCategory && state.rules) {
-      const w = WorkPulseCategory.liveWorkStatus(l, state.rules);
-      const cls = w === "Bekerja" ? "working" : w === "Belum dikategorikan" ? "unknown" : "not-working";
-      workPill = ' <span class="work-pill ' + cls + '">' + w + "</span>";
-    }
-    return '<div class="live-now-row"><span class="smark" style="color:' + stateColor(l.state) + '" aria-hidden="true">' + stateShape(l.state) + "</span>" +
-      // DESIGN.md: judul jendela HANYA di tampilan detail — panel Sekarang
-      // (ringkasan) menampilkan nama aplikasi saja, tanpa judul.
-      '<div class="feed-body"><b>' + esc(host) + "</b>" + workPill + " · " + STATE_NAMES[l.state] + " · <b>" + esc(l.app || "—") + "</b>" + hostSub +
-      "</div>" +
-      '<span class="feed-time">sejak ' + wibTime(l.since) + "<br>" + elapsed + "</span></div>";
   }).join("");
   els.liveNow.innerHTML = liveRows || '<div class="empty">Belum ada data hari ini. PC akan muncul setelah agen pertama kali melapor.</div>';
   const anyLive = enrolledClients.some((c) => isLiveFresh(state.live[c.client_id]));
@@ -474,31 +555,50 @@ function render() {
   // tetap diperbarui (tidak berisi input).
   const shown = clients.filter((c) => !q || (effName(c) + " " + (c.hostname || "") + " " + (c.lan_ip || "")).toLowerCase().includes(q));
   els.clientsCount.textContent = clients.length + " PC";
+  /* Polling gagal (DESIGN.md §7.5): peringatan kuning di panel ini — data
+     yang tampil mungkin sudah lama. Banner + tombol Coba lagi tetap di
+     atas halaman. */
+  if (els.clientsWarn) els.clientsWarn.hidden = !state.pollFailed;
   const editingInTable = state.renaming && els.clientsBody.querySelector(".rename-input");
   if (!editingInTable) {
-    els.clientsBody.innerHTML = shown.length ? shown.map((c) => {
-      const s = clientStats(c);
-      // Kolom "Aktivitas terakhir": hanya nama aplikasi (DESIGN.md —
-      // judul jendela hanya di tampilan detail, bukan ringkasan).
-      const lastAct = s.last ? "<b>" + esc(s.last.app || "—") + "</b>" : "—";
-      return '<tr class="clickable' + (state.selected === c.client_id ? " selected" : "") + (state.filterPc === c.client_id ? " filtered" : "") + '" data-cid="' + esc(c.client_id) + '">' +
-        "<td>" + clientNameCell(c) + "</td><td>" + esc(c.lan_ip || "—") + "</td><td>" + s.status + "</td><td>" + liveWorkCell(c) + "</td><td>" + lastAct + "</td>" +
-        "<td>" + fmtDur(s.act) + '</td><td><span class="pct-num">' + (s.pct === null ? "—" : s.pct + "%") + "</span></td></tr>";
-    }).join("") : '<tr><td colspan="7"><div class="empty">' + (clients.length ? "Tidak ada PC yang cocok." : "Belum ada data hari ini. PC akan muncul setelah agen pertama kali melapor.") + "</div></td></tr>";
+    /* ITEM 1: satu baris PC rusak tidak boleh mematikan seluruh panel —
+       baris itu dilewati + dicatat, baris lain tetap tampil. Bila semua
+       baris gagal, tampilkan itu sebagai teks (bukan panel kosong). */
+    const tableRows = shown.map((c) => {
+      try {
+        const s = clientStats(c);
+        // Kolom "Aktivitas terakhir": hanya nama aplikasi (DESIGN.md —
+        // judul jendela hanya di tampilan detail, bukan ringkasan).
+        const lastAct = s.last ? "<b>" + esc(s.last.app || "—") + "</b>" : "—";
+        return '<tr class="clickable' + (state.selected === c.client_id ? " selected" : "") + (state.filterPc === c.client_id ? " filtered" : "") + '" data-cid="' + esc(c.client_id) + '">' +
+          "<td>" + clientNameCell(c) + "</td><td>" + esc(c.lan_ip || "—") + "</td><td>" + s.status + "</td><td>" + liveWorkCell(c) + "</td><td>" + lastAct + "</td>" +
+          "<td>" + fmtDur(s.act) + '</td><td><span class="pct-num">' + (s.pct === null ? "—" : s.pct + "%") + "</span></td></tr>";
+      } catch (e) {
+        console.warn("Baris PC dilewati:", c && c.client_id, e);
+        return "";
+      }
+    }).filter(Boolean);
+    els.clientsBody.innerHTML = tableRows.length ? tableRows.join("") : '<tr><td colspan="7"><div class="empty">' + (clients.length ? (shown.length ? "Sebagian data PC tidak dapat ditampilkan." : "Tidak ada PC yang cocok.") : "Belum ada data hari ini. PC akan muncul setelah agen pertama kali melapor.") + "</div></td></tr>";
     els.clientsBody.querySelectorAll("tr.clickable").forEach((tr) =>
       tr.addEventListener("click", () => { if (state.renaming) return; selectClient(tr.dataset.cid); }));
     wireRenameControls();
   }
   const cardsEl = $("clientsCards");
   if (cardsEl) {
-    cardsEl.innerHTML = shown.length ? shown.map((c) => {
-      const s = clientStats(c);
-      return '<div class="device-card' + (state.selected === c.client_id ? " selected" : "") + (state.filterPc === c.client_id ? " filtered" : "") + '" data-cid="' + esc(c.client_id) + '">' +
-        '<div class="dc-top"><b>' + esc(effName(c)) + "</b>" + s.status + '<span class="chev"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6" /></svg></span></div>' +
-        '<div class="dc-sub">' + (hasAlias(c) ? esc(c.hostname) + " · " : "") + esc(c.lan_ip || "—") + (s.last ? " · " + esc(s.last.app || "—") : "") + "</div>" +
-        '<div class="dc-meta"><span>Skor <b>' + (s.pct === null ? "—" : s.pct + "%") + "</b> · aktif hari ini " + fmtDur(s.act) + "</span></div>" +
-        "</div>";
-    }).join("") : '<div class="empty">' + (clients.length ? "Tidak ada PC yang cocok." : "Belum ada data hari ini. PC akan muncul setelah agen pertama kali melapor.") + "</div>";
+    const cardRows = shown.map((c) => {
+      try {
+        const s = clientStats(c);
+        return '<div class="device-card' + (state.selected === c.client_id ? " selected" : "") + (state.filterPc === c.client_id ? " filtered" : "") + '" data-cid="' + esc(c.client_id) + '">' +
+          '<div class="dc-top"><b>' + esc(effName(c)) + "</b>" + s.status + '<span class="chev"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6" /></svg></span></div>' +
+          '<div class="dc-sub">' + (hasAlias(c) ? esc(c.hostname) + " · " : "") + esc(c.lan_ip || "—") + (s.last ? " · " + esc(s.last.app || "—") : "") + "</div>" +
+          '<div class="dc-meta"><span>Skor <b>' + (s.pct === null ? "—" : s.pct + "%") + "</b> · aktif hari ini " + fmtDur(s.act) + "</span></div>" +
+          "</div>";
+      } catch (e) {
+        console.warn("Kartu PC dilewati:", c && c.client_id, e);
+        return "";
+      }
+    }).filter(Boolean);
+    cardsEl.innerHTML = cardRows.length ? cardRows.join("") : '<div class="empty">' + (clients.length ? (shown.length ? "Sebagian data PC tidak dapat ditampilkan." : "Tidak ada PC yang cocok.") : "Belum ada data hari ini. PC akan muncul setelah agen pertama kali melapor.") + "</div>";
     cardsEl.querySelectorAll(".device-card").forEach((el) =>
       el.addEventListener("click", () => { if (state.renaming) return; selectClient(el.dataset.cid); }));
   }
@@ -578,6 +678,45 @@ function hourlyMinutes(rows, dateStr) {
   }
   return perHour;
 }
+/* Jam tersibuk dari menit AKTIF saja (item 3a fix5-B) — definisi sama
+   dengan "Hari tersibuk" di Laporan: kerja+rapat+pelatihan. Jam dengan
+   menit TERCATAT terbanyak menyesatkan: 60 menit idle di 04:00 tampil
+   sebagai "tersibuk" padahal tidak ada yang bekerja. Interval dipotong
+   per batas jam seperti hourlyMinutes; grafik tetap menampilkan SEMUA
+   state — yang berubah hanya perhitungan + teks catatan ini.
+   Tanpa aturan/kategori (rules belum dimuat): tidak ada klaim jam
+   tersibuk sama sekali, bukan tebakan dari menit tercatat. */
+function activeMinutesByHour(rows, rules) {
+  const HOUR_MS = 3600000, WIB_MS = 7 * HOUR_MS;
+  const perHour = Array.from({ length: 24 }, () => 0);
+  const ACTIVE = { kerja: 1, rapat: 1, pelatihan: 1 };
+  for (const r of rows) {
+    const cat = window.WorkPulseCategory.categorize(r, rules).category;
+    if (!ACTIVE[cat]) continue;
+    let t = new Date(r.start).getTime();
+    const t1 = new Date(r.end).getTime();
+    if (isNaN(t) || isNaN(t1) || t1 <= t) continue;
+    while (t < t1) {
+      const hourStart = t - ((t + WIB_MS) % HOUR_MS);
+      const segEnd = Math.min(hourStart + HOUR_MS, t1);
+      if (wibDate(new Date(t)) === state.date) {
+        const h = Math.floor((t + WIB_MS) / HOUR_MS) % 24;
+        perHour[h] += (segEnd - t) / 60000;
+      }
+      t = segEnd;
+    }
+  }
+  return perHour;
+}
+function busyHourNote(rows) {
+  if (!window.WorkPulseCategory || !state.rules) return "";
+  let busyH = -1, busyMin = 0;
+  activeMinutesByHour(rows, state.rules).forEach((m, i) => {
+    if (m > busyMin) { busyMin = m; busyH = i; }
+  });
+  if (busyH < 0) return " · belum ada menit produktif tercatat hari ini";
+  return " · jam tersibuk " + String(busyH).padStart(2, "0") + ":00 (" + Math.round(busyMin) + " menit produktif)";
+}
 /* Grafik stacked bar per jam (pola yang sama dengan Laporan: ApexCharts
    lokal, animations mati supaya polling 2 detik tidak menganimasikan ulang
    grafik — DESIGN.md §6/§8 + prefers-reduced-motion). Bila tidak ada
@@ -596,14 +735,7 @@ function renderHourly(rows) {
     return;
   }
   if (els.hourlySub) els.hourlySub.textContent = "Menit tercatat per status, 00–24 WIB · " + fmtDateID(state.date);
-  // Jam tersibuk = jam dengan menit tercatat terbanyak (seri pertama bila seri).
-  let busyH = 0, busyMin = -1;
-  perHour.forEach((h, i) => {
-    const m = h.reduce((x, v) => x + v, 0);
-    if (m > busyMin) { busyMin = m; busyH = i; }
-  });
-  if (els.hourlyNote) els.hourlyNote.textContent = "Total tercatat " + fmtDur(Math.round(totalMin * 60)) +
-    " · jam tersibuk " + String(busyH).padStart(2, "0") + ":00 (" + Math.round(busyMin) + " menit)";
+  if (els.hourlyNote) els.hourlyNote.textContent = "Total tercatat " + fmtDur(Math.round(totalMin * 60)) + busyHourNote(rows);
   // Padanan tabel/teks untuk chart (DESIGN.md §6): menit per state per jam.
   if (els.hourlyAltBody) {
     els.hourlyAltBody.innerHTML = perHour.map((h, i) =>
@@ -824,7 +956,18 @@ if (viewToggle) viewToggle.addEventListener("click", () => {
   viewToggle.textContent = showTable ? "Lihat sebagai kartu" : "Lihat sebagai tabel";
 });
 els.refreshSelect.addEventListener("change", armTimer);
-els.dateInput.addEventListener("change", load);
+els.dateInput.addEventListener("input", formatDateInput);
+els.dateInput.addEventListener("change", commitDateInput);
+els.dateInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { e.preventDefault(); commitDateInput(); }
+  else if (e.key === "Escape") { e.preventDefault(); cancelDateInput(); }
+});
+/* Kosong dihapus -> kembali ke tanggal yang sedang dimuat (bukan error
+   yang tertinggal di lapangan kosong); tanggal tidak valid yang masih
+   berisi teks tetap menampilkan error-nya sampai diperbaiki / Escape. */
+els.dateInput.addEventListener("blur", () => {
+  if (els.dateInput.value.trim() === "") cancelDateInput();
+});
 if (els.pcFilter) els.pcFilter.addEventListener("change", () => { state.filterPc = els.pcFilter.value || "all"; render(); });
 if (els.feedToggle) els.feedToggle.addEventListener("click", () => { state.feedExpanded = !state.feedExpanded; render(); });
 if (els.btnCsv) els.btnCsv.addEventListener("click", downloadCsv);
@@ -852,6 +995,6 @@ document.querySelectorAll("[data-nav]").forEach((a) => a.addEventListener("click
     else window.scrollTo({ top: 0, behavior: "smooth" });
   }
 }));
-els.dateInput.value = wibDate();
+els.dateInput.value = fmtDateID(wibDate());
 load();
 armTimer();
