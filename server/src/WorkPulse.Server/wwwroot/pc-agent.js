@@ -303,6 +303,13 @@ async function refreshInner() {
     onPollError('Server tidak terjangkau — menampilkan data terakhir.');
     return;
   }
+  /* WP-DASH-001: 401 = sesi login tidak valid -> redirect ke /login
+     seperti app.js (apiFetch) dan laporan.js; jangan terjebak polling
+     401 tiap 2 detik dengan banner yang tidak pernah hilang. */
+  if (resp.status === 401) {
+    try { location.href = '/login'; } catch (e) { /* lingkungan tanpa location */ }
+    return;
+  }
   if (!resp.ok) {
     onPollError('Server menjawab HTTP ' + resp.status + ' — menampilkan data terakhir.');
     return;

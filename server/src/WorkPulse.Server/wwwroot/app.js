@@ -313,8 +313,13 @@ function categorizeInterval(r) {
   try {
     const cat = typeof window !== "undefined" ? window.WorkPulseCategory : null;
     if (cat && typeof cat.categorize === "function") {
-      const v = cat.categorize(r);
-      if (v) return String(v);
+      /* WP-DASH-003: categorize() mengembalikan OBJECT {category,label,
+         reason} — String(v) lama menghasilkan "[object Object]" di CSV.
+         Teruskan state.rules (tanpa rules semua jadi "Belum
+         dikategorikan") dan pakai .label, sama seperti laporan.js. */
+      const v = cat.categorize(r, state.rules);
+      if (v && v.label) return v.label;
+      if (v && v.category) return v.category;
     }
   } catch (e) { /* kategori gagal → fallback di bawah */ }
   return "Belum dikategorikan";
