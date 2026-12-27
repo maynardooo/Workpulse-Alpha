@@ -15,6 +15,15 @@
            UpgradeCode="325BCCD2-92C8-492B-9A4D-168FE9DDC837"
            Scope="perMachine">
 
+    <!-- Cabinet di-embed ke dalam MSI (EmbedCab="yes"). WAJIB — tanpa ini
+         WiX menambahkan MediaTemplate default dengan EmbedCab="no":
+         cabinet jadi file EKSTERNAL cab1.cab di samping MSI, tidak ikut
+         terunggah sebagai artifact CI, dan MSI hasil build tidak berisi
+         file sama sekali (artefak 1.0.42 hanya 120 KB, 0× cabinet —
+         run 52130717464). Dengan EmbedCab="yes", Media.Cabinet menjadi
+         "#cab1.cab" dan MSI berdiri sendiri (puluhan MB). -->
+    <MediaTemplate EmbedCab="yes" />
+
     <!-- Upgrade mayor: instalasi versi baru menggantikan versi lama.
          Downgrade (instal versi lebih lama di atas versi lebih baru) ditolak. -->
     <MajorUpgrade DowngradeErrorMessage="Versi WorkPulse yang lebih baru sudah terinstal." />
