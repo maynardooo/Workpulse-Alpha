@@ -129,11 +129,14 @@ jobs:
   # sama), retensi 90 hari. Lihat di Actions -> run ini -> Artifacts.
   #
   # Kontrak dengan authoring WiX (file di installer/WorkPulse.Installer/):
-  #   WorkPulse.Installer.wixproj (SDK 5.0.2, tidak masuk workpulse.sln),
-  #   Package.wxs / Service.wxs / Config.wxs, heat-exclude-exe.xsl, serta
-  #   ServiceFiles.wxs / AgentFiles.wxs yang di-generate langkah `heat`
-  #   di bawah. Job ini mengharapkan file-file itu sudah ada di repo
-  #   (dibuat pekerjaan authoring WiX); tanpa mereka, langkah heat/build
+  #   WorkPulse.Installer.wixproj (SDK 5.0.2, tidak masuk workpulse.sln;
+  #   berisi item HarvestDirectory + PackageReference WixToolset.Heat
+  #   5.0.2), Package.wxs / Service.wxs / Agent.wxs / Config.wxs,
+  #   heat-exclude-exe.xsl. Daftar file publish (grup ServiceFiles /
+  #   AgentFiles) di-generate Heat OTOMATIS saat `dotnet build` di bawah
+  #   — TIDAK ADA langkah heat terpisah: di WiX v4/v5 TIDAK ADA subcommand
+  #   `wix heat` (terbukti gagal WIX0118 di run 52120025790). Job ini
+  #   mengharapkan file-file itu sudah ada di repo; tanpa mereka, build
   #   gagal — itu sengaja, bukan untuk diakali di sini.
   # ---------------------------------------------------------------------------
   build-msi:
@@ -183,17 +186,9 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: dotnet publish src/WorkPulse.Agent -c Release -r win-x64 --self-contained -o installer/WorkPulse.Installer/publish/agent /p:Version=$env:VERSION /p:AssemblyVersion=$env:VERSION /p:FileVersion=$env:VERSION
 
-      - name: Install WiX 5.0.2
-        run: |
-          dotnet tool install --global wix --version 5.0.2
-          Add-Content -Path $env:GITHUB_PATH -Value "$env:USERPROFILE\.dotnet\tools"
-
-      - name: Heat Service
-        run: wix heat dir installer/WorkPulse.Installer/publish/service -cg ServiceFiles -dr INSTALLFOLDER -out installer/WorkPulse.Installer/ServiceFiles.wxs -t installer/WorkPulse.Installer/heat-exclude-exe.xsl
-
-      - name: Heat Agent
-        run: wix heat dir installer/WorkPulse.Installer/publish/agent -cg AgentFiles -dr AgentFolder -out installer/WorkPulse.Installer/AgentFiles.wxs -t installer/WorkPulse.Installer/heat-exclude-exe.xsl
-
+      # Build MSI — Heat (WixToolset.Heat, HarvestDirectory di .wixproj)
+      # jalan otomatis di dalam langkah ini; tidak ada langkah heat
+      # terpisah dan tidak perlu tool `wix` global.
       - name: Build MSI
         env:
           VERSION: ${{ steps.version.outputs.version }}

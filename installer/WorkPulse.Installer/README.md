@@ -33,7 +33,7 @@ deploy** (deploy-40 → `1.0.40`). Dipakai di tiga tempat sekaligus:
 
 | Tempat | Cara |
 |---|---|
-| `ProductVersion` MSI | `-p:WorkPulseVersion=1.0.N` saat `wix build` (lihat di bawah) |
+| `ProductVersion` MSI | `-p:WorkPulseVersion=1.0.N` saat `dotnet build` (lihat di bawah) |
 | `AssemblyVersion`/`FileVersion` kedua exe | stempel saat publish: `/p:Version=1.0.N /p:AssemblyVersion=1.0.N /p:FileVersion=1.0.N` |
 | `agent_version` di dashboard | mengalir otomatis dari versi assembly Service |
 
@@ -49,10 +49,12 @@ Job `build-msi` di `.github/workflows/ci.yml` (`windows-latest`):
 1. Publish Service + Agent self-contained `win-x64` dengan stempel versi
    ke `installer/WorkPulse.Installer/publish/service` dan
    `.../publish/agent`.
-2. Generate daftar file dengan `heat` (lihat "Catatan heat" di bawah).
-3. `wix build` dengan properti:
+2. `dotnet build` proyek ini dengan properti:
    `-p:WorkPulseVersion=1.0.N -p:PublishServiceDir=... -p:PublishAgentDir=...`
-4. Upload `.msi` sebagai artifact. MSI yang masuk Dell = MSI yang
+   — daftar file publish (grup `ServiceFiles`/`AgentFiles`) di-generate
+   Heat OTOMATIS di dalam build (item `HarvestDirectory` di `.wixproj`,
+   lihat "Catatan heat" di bawah). Tidak ada langkah heat terpisah.
+3. Upload `.msi` sebagai artifact. MSI yang masuk Dell = MSI yang
    dibangun CI dari commit bertag.
 
 ### Manual di Windows (fallback darurat)
@@ -66,10 +68,8 @@ dotnet publish src/WorkPulse.Agent -c Release -r win-x64 --self-contained `
   /p:Version=1.0.40 /p:AssemblyVersion=1.0.40 /p:FileVersion=1.0.40 `
   -o installer/WorkPulse.Installer/publish/agent
 
-dotnet tool install -g wix --version 5.0.2
-wix heat dir installer/WorkPulse.Installer/publish/service -cg ServiceFiles -dr INSTALLFOLDER -out installer/WorkPulse.Installer/ServiceFiles.wxs -t installer/WorkPulse.Installer/heat-exclude-exe.xsl
-wix heat dir installer/WorkPulse.Installer/publish/agent -cg AgentFiles -dr AgentFolder -out installer/WorkPulse.Installer/AgentFiles.wxs -t installer/WorkPulse.Installer/heat-exclude-exe.xsl
-
+# TIDAK perlu `dotnet tool install wix` dan TIDAK ADA perintah `wix heat`:
+# harvesting jalan otomatis di dalam `dotnet build` (HarvestDirectory).
 dotnet build installer/WorkPulse.Installer/WorkPulse.Installer.wixproj `
   -p:WorkPulseVersion=1.0.40 `
   -p:PublishServiceDir="$PWD\installer\WorkPulse.Installer\publish\service" `
@@ -95,18 +95,32 @@ dihapus, semua file di `C:\Program Files\WorkPulse\` dihapus **kecuali**
 
 ## Catatan heat
 
-- `ServiceFiles.wxs` dan `AgentFiles.wxs` adalah **file generate** —
-  dibuat ulang tiap build oleh `wix heat`, **jangan commit** (sudah
-  di-`.gitignore`). Publish self-contained berisi ratusan file; menulis
+- Daftar file publish (`ServiceFiles` / `AgentFiles`) di-generate Heat
+  OTOMATIS saat `dotnet build`, dari item `HarvestDirectory` di
+  `.wixproj` (paket `WixToolset.Heat` 5.0.2). File `.wxs` hasil generate
+  dibuat di `obj/` selama build dan **tidak di-commit** (entri
+  `ServiceFiles.wxs` / `AgentFiles.wxs` di `.gitignore` adalah
+  pengaman). Publish self-contained berisi ratusan file; menulis
   daftarnya dengan tangan pasti basi.
-- Transform `heat-exclude-exe.xsl` dipakai di **kedua** heat run: ia
-  menghapus Component yang berisi `WorkPulseService.exe` atau
-  `WorkPulseAgent.exe` dari output heat, karena kedua exe itu KeyPath di
-  komponen hand-authored (`Service.wxs` untuk Service; komponen Agent
-  hand-authored) dan satu file tidak boleh terdaftar di dua komponen.
-- `heat` dijalankan dengan `-cg`/`-dr` yang sesuai: Service → grup
-  `ServiceFiles`, direktori `INSTALLFOLDER`; Agent → grup `AgentFiles`,
-  direktori `AgentFolder`.
+- **Di WiX v4/v5 TIDAK ADA subcommand `wix heat`.** Perintah
+  `wix heat dir ...` gagal di CI dengan `WIX0118: Additional argument
+  'heat' was unexpected` (run 52120025790) — jangan kembalikan langkah
+  heat CLI. Heat v4/v5 hanya jalan sebagai task MSBuild lewat paket
+  `WixToolset.Heat` + `HarvestDirectory`.
+- Transform `heat-exclude-exe.xsl` dipakai di **kedua** harvest
+  (metadata `Transforms` di `HarvestDirectory`): ia menghapus Component
+  yang berisi `WorkPulseService.exe` atau `WorkPulseAgent.exe` dari
+  output heat, karena kedua exe itu KeyPath di komponen hand-authored
+  (`Service.wxs` untuk Service; `Agent.wxs` untuk Agent) dan satu file
+  tidak boleh terdaftar di dua komponen.
+- `HarvestDirectory` memakai `DirectoryRefId` yang sesuai: Service →
+  grup `ServiceFiles`, direktori `INSTALLFOLDER`; Agent → grup
+  `AgentFiles`, direktori `AgentFolder`. `SuppressRootDirectory=true`
+  WAJIB: tanpa ini heat membuat subdirektori `service/` / `agent/` di
+  bawah folder target, padahal file publish harus langsung di folder
+  itu. `PreprocessorVariable` membuat Source file hasil generate
+  memakai `$(var.PublishServiceDir)` / `$(var.PublishAgentDir)`, sama
+  seperti komponen hand-authored.
 
 ## Prosedur migrasi Dell (instalasi manual → MSI) — WAJIB
 

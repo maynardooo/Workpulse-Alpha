@@ -20,12 +20,14 @@
     <MajorUpgrade DowngradeErrorMessage="Versi WorkPulse yang lebih baru sudah terinstal." />
 
     <Feature Id="WorkPulseFeature" Title="WorkPulse" Level="1">
-      <!-- Komponen hand-authored: Service (Service.wxs) + config (Config.wxs). -->
+      <!-- Komponen hand-authored: Service (Service.wxs), Agent (Agent.wxs),
+           config (Config.wxs). -->
       <ComponentRef Id="ServiceComponent" />
+      <ComponentRef Id="AgentComponent" />
       <ComponentRef Id="ConfigComponent" />
       <ComponentRef Id="ProgramDataFolderComponent" />
-      <!-- File hasil publish, di-generate tiap build oleh `wix heat`
-           (ServiceFiles.wxs / AgentFiles.wxs — lihat README.md). -->
+      <!-- File hasil publish, di-generate tiap build oleh Heat via MSBuild
+           (HarvestDirectory di .wixproj — lihat README.md). -->
       <ComponentGroupRef Id="ServiceFiles" />
       <ComponentGroupRef Id="AgentFiles" />
     </Feature>

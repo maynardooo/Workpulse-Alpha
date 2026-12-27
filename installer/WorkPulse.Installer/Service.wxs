@@ -3,7 +3,7 @@
   WorkPulse — komponen Service (hand-authored).
 
   WorkPulseService.exe adalah KeyPath komponen ini dan TIDAK boleh muncul
-  di output `wix heat` — transform heat-exclude-exe.xsl menghapus
+  di output heat — transform heat-exclude-exe.xsl menghapus
   komponen exe dari ServiceFiles.wxs supaya file ini tidak terdaftar dua
   kali (duplikat KeyPath = error build / instalasi).
 -->
