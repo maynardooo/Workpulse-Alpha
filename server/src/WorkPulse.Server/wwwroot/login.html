@@ -43,6 +43,11 @@
   bobot 650/700 -> 600, toggle diposisikan terhadap wrapper input.
 -->
 <style>
+  /* @property: --mcx/--mcy harus terdaftar agar transisinya beranimasi
+     (tanpa registrasi, perubahan custom property bersifat diskret dan
+     mask melompat di awal morf). Firefox 128+, Chrome 85+. */
+  @property --mcx { syntax:"<length>"; inherits:false; initial-value:0px; }
+  @property --mcy { syntax:"<length>"; inherits:false; initial-value:0px; }
   :root{
     /* Fondasi Sangihe — frontmatter DESIGN-81dfc86b.md */
     --canvas:#171310;
@@ -156,7 +161,18 @@
   .map img{
     position:absolute;inset:0;width:100%;height:100%;
     object-fit:cover;object-position:50% 42%;
-    transition:transform .95s cubic-bezier(.45,0,.2,1),opacity .95s ease;
+    /* Nilai awal --mcx/--mcy: pusat mask layar (50vw,40vh) dalam koordinat
+       kotak img saat istirahat — lihat komentar transisi keluar di bawah. */
+    --mcx:8.333vw;--mcy:40vh;
+    /* Morf .45s (bukan .95s): harus selesai SEBELUM navigasi 500ms, supaya
+       snapshot halaman lama sudah berada di keadaan akhir (= background
+       dashboard). Yang dimorf: kotak (left/top/width/height), pusat mask
+       (--mcx/--mcy, terdaftar lewat @property agar beranimasi), opacity.
+       transform tidak dipakai lagi. Mask-image TIDAK masuk morf: ia bukan
+       properti yang bisa beranimasi — ia baru muncul di akhir morf
+       (delay .45s di bawah), saat opacity sudah .25, supaya tepi/sudut
+       peta tidak meredup seketika di opacity penuh (pop vignette). */
+    transition:left .45s cubic-bezier(.45,0,.2,1),top .45s cubic-bezier(.45,0,.2,1),width .45s cubic-bezier(.45,0,.2,1),height .45s cubic-bezier(.45,0,.2,1),--mcx .45s cubic-bezier(.45,0,.2,1),--mcy .45s cubic-bezier(.45,0,.2,1),opacity .45s ease,mask-image 0s linear .45s,-webkit-mask-image 0s linear .45s;
   }
   .map figcaption{
     position:absolute;left:24px;bottom:20px;
@@ -166,16 +182,51 @@
     border:1px solid var(--hairline-strong);
     transition:opacity .4s ease;
   }
-  /* ---------- transisi keluar menuju dashboard (CATATAN 4c) ---------- */
-  /* Mengikuti contoh transisi-login-dashboard.html Ziko: peta membesar
-     (scale 1.9) sambil bergeser dan memudar ke .16 — keadaan yang sama
-     dengan background samar dashboard — sementara formulir dan caption
-     memudar keluar (.45s/.4s). Navigasi terjadi 500ms setelah sukses
-     (lihat skrip di bawah); dashboard melanjutkan dengan masuk-bertahap
-     lewat flag wp-from-login. Tanpa animasi bila prefers-reduced-motion
-     (transisi dimatikan blok reduce di bawah + navigasi langsung). */
+  /* ---------- transisi keluar menuju dashboard (CATATAN 4c, diperbaiki) ---------- */
+  /* LOMPATAN KONTUR (diagnosis Ziko, pasca-deploy 35/36 — dibuktikan angka,
+     skrip ~/workspace/fix6/geometry-login-dashboard.js): keadaan akhir lama
+     — translate(30%,-32%) scale(1.9), opacity .16 — TIDAK sama dengan
+     background dashboard (body::before styles.css: 1100px, right -300px
+     top -200px, opacity .25). Pada 1440x900: skala akhir lama 1,069 vs
+     0,688 dashboard (1,55x), pusat (1272,162) vs (1190,350), opacity .16
+     vs .25. Mata menangkap lompatan itu saat halaman berganti.
+     PERBAIKAN: peta login DIMORF ke kotak background dashboard yang persis
+     sama — aset sama, kotak sama (left calc(58.333vw - 800px) relatif .map
+     = tepi kiri gambar dashboard vw-800; top -200px; 1100x1100 — aset
+     1600x1600, jadi 1100px auto = 1100x1100), skala sama (0,6875),
+     mask SAMA dalam ruang layar (elips 100vw x 70vh di pusat (50vw,40vh);
+     persentase dashboard 100%/70% adalah jari-jari terhadap kotak viewport
+     (1440x630 @1440x900), BUKAN setengahnya — dibuktikan angka kontras
+     deploy 36: mask ~1,0 di judul, 0,27-0,40 di kaki;
+     --mcx/--mcy bergerak supaya pusat mask di layar TETAP sementara
+     kotaknya bermorf: --mcx 8.333vw -> calc(800px - 50vw), --mcy 40vh ->
+     calc(40vh + 200px)), opacity sama (.25). Morf .45s, selesai sebelum
+     navigasi 500ms, jadi snapshot halaman lama = keadaan awal dashboard:
+     kontur tidak bergerak saat berganti halaman, hanya dissolve. Mask
+     baru muncul di akhir morf (delay .45s di transisi .map img — mask
+     tidak bisa beranimasi, dan bila muncul di awal, tepi peta meredup
+     seketika di opacity penuh).
+     Dashboard TIDAK perlu fade tambahan: background-nya sudah .25 sejak
+     cat pertama. Formulir dan caption memudar keluar (.45s/.4s) seperti
+     semula. Tanpa animasi bila prefers-reduced-motion (transisi dimatikan
+     blok reduce di bawah + navigasi langsung). */
   .card,.brand,.foot{transition:opacity .45s ease,transform .45s ease}
-  body.leaving .map img{transform:translate(30%,-32%) scale(1.9);opacity:.16}
+  body.leaving .map img{
+    left:calc(58.333vw - 800px);top:-200px;width:1100px;height:1100px;
+    transform:none;opacity:.25;
+    --mcx:calc(800px - 50vw);--mcy:calc(40vh + 200px);
+    -webkit-mask-image:radial-gradient(ellipse 100vw 70vh at var(--mcx) var(--mcy),#000 55%,transparent 98%);
+    mask-image:radial-gradient(ellipse 100vw 70vh at var(--mcx) var(--mcy),#000 55%,transparent 98%);
+  }
+  /* Selama leaving, .map tidak boleh memotong peta: kotak akhir gambar
+     meluber ke kiri .map (di 1024px selebar ~203px: gambar mulai x=224,
+     .map mulai x=427) dan ke bawah (mobile: dari strip 38vh ke viewport
+     penuh). Tanpa ini, kontur di strip kiri (desktop sempit) dan di bawah
+     strip (mobile) hilang dari snapshot — pop-in saat berganti halaman.
+     overflow bukan properti yang bisa beranimasi: perubahannya diskret
+     saat kelas ditambah, tetapi saat itu img masih di kotak istirahat
+     (di dalam .map), jadi tidak ada pop. */
+  body.leaving .map{overflow:visible}
   body.leaving .card{opacity:0;transform:translateX(-26px)}
   body.leaving .brand,body.leaving .foot{opacity:0}
   body.leaving .map figcaption{opacity:0}
@@ -183,11 +234,24 @@
   @media (min-width:1280px){
     .panel{padding:40px 56px}
   }
-  @media (max-width:860px){
+  @media (max-width:900px){
     .layout{grid-template-columns:1fr;grid-template-rows:auto 1fr}
     .map{order:-1;height:38vh;min-height:240px}
     .panel{border-right:0;border-top:1px solid var(--hairline);padding:28px 24px 24px}
     .card{margin:28px 0}
+    /* Layar sempit: background dashboard = cover + center di kotak viewport
+       dengan mask closest-side. Peta login dimorf ke kotak viewport penuh
+       (cover center, opacity .25, mask yang sama). Mask baru muncul di
+       akhir morf (delay .45s, diskret — mask-image tidak bisa beranimasi):
+       di opacity .25, kemunculannya nyaris tak terlihat, dan snapshot di
+       500ms sudah tepat sama dengan dashboard. */
+    body.leaving .map img{
+      left:0;top:0;width:100vw;height:100vh;height:100dvh;
+      object-position:center;opacity:.25;
+      -webkit-mask-image:radial-gradient(closest-side,#000 55%,transparent 98%);
+      mask-image:radial-gradient(closest-side,#000 55%,transparent 98%);
+      transition:left .45s cubic-bezier(.45,0,.2,1),top .45s cubic-bezier(.45,0,.2,1),width .45s cubic-bezier(.45,0,.2,1),height .45s cubic-bezier(.45,0,.2,1),opacity .45s ease,mask-image 0s linear .45s,-webkit-mask-image 0s linear .45s;
+    }
   }
   @media (prefers-reduced-motion:reduce){
     *{transition:none !important}
@@ -280,13 +344,15 @@ form.addEventListener("submit", async function (e) {
       if (!data || typeof data.csrfToken !== "string" || data.csrfToken === "") {
         console.warn("login: respons 200 tanpa csrfToken; mengandalkan cookie sesi + GET /csrf");
       }
-      /* CATATAN 4c — transisi keluar menuju dashboard (contoh
-         transisi-login-dashboard.html): peta membesar/memudar (CSS
-         body.leaving di atas), formulir + caption memudar keluar;
-         dashboard melanjutkan dengan masuk-bertahap (flag wp-from-login
-         sekali pakai, dibaca skrip inline index.html). Total ~1,1 dtk:
-         keluar 500ms di sini + masuk .5s bertahap di dashboard. Bila
-         pengguna meminta reduced motion: langsung pindah, tanpa animasi. */
+      /* CATATAN 4c — transisi keluar menuju dashboard: peta DIMORF ke
+         kotak background dashboard yang persis sama (CSS body.leaving di
+         atas: posisi/skala/mask/opacity sama), formulir + caption memudar
+         keluar; dashboard melanjutkan dengan masuk-bertahap (flag
+         wp-from-login sekali pakai, dibaca skrip inline index.html).
+         Morf .45s selesai sebelum navigasi 500ms di sini, jadi snapshot
+         halaman lama = keadaan awal dashboard. Total ~1,1 dtk: keluar
+         500ms di sini + masuk .5s bertahap di dashboard. Bila pengguna
+         meminta reduced motion: langsung pindah, tanpa animasi. */
       var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       if (!reduceMotion) {
         try { sessionStorage.setItem("wp-from-login", "1"); } catch (ignored) { /* tanpa flag: masuk biasa */ }
