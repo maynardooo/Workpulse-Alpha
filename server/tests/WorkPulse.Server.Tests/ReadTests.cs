@@ -3,6 +3,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using WorkPulse.Server.Models;
+using WorkPulse.Server.Services;
 using Xunit;
 
 namespace WorkPulse.Server.Tests;
@@ -83,11 +84,24 @@ public class ReadTests : IClassFixture<TestFixture>
     [Fact]
     public async Task Latest_ReturnsLastLine()
     {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd");
+        // Jendela gagal 00:00-07:00 WIB: tanggal UTC (kemarin) != tanggal WIB
+        // (hari ini). `/latest` memakai tanggal WIB (ReadEndpoints.cs:354),
+        // jadi tanggal route dan stempel baris harus WIB juga — dengan offset
+        // +07:00, karena GetLatestToday membandingkan string `start` dengan
+        // jendela WIB +07:00 (SqliteStorage.cs:317-332, komentar S6). Akhir
+        // baris = `now` (WIB) agar tidak melewati batas masa depan ingest
+        // (IngestEndpoint.cs:232, +5 mnt). Selisih durasi dipertahankan dari
+        // versi lama (11,703 dtk dan 23,297 dtk; toleransi 2 dtk).
+        var now = DateTimeOffset.UtcNow;
+        var today = JakartaTime.Today(now).ToString("yyyy-MM-dd");
+        var end2 = TimeZoneInfo.ConvertTime(now, JakartaTime.Zone);
+        var start2 = end2.AddSeconds(-23.297);
+        var end1 = start2;
+        var start1 = end1.AddSeconds(-11.703);
         var lines = new List<ActivityLine>
         {
-            MakeLine($"{today}T04:18:25.0000000+07:00", $"{today}T04:18:36.7030000+07:00", 11, "active_app", "chrome.exe", "First"),
-            MakeLine($"{today}T04:18:36.7030000+07:00", $"{today}T04:19:00.0000000+07:00", 23, "desktop_idle", "explorer.exe", "Second")
+            MakeLine(start1.ToString("O"), end1.ToString("O"), 11, "active_app", "chrome.exe", "First"),
+            MakeLine(start2.ToString("O"), end2.ToString("O"), 23, "desktop_idle", "explorer.exe", "Second")
         };
         var body = MakeEnvelope(lines);
         await _fixture.HttpClient.PostAsync($"/ingest/{_fixture.TestClientId}/activity/{today}",
