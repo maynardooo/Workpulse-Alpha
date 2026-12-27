@@ -211,7 +211,19 @@ PC) atau API admin (`POST /admin/tokens/rotate`, `/revoke`,
 `/reload`); simpan token baik-baik, jangan tulis di log/repo —
 token baru hanya ditampilkan sekali setelah rotasi.
 
-**1. Sisi server — terbitkan token** (prosedur `server/README.md`):
+**1. Sisi server — terbitkan token** (sejak Fase 3.2, lewat dashboard
+atau API admin; prosedur manual di bawah hanya darurat):
+
+- Dashboard: menu **Akun Admin** → Token enrollment PC → tombol
+  **Terbitkan token PC baru** (client_id baru dibangkitkan sebagai GUID).
+  Token ditampilkan sekali — salin sekarang.
+- API admin (butuh sesi admin + CSRF): `POST /admin/tokens/issue`
+  dengan body `{}` (GUID baru) atau `{"client_id": "<id>"}` — menjawab
+  201 `{client_id, token}`; client sudah terdaftar → 409 `WP-UPL-019`
+  (pakai rotasi, bukan issue ulang).
+
+Darurat (bila dashboard/API tidak bisa diakses), prosedur manual
+(`server/README.md`):
 
 ```bash
 CLIENT_ID=$(uuidgen | tr '[:upper:]' '[:lower:]')

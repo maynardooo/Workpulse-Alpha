@@ -14,8 +14,9 @@ namespace WorkPulse.Server.Auth;
 /// lewat <see cref="Rotate"/> (token lama langsung tidak berlaku), token
 /// dicabut lewat <see cref="Revoke"/>; keduanya menulis tokens.json secara
 /// atomik (file sementara + ganti nama) lalu memperbarui peta in-memory.
-/// <see cref="Reload"/> membaca ulang file dari disk — token yang ditambah
-/// manual tidak lagi butuh restart server (WP-UPL-018).
+/// <see cref="Register"/> (Fase 3.2) menerbitkan token untuk client BARU
+/// (duplikat ditolak); <see cref="Reload"/> membaca ulang file dari disk —
+/// token yang ditambah manual tidak lagi butuh restart server (WP-UPL-018).
 ///
 /// Catatan deploy: tokens.json HARUS di-mount read-write agar rotasi bisa
 /// menulis (README-deploy.md). Bila tulis gagal, rotasi/pencabutan dijawab
@@ -107,10 +108,7 @@ public sealed class TokenStore
     /// </summary>
     public string Rotate(string clientId)
     {
-        var tokenBytes = RandomNumberGenerator.GetBytes(32);
-        var token = Convert.ToHexString(tokenBytes).ToLowerInvariant();
-        var hashBytes = SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(token));
-        var hashHex = Convert.ToHexString(hashBytes).ToLowerInvariant();
+        var (token, hashHex) = GenerateToken();
 
         lock (_writeLock)
         {
@@ -127,6 +125,49 @@ public sealed class TokenStore
 
         _logger.LogInformation("Token client '{ClientId}' dirotasi (WP-UPL-019)", clientId);
         return token;
+    }
+
+    /// <summary>
+    /// Daftarkan client BARU dan terbitkan token pertamanya (Fase 3.2).
+    /// Mengembalikan token dalam bentuk plaintext — hanya ditampilkan
+    /// SEKALI ke admin; server hanya menyimpan hash-nya. Menulis
+    /// tokens.json dulu (atomik), baru menukar peta in-memory.
+    /// Melempar InvalidOperationException bila client sudah terdaftar
+    /// (jalurnya rotasi, bukan issue ulang) atau tulis file gagal
+    /// (IOException).
+    /// </summary>
+    public string Register(string clientId)
+    {
+        var (token, hashHex) = GenerateToken();
+
+        lock (_writeLock)
+        {
+            var hashes = new Dictionary<string, string>(_hashes, StringComparer.Ordinal);
+            if (hashes.ContainsKey(clientId))
+            {
+                throw new InvalidOperationException($"Client '{clientId}' sudah terdaftar — pakai rotasi untuk token baru.");
+            }
+
+            hashes[clientId] = hashHex;
+            Save(hashes);
+            _hashes = hashes;
+        }
+
+        _logger.LogInformation("Token client '{ClientId}' diterbitkan (WP-UPL-019)", clientId);
+        return token;
+    }
+
+    /// <summary>
+    /// Bangkitkan token acak 32 byte + hash SHA-256 hex-nya.
+    /// Dipakai Rotate dan Register (satu tempat, satu perilaku).
+    /// </summary>
+    private static (string Token, string HashHex) GenerateToken()
+    {
+        var tokenBytes = RandomNumberGenerator.GetBytes(32);
+        var token = Convert.ToHexString(tokenBytes).ToLowerInvariant();
+        var hashBytes = SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(token));
+        var hashHex = Convert.ToHexString(hashBytes).ToLowerInvariant();
+        return (token, hashHex);
     }
 
     /// <summary>

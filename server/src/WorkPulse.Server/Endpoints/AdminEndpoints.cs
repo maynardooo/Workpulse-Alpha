@@ -17,6 +17,8 @@ namespace WorkPulse.Server.Endpoints;
 ///   username?} — ganti password sendiri; sesi legacy (tanpa username)
 ///   memigrasi ke akun DB + mematikan login legacy (Fase 2.3).
 /// - GET /admin/tokens — daftar client_id ter-enroll.
+/// - POST /admin/tokens/issue {client_id?} — terbitkan token untuk
+///   client BARU (Fase 3.2); client_id kosong → GUID baru; duplikat → 409.
 /// - POST /admin/tokens/rotate {client_id} — token baru (ditampilkan
 ///   sekali), token lama langsung dicabut (M-O7).
 /// - POST /admin/tokens/revoke {client_id} — cabut token (M-O7).
@@ -215,6 +217,43 @@ public sealed class AdminEndpoints
             _logger.LogError(ex, "Rotasi token client '{ClientId}' gagal: tokens.json tidak bisa ditulis", clientId);
             return Results.Json(
                 new { error = "Token tidak bisa dirotasi: file token server tidak bisa ditulis.", code = "WP-UPL-019" },
+                statusCode: 500);
+        }
+    }
+
+    public async Task<IResult> IssueTokenAsync(HttpRequest request, CancellationToken cancellationToken)
+    {
+        // client_id opsional: kosong/tidak ada/body bukan JSON → server
+        // membangkitkan GUID baru (format yang sama dengan prosedur manual).
+        var clientId = await ReadClientIdAsync(request, cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(clientId))
+        {
+            clientId = Guid.NewGuid().ToString("D");
+        }
+        else
+        {
+            clientId = clientId.Trim();
+        }
+
+        try
+        {
+            // Token baru dikembalikan SEKALI di respons ini — sama seperti
+            // rotasi: admin harus menyalinnya sekarang.
+            var token = _tokenStore.Register(clientId);
+            return Results.Json(
+                new { client_id = clientId, token },
+                statusCode: 201);
+        }
+        catch (InvalidOperationException ex)
+        {
+            // Sudah terdaftar — rotasi adalah jalurnya (WP-UPL-019).
+            return Results.Json(new { error = ex.Message, code = "WP-UPL-019" }, statusCode: 409);
+        }
+        catch (IOException ex)
+        {
+            _logger.LogError(ex, "Penerbitan token client '{ClientId}' gagal: tokens.json tidak bisa ditulis", clientId);
+            return Results.Json(
+                new { error = "Token tidak bisa diterbitkan: file token server tidak bisa ditulis.", code = "WP-UPL-019" },
                 statusCode: 500);
         }
     }

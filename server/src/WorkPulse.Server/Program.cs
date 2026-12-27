@@ -364,6 +364,11 @@ public static class AppBuilder
             AdminEndpoints endpoints,
             CancellationToken ct) => await endpoints.RotateTokenAsync(request, ct));
 
+        app.MapPost("/admin/tokens/issue", async (
+            HttpRequest request,
+            AdminEndpoints endpoints,
+            CancellationToken ct) => await endpoints.IssueTokenAsync(request, ct));
+
         app.MapPost("/admin/tokens/revoke", async (
             HttpRequest request,
             AdminEndpoints endpoints,

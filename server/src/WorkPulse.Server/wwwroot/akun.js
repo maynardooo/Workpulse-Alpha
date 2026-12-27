@@ -6,6 +6,8 @@
      sukses mencabut sesi sendiri (requires_relogin) → ke /login.
    - POST /admin/accounts → buat akun baru (409 bila nama sudah ada).
    - GET /admin/tokens → daftar client terdaftar.
+   - POST /admin/tokens/issue → terbitkan token untuk PC baru (Fase 3.2;
+     client_id kosong → GUID baru; duplikat → 409).
    - POST /admin/tokens/rotate → token baru, ditampilkan SEKALI.
    - POST /admin/tokens/revoke → cabut token (client langsung ditolak).
    401 → sesi habis → ke /login. 403 CSRF → token dibuang, pesan jelas.
@@ -128,6 +130,22 @@
     }
   }
 
+  async function issueToken() {
+    var msg = $("akunTokenMsg");
+    setMsg(msg, "");
+    try {
+      // client_id kosong → server membangkitkan GUID baru.
+      var data = await api("/admin/tokens/issue", "POST", {});
+      $("akunNewTokenClient").textContent = data.client_id || "";
+      $("akunNewTokenValue").textContent = data.token || "";
+      $("akunNewToken").hidden = false;
+      setMsg(msg, "Token diterbitkan untuk " + (data.client_id || "") + " — salin sekarang, token ini tidak ditampilkan lagi.", true);
+      loadTokens();
+    } catch (e) {
+      setMsg(msg, "Penerbitan token gagal: " + e.message, false);
+    }
+  }
+
   /* ---- Ganti kata sandi ---- */
   var changeForm = $("akunChangeForm");
   if (changeForm) changeForm.addEventListener("submit", async function (e) {
@@ -167,6 +185,10 @@
       setMsg(msg, "Gagal membuat akun: " + err.message, false);
     }
   });
+
+  /* ---- Terbitkan token PC baru ---- */
+  var issueBtn = $("akunIssueToken");
+  if (issueBtn) issueBtn.addEventListener("click", function () { issueToken(); });
 
   /* ---- Salin token ---- */
   var copyBtn = $("akunCopyToken");
