@@ -137,6 +137,26 @@ public sealed class SqliteStorage : IDisposable
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL
             );
+
+            -- Indeks (M-S3, Fase 1.3): hanya untuk kolom yang dipakai query
+            -- live/laporan pada activity_lines. IF NOT EXISTS = idempotent:
+            -- berlaku untuk DB baru maupun DB lama saat konstruktor jalan.
+            -- Timeline/latest TIDAK butuh indeks baru: sudah dilayani
+            -- autoindex UNIQUE (client_id, start, ...) — EXPLAIN QUERY
+            -- PLAN menunjukkan SEARCH, bukan SCAN.
+            -- idx_activity_app_end_client_title: FillSampleTitles
+            -- (WHERE app = ? [+ client_id = ?] ORDER BY end DESC LIMIT 3).
+            -- Sebelumnya SCAN + 2 temp B-tree (18-63 ms @270rb baris);
+            -- sesudahnya SEARCH via covering index, <1 ms.
+            CREATE INDEX IF NOT EXISTS idx_activity_app_end_client_title
+                ON activity_lines (app, end, client_id, title);
+            -- idx_activity_app_agg: inventaris (GROUP BY app / GROUP BY
+            -- client_id, app + SUM(dur), MAX(end), COUNT(DISTINCT
+            -- client_id)). Covering index: scan indeks saja tanpa sentuh
+            -- tabel, tanpa temp B-tree untuk GROUP BY (212-351 ms ->
+            -- 62-68 ms @270rb baris).
+            CREATE INDEX IF NOT EXISTS idx_activity_app_agg
+                ON activity_lines (app, client_id, dur, end);
         ";
         cmd.ExecuteNonQuery();
     }
