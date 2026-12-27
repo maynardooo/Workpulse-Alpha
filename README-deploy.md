@@ -39,10 +39,13 @@ installer **MSI v2 dari nol** (keputusan 0.6, Fase 3.1 — belum ada, lihat
 ## Login admin
 
 Server **menolak start** (fail-closed) bila hash kata sandi admin tidak
-diset atau tidak valid (`AdminAuth.cs:26,33,58`, `Program.cs:62`).
+diset atau tidak valid (`AdminAuth.cs:63`, `Program.cs:70`).
 Kata sandi admin **tidak disimpan** — server hanya membaca SHA-256 hex
 (64 karakter hex) dari env var dan membandingkannya dengan
-`FixedTimeEquals`.
+`FixedTimeEquals`. Sejak Fase 2.3, akun admin juga bisa memakai hash
+ber-salt PBKDF2 yang disimpan di tabel SQLite `admin_accounts`
+(`Auth/AdminAccounts.cs`); hash env lama tetap bisa login sampai admin
+mengganti kata sandi lewat dashboard (lihat "Ganti kata sandi" di bawah).
 
 **Membuat hash:**
 
@@ -65,15 +68,22 @@ atau chat.
   `LoginEndpoints.cs:60-68`).
 - POST yang mengubah state wajib header `X-CSRF-Token` (token CSRF per
   sesi, diambil dari `GET /csrf`); token salah/hilang → 403
-  (`AdminAuth.cs:283`).
+  (`AdminAuth.cs:336`).
 - Logout: `POST /logout` (butuh CSRF) mencabut sesi di sisi server.
 - Cookie `Secure` default **mati** — hanya nyalakan bila sudah ada TLS
   di depan server; di HTTP polos cookie Secure tidak pernah dikirim
   browser sehingga login mustahil (`Program.cs:69-81`).
-- **Ganti kata sandi saat ini:** belum ada UI-nya (fitur ganti password +
-  buat akun baru di dashboard adalah Fase 2.9). Caranya: set hash baru
-  di env var lalu restart container. Kata sandi yang sudah dibagikan
-  di chat harus diganti (audit M-S4).
+- **Ganti kata sandi / buat akun (Fase 2.9, selesai):** di dashboard,
+  menu **Akun Admin** — form ganti kata sandi (kata sandi lama wajib
+  benar; sukses → hash baru PBKDF2 ber-salt disimpan, login kata sandi
+  env lama **dimatikan**, dan sesi sendiri dicabut sehingga harus login
+  ulang) dan form buat akun baru (nama 3–64 karakter, kata sandi min.
+  8 karakter; akun baru langsung bisa login dengan namanya). Akun
+  terdaftar terlihat di halaman yang sama (tanpa hash). **Pemulihan
+  bila terkunci:** hapus kunci `admin.legacy_disabled` dari tabel
+  `productivity_settings` di SQLite lalu restart container — login
+  kata sandi env aktif kembali. Kata sandi yang sudah dibagikan di
+  chat harus diganti (audit M-S4).
 
 ## Build & tes (sebelum deploy)
 
@@ -144,7 +154,7 @@ services:
       # WORKPULSE_COOKIE_SECURE: "false"  # hanya "true" bila sudah ada TLS
     volumes:
       - ./data:/data
-      - ./tokens.json:/data/tokens.json:ro
+      - ./tokens.json:/data/tokens.json
     restart: unless-stopped
 ```
 
@@ -154,9 +164,11 @@ Catatan:
   port diabaikan; HTTP didengar di 5199 karena
   `ASPNETCORE_URLS=http://+:5199`. Tanpa host networking, discovery
   UDP tidak jalan (server tetap jalan, tapi tidak menemukan PC baru).
-- `tokens.json` di-mount **read-only** (`:ro`): server hanya membaca
-  file ini sekali saat start (tidak ada reload, tidak pernah menulis),
-  jadi mount read-only aman (`TokenStore.cs`).
+- `tokens.json` di-mount **read-write** (tanpa `:ro`) sejak Fase 2.4:
+  rotasi/pencabutan token dari dashboard **menulis** file ini (tulis
+  atomik temp→rename, `TokenStore.cs`). Bila di-mount `:ro`, rotasi
+  gagal 500 (WP-UPL-019) — reload dan login client lama tetap jalan.
+  Pastikan file bisa ditulis user container (lihat "Backup & restore").
 - Rahasia (hash admin, token client) tidak masuk image/repo — hanya
   lewat env var / file yang di-mount.
 
@@ -164,7 +176,7 @@ Catatan:
 
 | Variabel | Default | Keterangan (sumber) |
 |---|---|---|
-| `WORKPULSE_ADMIN_PASSWORD_HASH` | — (wajib) | SHA-256 hex 64 karakter dari kata sandi admin; kosong/tidak valid → server menolak start (`AdminAuth.cs:26,58`) |
+| `WORKPULSE_ADMIN_PASSWORD_HASH` | — (wajib) | SHA-256 hex 64 karakter dari kata sandi admin; kosong/tidak valid → server menolak start (`AdminAuth.cs:63`). Hash ini adalah login legacy — tetap berlaku sampai admin mengganti kata sandi lewat dashboard (Fase 2.3/2.9), setelah itu hanya akun ber-hash PBKDF2 yang bisa login |
 | `WORKPULSE_DATA_ROOT` | `./data` | Folder data (JSONL + SQLite) (`Program.cs:11`) |
 | `WORKPULSE_TOKENS_FILE` | `<data_root>/tokens.json` | Peta client_id → hash token SHA-256 (`Program.cs:12`) |
 | `WORKPULSE_DISCOVERY_PORT` | `5198` | Port UDP listener discovery LAN (`Program.cs:98`) |
@@ -193,8 +205,11 @@ verifikasi file yang disajikan harus dengan sesi login.
 ## Enrollment client baru
 
 Dua langkah — sisi server dulu, lalu sisi client. Token client
-**tidak punya masa berlaku** dan **belum bisa dirotasi** (rotasi token
-adalah Fase 2.4); simpan token baik-baik, jangan tulis di log/repo.
+**tidak punya masa berlaku**. Rotasi dan pencabutan token tersedia
+sejak Fase 2.4 lewat dashboard (menu **Akun Admin** → Token enrollment
+PC) atau API admin (`POST /admin/tokens/rotate`, `/revoke`,
+`/reload`); simpan token baik-baik, jangan tulis di log/repo —
+token baru hanya ditampilkan sekali setelah rotasi.
 
 **1. Sisi server — terbitkan token** (prosedur `server/README.md`):
 
@@ -209,8 +224,10 @@ Server hanya menyimpan **hash** SHA-256 token, bukan tokennya
 (`TokenStore.cs`). `tokens.json` yang hilang = semua client 401
 diam-diam; yang korup = semua endpoint 500 sejak request pertama
 (WP-DB-001, lihat `docs/ERROR-CODES.md`). Validasi file sebelum
-deploy (JSON object, semua value string). Setelah menambah entri,
-restart container (tidak ada reload token).
+deploy (JSON object, semua value string). Setelah menambah entri
+manual, muat ulang tanpa restart lewat dashboard (Akun Admin) atau
+`POST /admin/tokens/reload` (butuh sesi admin + CSRF); entri yang
+tidak valid dilewati dengan LogWarning, bukan gagal total.
 
 Aturan reinstall: PC yang di-install ulang mendapat `client_id` baru —
 histori lama tidak ikut pindah.
@@ -347,8 +364,10 @@ curl http://<server-restore>:5199/health    # 200
 curl http://<server-restore>:5199/clients   # menampilkan PC (login dulu)
 ```
 
-File token **tidak perlu chown**: `tokens.json` di-mount read-only
-(`:ro`) ke container, jadi kepemilikannya di host tidak berpengaruh.
+File token **harus bisa ditulis user container** (UID 999 sejak Fase
+2.4 — rotasi menulis `tokens.json`): samakan kepemilikannya dengan
+data (`sudo chown 999:999 <dir-restore>/tokens.json`) atau rotasi
+gagal 500 (WP-UPL-019).
 Setelah restore terbukti, barulah arahkan compose live ke data hasil
 restore (atau salin kembali dengan `cp -a` + `chown` yang sama).
 
@@ -402,14 +421,18 @@ menyatakan selesai (plan §9.6):
 
 - **MSI v2 dari nol** (Fase 3.1, keputusan 0.6) — instalasi saat ini
   publish-flat + `sc.exe create`; tidak ada code signing.
-- **Rotasi token enrollment** (Fase 2.4) + pencabutan token.
+- **Rotasi token enrollment** (Fase 2.4, selesai) + pencabutan token +
+  reload tanpa restart.
 - **Backup terjadwal + restore otomatis** (Fase 4.3); **sweep retensi
   90 hari** (Fase 1.4); **HEALTHCHECK** di Dockerfile (Fase 4.2);
   **tag image per-deploy** yang formal (Fase 4.1);
   **`docker-compose.yml` masuk repo** (Fase 4.5).
 - **Update Agent jarak jauh dari server** (Fase 3.3).
-- **Ganti password / buat akun admin di dashboard** (Fase 2.9).
-- **Rate limit ingest + live** (Fase 2.2; saat ini hanya login).
+- **Ganti password / buat akun admin di dashboard** (Fase 2.9,
+  selesai): menu Akun Admin, hash PBKDF2 ber-salt (Fase 2.3).
+- **Rate limit ingest + live** (Fase 2.2, selesai): ingest 60/menit/
+  client, live 120/menit/client, gabungan 600/menit/IP → 429
+  (WP-AUTH-009).
 - **TLS**: diputuskan tanpa TLS, batas LAN/Tailscale tertulis
   (keputusan 0.5) — jangan expose server ke internet.
 
