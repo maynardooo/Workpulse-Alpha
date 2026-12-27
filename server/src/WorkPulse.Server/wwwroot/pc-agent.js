@@ -181,8 +181,17 @@ function el(tag, cls, text) {
   if (text !== undefined && text !== null) n.textContent = text;
   return n;
 }
+/* Nama efektif PC (revisi layout final 2026-12-28, butir 7): PC tanpa
+   nama tampil "PC belum bernama", bukan ID 8 karakter. Hostname sintetis
+   (8 karakter pertama client_id, dipasang merge saat PC belum ditemukan
+   discovery) dianggap TIDAK ADA nama. */
 function displayName(row) {
-  return row.display_name || row.hostname || row.client_id;
+  if (row.display_name && String(row.display_name).trim() !== "") return String(row.display_name).trim();
+  var h = row.hostname;
+  var synthetic = typeof h === "string" && h !== "" &&
+    typeof row.client_id === "string" && h === row.client_id.slice(0, 8);
+  if (typeof h === "string" && h !== "" && !synthetic) return h;
+  return "PC belum bernama";
 }
 
 /* ---------- Status tiga arah (aturan 4) ---------- */
@@ -245,16 +254,26 @@ function scoreOf(clientId) {
 function renderKpis() {
   const enrolled = rows.filter((r) => r.enrolled);
   const statuses = enrolled.map((r) => ({ r, s: pcStatusOf(r) }));
-  // Agent aktif = snapshot live diperbarui dalam 1 menit terakhir.
-  const activeLive = enrolled.filter((r) => {
-    const l = live[r.client_id];
-    return !!l && !!l.updated_at && Date.now() - new Date(l.updated_at).getTime() < 60 * 1000;
-  }).length;
+  /* Hitungan SALING EKSKLUSIF (revisi layout final 2026-12-28, butir 3 —
+     MENGUBAH keputusan hitungan independen sebelumnya, total 4 untuk 3 PC
+     sudah tidak berlaku). Setiap PC terdaftar masuk TEPAT SATU bucket,
+     karena pcStatusOf() memberi tepat satu key per PC (aturan prioritas,
+     sesuai urutan di pcStatusOf): aktif bila snapshot live segar berisi
+     state 2, atau state 1 yang baru <=30 menit, atau interval terakhir
+     hari ini state 2 (dalam jendela online 3 menit); idle bila state 1
+     sudah >30 menit atau interval terakhir hari ini state 1; mati/
+     terkunci bila tidak ada keduanya. PC belum terdaftar tidak dihitung.
+     Jadi aktif + idle + mati = jumlah PC terdaftar. "Perlu pembaruan"
+     dimensi terpisah (versi agent), bukan bagian partisi ini.
+     Label "Agent aktif" dipertahankan (prototipe pc-agent-9a9374fb.html:
+     bucket pertama bernama "Agent aktif", 18+2+1=21=total); sub "heartbeat
+     kurang dari 1 menit" juga dipertahankan sesuai prototipe. */
+  const activeCount = statuses.filter((x) => x.s.key === "active").length;
   const idleCount = statuses.filter((x) => x.s.key === "idle").length;
   const offList = statuses.filter((x) => x.s.key === "off");
   const updates = rows.filter((r) => needsUpdate(r));
 
-  $("kpiAgentActive").textContent = String(activeLive);
+  $("kpiAgentActive").textContent = String(activeCount);
   $("kpiIdle").textContent = String(idleCount);
   $("kpiOff").textContent = String(offList.length);
   if (!offList.length) {

@@ -354,12 +354,19 @@
      di-trim server); bila tidak, hostname; bila tidak ada keduanya,
      client_id. Alias kosong / hanya spasi dianggap tidak ada — alias
      TIDAK PERNAH mengganti hostname asli, hanya menampilkannya. */
+  /* Nama efektif PC (revisi layout final 2026-12-28, butir 7): PC tanpa
+     nama tampil "PC belum bernama", bukan ID 8 karakter. Hostname sintetis
+     (8 karakter pertama client_id, dipasang merge saat PC belum ditemukan
+     discovery) dianggap TIDAK ADA nama — sama seperti tanpa hostname. */
   function displayNameOf(c) {
     if (!c) return "";
     var d = c.display_name;
     if (typeof d === "string" && d.trim() !== "") return d.trim();
-    if (typeof c.hostname === "string" && c.hostname !== "") return c.hostname;
-    return typeof c.client_id === "string" ? c.client_id : "";
+    var h = c.hostname;
+    var synthetic = typeof h === "string" && h !== "" &&
+      typeof c.client_id === "string" && h === c.client_id.slice(0, 8);
+    if (typeof h === "string" && h !== "" && !synthetic) return h;
+    return "PC belum bernama";
   }
 
   var api = { categorize: categorize, computeMetrics: computeMetrics, liveWorkStatus: liveWorkStatus, effectiveName: displayNameOf, displayNameOf: displayNameOf, DEFAULT_LABELS: DEFAULT_LABELS };

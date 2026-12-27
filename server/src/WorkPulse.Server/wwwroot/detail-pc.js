@@ -226,7 +226,14 @@ function mergedClients() {
 function effName(c) {
   if (!c) return "";
   if (CAT && typeof CAT.displayNameOf === "function") return CAT.displayNameOf(c);
-  return c.display_name || c.hostname || c.client_id || "";
+  /* Butir 7: hostname sintetis (8 karakter pertama client_id) bukan nama —
+     PC tanpa nama tampil "PC belum bernama". */
+  if (typeof c.display_name === "string" && c.display_name.trim() !== "") return c.display_name.trim();
+  var h = c.hostname;
+  var synthetic = typeof h === "string" && h !== "" &&
+    typeof c.client_id === "string" && h === c.client_id.slice(0, 8);
+  if (typeof h === "string" && h !== "" && !synthetic) return h;
+  return "PC belum bernama";
 }
 function showFormMsg(text, isError) {
   els.formMsg.hidden = !text;

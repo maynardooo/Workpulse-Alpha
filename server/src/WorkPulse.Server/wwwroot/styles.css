@@ -799,3 +799,53 @@ body.page-detail .form-msg, body.page-laporan .form-msg { font-size: 13px; margi
   body.page-laporan .panel { break-inside: avoid; }
 }
 
+/* ---------- final-fix (prototipe final Ziko/Hoshino 2026-12-28) ----------
+   Blok <style id="final-fix"> disalin VERBATIM dari tujuh HTML final
+   (login-be1b2bf9 / laporan-5017c881 / pc-agent-9a9374fb / settings /
+   detail-pc-28288902 / laporan-ringkasan / pc-agent-detail — isinya
+   IDENTIK di ketujuh berkas, md5 622028d7a5ac).
+   Isi: (1) Laporan: .bar-row/.week-row/.day-row dipadatkan 4px (butir 1);
+   (2) panel .cols/.panel overflow:hidden + .scroll internal (butir 2);
+   (4) bar Dashboard .bars i biru redup resmi rgba(122,167,217,.5),
+   puncak .peak/.hot ember #ff7a45 (butir 4);
+   (5) form ditumpuk vertikal di <=1400px (butir 5, Settings 1366);
+   (6) .story p/.brand p weight 400 + .source/.palette lebar 52ch;
+   (8) scrollbar disembunyikan (butir 8).
+   CATATAN (deviasi yang didokumentasikan, bukan improvisasi visual):
+   - (8) menyembunyikan SEMUA scrollbar tanpa syarat (scrollbar-width:
+     none + ::-webkit-scrollbar 0) — prototipe tidak membedakan
+     overflow/tidak; panel .scroll/.panel-scroll tetap bisa di-scroll
+     (tanpa thumb terlihat). Spec butir 8 berkata "bila tidak
+     overflow"; perilaku prototipe inilah yang diterapkan.
+   - (6) selektor .story/.brand/.source/.palette TIDAK cocok dengan
+     markup live mana pun (login memakai .sub + <p>/<div> tanpa kelas;
+     prototipe login-be1b2bf9.html sendiri juga tidak memakai kelas
+     itu) — butir 6 diwujudkan lewat inline style di login.html.
+   - Aturan skill-gate `.bar,.bars i` solid ember TIDAK disalin ke
+     sini (sengaja, keputusan Ziko 2026-12-28 butir 3 + putaran lalu):
+     aturan itu membuat track bar Laporan jadi ember dan menghapus
+     pembedaan puncak/non-puncak. Bar Laporan tetap: track terang,
+     isi biru redup, puncak ember (.bar i / .bar i.hot di atas).
+   Blok ini PALING AKHIR supaya menang atas aturan sebelumnya. */
+/* Final layout fix: deploy-ready, sesuai desain disetujui */
+html,body{scrollbar-width:none} ::-webkit-scrollbar{width:0;height:0}
+.bars i{background:rgba(122,167,217,.5)!important}.bars i.peak,.bars i.hot{background:#ff7a45!important}
+.cols .panel,.panel{overflow:hidden}.scroll{overflow-y:auto}
+@media(min-width:901px){.cols{flex:none}.cols .panel{min-height:0}.bar-row,.week-row,.day-row{margin:4px 0!important;padding:4px 0!important}}
+@media(max-width:1400px){.form,.account-form,.create-form{flex-direction:column!important;align-items:stretch!important}.form>*{width:100%!important;min-width:0!important}}
+.story p,.brand p{font-weight:400!important}.source,.palette{width:52ch;max-width:100%}
+
+/* ---------- Settings: .cols boleh menyusut (adaptasi live, SETELAH final-fix) ----------
+   final-fix di atas memberi `.cols{flex:none}` (>=901px) — benar untuk
+   Dashboard/Laporan/PC & Agent/Detail yang .cols-nya muat satu layar.
+   Tapi di Settings, .cols memuat panel Aturan/Akun + Belum diatur/Catatan
+   yang isinya jauh lebih panjang dari mock prototipe (tabel aturan tumbuh
+   mengikuti jumlah aturan), sehingga tinggi alaminya 1590px vs viewport
+   1048px: form akun + Data jatuh di bawah lipatan dan TIDAK TERJANGKAU
+   (halaman tidak scroll). Diukur CDP 1920: dash-view scrollH 1590 ->
+   1048 setelah override ini (flex:1 1 auto + min-height:0), panel
+   kembali scroll internal seperti putaran lalu. Override ini HANYA untuk
+   body.page-settings; final-fix tetap verbatim dan tetap berlaku untuk
+   halaman lain. Pola yang sama seperti overflow-fallback yang sudah
+   di-scope ke Settings di putaran lalu. */
+body.page-settings .cols { flex: 1 1 auto !important; min-height: 0 !important; }

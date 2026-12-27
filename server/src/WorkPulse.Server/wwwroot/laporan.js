@@ -299,8 +299,14 @@ function effName(c) {
   } catch (e) { /* fallback di bawah */ }
   if (!c) return "";
   if (typeof c.display_name === "string" && c.display_name.trim() !== "") return c.display_name.trim();
-  if (typeof c.hostname === "string" && c.hostname !== "") return c.hostname;
-  return c.client_id || "";
+  /* Butir 7: hostname sintetis (8 karakter pertama client_id) bukan nama —
+     PC tanpa nama tampil "PC belum bernama". (CAT.effectiveName di atas
+     sudah menerapkan aturan yang sama; fallback ini untuk bila CAT gagal.) */
+  var h = c.hostname;
+  var synthetic = typeof h === "string" && h !== "" &&
+    typeof c.client_id === "string" && h === c.client_id.slice(0, 8);
+  if (typeof h === "string" && h !== "" && !synthetic) return h;
+  return "PC belum bernama";
 }
 function hasAlias(c) {
   return !!c && typeof c.display_name === "string" && c.display_name.trim() !== "" &&
@@ -451,7 +457,8 @@ function render() {
     const label = (isCurrent ? "Minggu ini" : "Minggu " + (i + 1)) + " · " + range;
     const val = sc === null ? "—" : sc + "%";
     const hot = sc !== null && sc === weekPeak ? ' class="hot"' : "";
-    return '<div class="rowlab"><span class="lbl">' + esc(label) + '</span><span class="val">' + val + "</span></div>" +
+    /* Butir 1: kelas week-row supaya pemadatan final-fix (4px) berlaku. */
+    return '<div class="rowlab week-row"><span class="lbl">' + esc(label) + '</span><span class="val">' + val + "</span></div>" +
       '<div class="bar"><i' + hot + ' style="width:' + (sc === null ? 0 : sc) + '%"></i></div>';
   }).join("") : '<div class="empty">Belum ada data ' + rangeName + '.</div>';
 
@@ -472,7 +479,8 @@ function render() {
     const avg = dayAvgs[idx];
     const val = avg === null ? "—" : avg + "%";
     const hot = avg !== null && avg === dayPeak ? ' class="hot"' : "";
-    return '<div class="rowlab"><span class="lbl">' + name + '</span><span class="val">' + val + "</span></div>" +
+    /* Butir 1: kelas day-row supaya pemadatan final-fix (4px) berlaku. */
+    return '<div class="rowlab day-row"><span class="lbl">' + name + '</span><span class="val">' + val + "</span></div>" +
       '<div class="bar"><i' + hot + ' style="width:' + (avg === null ? 0 : avg) + '%"></i></div>';
   }).join("");
 

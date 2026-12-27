@@ -26,7 +26,25 @@
     align-self:flex-start + margin:8px 0 0 (tepat di bawah motto, rata
     kiri satu kolom dengan sumber + palette), dan .kaki diberi
     margin-top:auto supaya kaki tetap di bawah panel,
-  - "Ingat saya" / "Lupa kata sandi?" DIHAPUS — live tidak punya fitur itu,
+  - revisi layout final 2026-12-28 (butir 6): paragraf weight NORMAL
+    (font-weight:400 inline — putaran lalu dibiarkan 600 dan Ziko menilai
+    terlalu tebal); sumber diberi max-width:52ch dan palette diberi
+    width:52ch + justify-content:flex-end supaya tepi kanannya rata
+    dengan kolom paragraf. CATATAN: selektor final-fix `.story p,
+    .brand p, .source, .palette` TIDAK cocok dengan markup ini (paragraf
+    class .sub, sumber/palette tanpa kelas — prototipe final sendiri juga
+    tidak memakai kelas itu), jadi butir 6 diwujudkan lewat inline style,
+    bukan lewat blok final-fix (yang tetap disalin ke styles.css untuk
+    halaman lain).
+  - "Ingat saya" / "Lupa kata sandi?" DITAMBAHKAN lagi (prototipe final
+    login-be1b2bf9.html, 2026-12-28 — putaran lalu dihapus karena live
+    tidak punya fitur itu; prototipe final menampilkannya lagi).
+    "Ingat saya" = mengingat NAMA PENGGUNA saja (disimpan di localStorage,
+    bukan kata sandi/token — sesi sendiri sudah bertahan 7 hari via
+    cookie HttpOnly, jadi tidak ada yang perlu diperpanjang); bila
+    dicentang, nama pengguna terisi otomatis saat kembali. "Lupa kata
+    sandi?" = tombol yang menampilkan pesan "hubungi admin" (belum ada
+    alur reset kata sandi di server — perlu keputusan Hoshino/Toshi).
   - font dan kontur dari base64 tertanam -> file lokal
     /assets/inter-var.woff2 dan
     /assets/kontur-sangihe-banua-wuhu-3200.webp (hash sama dengan prototipe),
@@ -153,6 +171,17 @@ input:focus { outline: none; border-color: #5b7fff; box-shadow: 0 0 0 4px rgba(9
 .error { display: none; margin: 12px 0 0; font-size: 13px; color: #b3261e; }
 .error.show { display: block; }
 .note { color: #8b95c4; font-size: 12px; line-height: 18px; letter-spacing: -.006em; text-align: center; margin: 20px 0 0; }
+/* ---------- Ingat saya / Lupa kata sandi? (prototipe final
+   login-be1b2bf9.html) ---------- */
+.ingat { display: flex; align-items: center; gap: 8px; font-size: 12px; line-height: 18px; letter-spacing: -.006em; color: #5a648f; margin: 0 0 20px; }
+.ingat-label { position: relative; display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.ingat-label input { position: absolute; opacity: 0; width: 18px; height: 18px; margin: 0; }
+.ingat-label i { width: 18px; height: 18px; border: 1.5px solid #ccd3ee; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; flex: none; font-style: normal; color: #fff; font-size: 12px; line-height: 1; }
+.ingat-label input:checked + i { background: #5b7fff; border-color: #5b7fff; }
+.ingat-label input:checked + i::after { content: "\2713"; }
+.ingat-label input:focus-visible + i { outline: 2px solid var(--blue); outline-offset: 2px; }
+.lupa { margin-left: auto; color: #3d5bff; font-weight: 600; background: none; border: none; padding: 0; font: inherit; cursor: pointer; }
+.lupa:hover { text-decoration: underline; }
 /* ---------- masuk dari logout (kebalikan keluarnya saat login sukses) ---------- */
 html[data-enter="logout"] .logo { animation: login-in .5s ease both 0s; }
 html[data-enter="logout"] .kiri h1 { animation: login-in .5s ease both .08s; }
@@ -203,9 +232,9 @@ try {
     <div class="logo">WorkPulse<small>Endpoint Monitoring · Kabupaten Kepulauan Sangihe</small></div>
     <h1>Kekuatan terbesar<br>bekerja <b>diam-diam</b><br>di bawah permukaan.</h1>
     <p class="motto" style="font-size:16px;font-weight:700;letter-spacing:-.02em;margin:8px 0 8px">Api yang hidup <span style="color:var(--ember,#ff7a45)">di bawah laut</span></p>
-    <p class="sub" style="align-self:flex-start;margin:8px 0 0;font-size:12px;line-height:1.6;max-width:52ch;text-align:justify;text-justify:inter-word;hyphens:auto;word-spacing:-0.02em;letter-spacing:-0.01em">Tema Banua Wuhu diambil dari gunung api bawah laut di dekat Pulau Mahangetang, yang puncaknya hanya beberapa meter di bawah permukaan dan melepaskan gelembung gas panas ke air. Dua minggu sebelum upacara Tulude, tetua adat menyelam ke lorong bawah lautnya membawa nasi putih dan emas. Biru laut terdalam dengan satu bara oranye: pengingat bahwa di Sangihe, kekuatan terbesar sering bekerja diam-diam di bawah permukaan, sama seperti pekerjaan yang tercatat rapi di balik layar.</p>
-    <p style="font-size:12px;margin-top:12px"><a href="https://rri.co.id/manado/features/515652/tradisi-kuno-yang-tetap-berkilau-tulude-di-nusa-utara" style="color:var(--ink-3,#8b95c4)">Sumber: RRI Manado, Tradisi Kuno yang Tetap Berkilau: Tulude di Nusa Utara</a></p>
-    <div aria-hidden="true" style="display:flex;gap:8px;margin-top:16px"><i style="width:32px;height:8px;border-radius:4px;background:#0b1026;border:1px solid rgba(232,236,255,.25)"></i><i style="width:32px;height:8px;border-radius:4px;background:#5b7fff"></i><i style="width:32px;height:8px;border-radius:4px;background:#ff7a45"></i><i style="width:32px;height:8px;border-radius:4px;background:#e8ecff"></i></div>
+    <p class="sub" style="align-self:flex-start;margin:8px 0 0;font-size:12px;font-weight:400;line-height:1.6;max-width:52ch;text-align:justify;text-justify:inter-word;hyphens:auto;word-spacing:-0.02em;letter-spacing:-0.01em">Tema Banua Wuhu diambil dari gunung api bawah laut di dekat Pulau Mahangetang, yang puncaknya hanya beberapa meter di bawah permukaan dan melepaskan gelembung gas panas ke air. Dua minggu sebelum upacara Tulude, tetua adat menyelam ke lorong bawah lautnya membawa nasi putih dan emas. Biru laut terdalam dengan satu bara oranye: pengingat bahwa di Sangihe, kekuatan terbesar sering bekerja diam-diam di bawah permukaan, sama seperti pekerjaan yang tercatat rapi di balik layar.</p>
+    <p style="font-size:12px;margin-top:12px;max-width:52ch"><a href="https://rri.co.id/manado/features/515652/tradisi-kuno-yang-tetap-berkilau-tulude-di-nusa-utara" style="color:var(--ink-3,#8b95c4)">Sumber: RRI Manado, Tradisi Kuno yang Tetap Berkilau: Tulude di Nusa Utara</a></p>
+    <div aria-hidden="true" style="display:flex;gap:8px;margin-top:16px;width:52ch;max-width:100%;justify-content:flex-end;font-size:12px"><i style="width:32px;height:8px;border-radius:4px;background:#0b1026;border:1px solid rgba(232,236,255,.25)"></i><i style="width:32px;height:8px;border-radius:4px;background:#5b7fff"></i><i style="width:32px;height:8px;border-radius:4px;background:#ff7a45"></i><i style="width:32px;height:8px;border-radius:4px;background:#e8ecff"></i></div>
     <div class="kaki">© 2026 Adalbert Mayhard Tiwa</div>
   </div>
   <main class="kanan">
@@ -223,6 +252,10 @@ try {
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
           <input id="password" name="password" type="password" autocomplete="current-password" autofocus required>
           <button class="mata" type="button" id="toggle-password" aria-pressed="false">Lihat</button>
+        </div>
+        <div class="ingat">
+          <label class="ingat-label" for="remember"><input type="checkbox" id="remember" name="remember"><i aria-hidden="true"></i>Ingat saya</label>
+          <button type="button" class="lupa" id="forgot-btn">Lupa kata sandi?</button>
         </div>
         <button class="btn" type="submit" id="submit-btn">Masuk</button>
         <p class="error" id="error" role="alert"></p>
@@ -247,6 +280,26 @@ toggle.addEventListener("click", function () {
   passwordInput.focus();
 });
 
+/* "Ingat saya" (prototipe final login-be1b2bf9.html): mengingat NAMA
+   PENGGUNA saja di localStorage ("wp-remember-username") — bukan kata
+   sandi, bukan token sesi (token tidak pernah disimpan, lihat komentar
+   submit di bawah). Sesi sendiri sudah bertahan 7 hari via cookie
+   HttpOnly (AdminAuthService.SessionLifetime), jadi tidak ada yang
+   diperpanjang di sini. Bila dicentang saat masuk, nama pengguna terisi
+   otomatis saat kembali; bila tidak dicentang, nama yang tersimpan
+   dihapus. */
+var rememberBox = document.getElementById("remember");
+try {
+  var savedUser = localStorage.getItem("wp-remember-username");
+  if (savedUser) { usernameInput.value = savedUser; rememberBox.checked = true; }
+} catch (e) { /* penyimpanan tidak tersedia: masuk biasa */ }
+
+/* "Lupa kata sandi?" (prototipe final): belum ada alur reset kata sandi
+   di server — tombol menampilkan pesan hubungi admin. */
+document.getElementById("forgot-btn").addEventListener("click", function () {
+  showError("Untuk mengatur ulang kata sandi, hubungi admin.");
+});
+
 var form = document.getElementById("login-form");
 var errorBox = document.getElementById("error");
 var submitBtn = document.getElementById("submit-btn");
@@ -268,6 +321,10 @@ form.addEventListener("submit", async function (e) {
     var body = { password: passwordInput.value };
     var username = usernameInput.value.trim();
     if (username) body.username = username;
+    try {
+      if (rememberBox.checked && username) localStorage.setItem("wp-remember-username", username);
+      else localStorage.removeItem("wp-remember-username");
+    } catch (ignored) { /* tanpa penyimpanan: masuk biasa */ }
     var r = await fetch("/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
