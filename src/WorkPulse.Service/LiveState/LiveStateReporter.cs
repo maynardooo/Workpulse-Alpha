@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using WorkPulse.Core.Collection;
+using WorkPulse.Core.Privacy;
 using WorkPulse.Service.Configuration;
 using WorkPulse.Service.Uploader;
 using WorkPulse.Service.Update;
@@ -39,6 +40,7 @@ public sealed class LiveStateReporter
     };
 
     private readonly StateMachine _stateMachine;
+    private readonly ExclusionFilter _exclusionFilter;
     private readonly UploaderOptions _uploaderOptions;
     private readonly LiveStateOptions _liveOptions;
     private readonly ITokenStore _tokenStore;
@@ -63,8 +65,12 @@ public sealed class LiveStateReporter
     /// </summary>
     public event EventHandler<UpdateInfo>? UpdateAvailable;
 
+    /// <param name="exclusionFilter">Filter pengecualian (Fase 5.1) — instance
+    /// yang SAMA dengan yang dipakai <see cref="StateMachine"/> (singleton DI),
+    /// supaya daftar dari server berlaku di state machine.</param>
     public LiveStateReporter(
         StateMachine stateMachine,
+        ExclusionFilter exclusionFilter,
         IOptions<UploaderOptions> uploaderOptions,
         IOptions<LiveStateOptions> liveOptions,
         ITokenStore tokenStore,
@@ -73,6 +79,7 @@ public sealed class LiveStateReporter
         ILogger<LiveStateReporter> logger)
     {
         _stateMachine = stateMachine ?? throw new ArgumentNullException(nameof(stateMachine));
+        _exclusionFilter = exclusionFilter ?? throw new ArgumentNullException(nameof(exclusionFilter));
         _uploaderOptions = uploaderOptions?.Value ?? throw new ArgumentNullException(nameof(uploaderOptions));
         _liveOptions = liveOptions?.Value ?? throw new ArgumentNullException(nameof(liveOptions));
         _tokenStore = tokenStore ?? throw new ArgumentNullException(nameof(tokenStore));
@@ -229,6 +236,11 @@ public sealed class LiveStateReporter
             // pemberitahuan update.
             NotifyUpdateIfAvailable(body);
 
+            // Fase 5.1: daftar pengecualian dari server (field `exclusions`).
+            // Field absen/tidak valid → daftar lama dipertahankan + warning;
+            // daftar berubah → Info berisi JUMLAH rule (tanpa pola).
+            ApplyExclusionsFromConfig(body);
+
             if (!TryParseConfigInterval(body, out var intervalMs))
             {
                 _logger.LogWarning("Live state: response config bukan JSON valid / tanpa live_interval_ms; memakai interval terakhir {IntervalMs} ms.", _currentIntervalMs);
@@ -347,6 +359,58 @@ public sealed class LiveStateReporter
         if (_consecutiveFailures == 1 || _consecutiveFailures % SendFailureLogEvery == 0)
         {
             _logger.LogWarning("Live state: gagal mengirim status saat ini ({Detail}) — percobaan ke-{Attempt}.", detail, _consecutiveFailures);
+        }
+    }
+
+    /// <summary>
+    /// Perbarui filter pengecualian dari field <c>exclusions</c> di body
+    /// config (Fase 5.1). Field absen/tidak valid → daftar lama dipertahankan
+    /// + warning. Daftar berubah → Info berisi JUMLAH rule (tanpa pola).
+    /// Daftar sama → diam (tidak ada log tiap refresh 30 detik).
+    /// </summary>
+    private void ApplyExclusionsFromConfig(string body)
+    {
+        if (!TryParseExclusions(body, out var rules) || rules is null)
+        {
+            _logger.LogWarning("Live state: field exclusions di config absen/tidak valid; daftar pengecualian lama dipertahankan.");
+            return;
+        }
+
+        if (_exclusionFilter.Rules.SequenceEqual(rules))
+        {
+            return;
+        }
+
+        _exclusionFilter.SetRules(rules);
+        _logger.LogInformation("Live state: daftar pengecualian diperbarui ({RuleCount} aturan).", rules.Count);
+    }
+
+    /// <summary>
+    /// Baca field <c>exclusions</c> (array aturan) dari body JSON config.
+    /// False bila field absen/bukan array/JSON tidak valid — termasuk bila
+    /// array-nya tidak menghasilkan satu pun aturan valid (lihat
+    /// <see cref="ExclusionFilter.TryParseJson"/>).
+    /// </summary>
+    internal static bool TryParseExclusions(string body, out IReadOnlyList<ExclusionRule>? rules)
+    {
+        rules = null;
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            if (!doc.RootElement.TryGetProperty("exclusions", out var exclusions)
+                || exclusions.ValueKind != JsonValueKind.Array)
+            {
+                return false;
+            }
+
+            // Pakai ulang parser dokumen ExclusionFilter (bentuk {"rules":[...]}).
+            return ExclusionFilter.TryParseJson(
+                """{"rules":""" + exclusions.GetRawText() + "}",
+                out rules);
+        }
+        catch (JsonException)
+        {
+            return false;
         }
     }
 

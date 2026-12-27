@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using WorkPulse.Core.Domain;
+using WorkPulse.Core.Privacy;
 using WorkPulse.Service.Configuration;
 using WorkPulse.Service.LiveState;
 using WorkPulse.Service.Uploader;
@@ -81,6 +82,7 @@ public sealed class LiveStateTests
     {
         return new LiveStateReporter(
             machine,
+            new ExclusionFilter(),
             Options.Create(uploaderOptions ?? TestUploaderOptions()),
             Options.Create(liveOptions ?? new LiveStateOptions()),
             tokenStore,

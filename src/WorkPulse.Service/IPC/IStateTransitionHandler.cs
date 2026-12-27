@@ -38,6 +38,12 @@ public sealed record ApplyAgentResult
         IgnoreReason = "shutdown",
         ErrorCode = "ignored_shutdown"
     };
+    public static ApplyAgentResult IgnoredExcluded { get; } = new()
+    {
+        Applied = false,
+        IgnoreReason = "excluded",
+        ErrorCode = "ignored_excluded"
+    };
 }
 
 /// <summary>

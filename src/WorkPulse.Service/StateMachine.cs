@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging;
 using WorkPulse.Core.Collection;
 using WorkPulse.Core.Domain;
+using WorkPulse.Core.Privacy;
 using WorkPulse.Core.Storage;
 using WorkPulse.Service.LiveState;
 using WorkPulse.Service.IPC;
@@ -27,6 +28,7 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
     private readonly IJsonLStateWriter _writer;
     private readonly IClock _clock;
     private readonly ILogger<StateMachine> _logger;
+    private readonly ExclusionFilter _exclusionFilter;
     private readonly object _gate = new();
 
     private ComputerState _currentState;
@@ -41,14 +43,30 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
     private bool _shutdownWritten;
     private bool _openIntervalClosed;
 
+    /// <summary>
+    /// Mode excluded (Fase 5.1, keputusan 0.3): aplikasi foreground saat ini
+    /// dikecualikan — tidak ada interval yang terbuka, snapshot live
+    /// mengembalikan app/title kosong. Interval sebelumnya sudah ditutup saat
+    /// masuk mode ini; interval baru dibuka TANPA CloseCurrent saat aplikasi
+    /// non-excluded muncul.
+    /// </summary>
+    private bool _currentExcluded;
+
+    /// <param name="exclusionFilter">Filter pengecualian (Fase 5.1). Opsional:
+    /// 6 call site <c>new StateMachine(</c> di tes tidak menyediakannya —
+    /// null berarti filter baru berisi DefaultRules. Produksi selalu
+    /// menyuntikkan singleton yang sama dengan LiveStateReporter
+    /// (Program.cs), supaya daftar dari server berlaku di sini.</param>
     public StateMachine(
         IJsonLStateWriter writer,
         IClock clock,
-        ILogger<StateMachine> logger)
+        ILogger<StateMachine> logger,
+        ExclusionFilter? exclusionFilter = null)
     {
         _writer = writer ?? throw new ArgumentNullException(nameof(writer));
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _exclusionFilter = exclusionFilter ?? new ExclusionFilter();
 
         // Mulai dengan BootLoginScreen; state akan diperbarui saat logon.
         var now = _clock.Now;
@@ -131,8 +149,25 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
                         "StateMachine: Shutdown tampak dibatalkan; aktivitas ActiveApp pada {Ts:O} setelah grace period {GracePeriod:F1} detik. Memulihkan timeline.",
                         timestamp, gracePeriod.TotalSeconds);
                     _shutdownWritten = false;
+
+                    // Fase 5.1: aktivitas pertama setelah pembatalan bisa
+                    // saja dikecualikan — masuk mode excluded (tanpa judul di log).
+                    if (_exclusionFilter.IsExcluded(app, title))
+                    {
+                        _currentExcluded = true;
+                        _currentState = state;
+                        _stateStart = timestamp;
+                        _currentApp = "";
+                        _currentTitle = "";
+                        _logger.LogInformation(
+                            "StateMachine: aktivitas setelah shutdown batal dikecualikan pada {Ts:O} — masuk mode excluded.",
+                            timestamp);
+                        return ApplyAgentResult.IgnoredExcluded;
+                    }
+
                     // Recovery: langsung set state baru, TIDAK memanggil CloseCurrent
                     // (shutdown marker sudah tertulis, jangan tulis interval Shutdown duplikat)
+                    _currentExcluded = false;
                     _currentState = state;
                     _stateStart = timestamp;
                     _currentApp = app;
@@ -146,6 +181,59 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
                         state, app, timestamp);
                     return ApplyAgentResult.IgnoredShutdown;
                 }
+            }
+
+            // Fase 5.1 (keputusan 0.3): aplikasi yang dikecualikan tidak dicatat.
+            // Cek di sini — sesudah guard Locked/Sleep/Shutdown, sebelum
+            // penanganan timestamp basi — supaya event excluded tidak pernah
+            // masuk jalur clamp/penolakan timestamp dan tidak pernah membuka
+            // interval. Log transisi ini TIDAK memuat judul.
+            if (_exclusionFilter.IsExcluded(app, title))
+            {
+                if (_currentExcluded)
+                {
+                    // Sudah excluded: perbarui state/start saja, tetap excluded.
+                    // Timestamp tidak boleh mundur.
+                    _currentState = state;
+                    if (timestamp > _stateStart)
+                    {
+                        _stateStart = timestamp;
+                    }
+
+                    _logger.LogDebug(
+                        "StateMachine: tetap dalam mode excluded (state={State}) pada {Ts:O}",
+                        state, timestamp);
+                    return ApplyAgentResult.IgnoredExcluded;
+                }
+
+                // Belum excluded: tutup interval sebelumnya (bila ada) lalu
+                // masuk mode excluded — tanpa membuka interval baru.
+                CloseCurrent(timestamp, state, app, title);
+                _currentExcluded = true;
+                _currentState = state;
+                _stateStart = timestamp > _stateStart ? timestamp : _stateStart;
+                _currentApp = "";
+                _currentTitle = "";
+                _logger.LogInformation(
+                    "StateMachine: aplikasi dikecualikan pada {Ts:O}; interval sebelumnya ditutup, tidak ada interval baru.",
+                    timestamp);
+                return ApplyAgentResult.IgnoredExcluded;
+            }
+
+            // Sedang excluded dan aplikasi TIDAK dikecualikan: buka interval
+            // baru TANPA CloseCurrent (tidak ada interval excluded yang perlu
+            // ditutup). Timestamp tidak boleh mundur.
+            if (_currentExcluded)
+            {
+                _currentExcluded = false;
+                _currentState = state;
+                _stateStart = timestamp > _stateStart ? timestamp : _stateStart;
+                _currentApp = app;
+                _currentTitle = title;
+                _logger.LogInformation(
+                    "StateMachine: keluar dari mode excluded pada {Ts:O}; interval baru dibuka.",
+                    timestamp);
+                return ApplyAgentResult.AppliedResult;
             }
 
             // Temuan 5: Jika timestamp event lebih awal dari state start,
@@ -263,6 +351,9 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
         lock (_gate)
         {
             if (_disposed || _shutdownWritten) return false;
+            // Fase 5.1: saat excluded tidak ada interval yang terbuka — tidak
+            // ada yang dipecah.
+            if (_currentExcluded) return false;
             if (maxOpenDuration <= TimeSpan.Zero) return false;
 
             var now = _clock.Now;
@@ -491,7 +582,9 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
 
             // Tutup interval terakhir yang sedang terbuka (dari _stateStart ke shutdownTime)
             // Ini penting: sebelum shutdown, kita harus menulis apa yang sedang aktif
-            if (shutdownTime > _stateStart)
+            // Fase 5.1: bila sedang excluded, tidak ada interval yang terbuka —
+            // lewati penulisan interval terakhir, hanya marker shutdown yang ditulis.
+            if (!_currentExcluded && shutdownTime > _stateStart)
             {
                 lastTransition = StateTransition.Create(
                     _stateStart, shutdownTime, _currentState, _currentApp, _currentTitle);
@@ -508,6 +601,8 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
             else
             {
                 // Jika shutdownTime <= _stateStart, tidak ada interval yang aktif
+                // (atau sedang excluded: tidak ada interval yang boleh ditulis).
+                _currentExcluded = false;
                 finalState = ComputerState.Shutdown;
                 _stateStart = shutdownTime;
                 _currentApp = "SYSTEM";
@@ -606,9 +701,17 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
 
     /// <summary>
     /// Tutup blok state saat ini dan tulis baris JSONL.
+    /// Fase 5.1: bila periode yang ditutup adalah periode excluded, lewati
+    /// penulisan JSONL dan matikan flag excluded (periode berakhir).
     /// </summary>
     private void CloseCurrent(DateTimeOffset end, ComputerState nextState, string nextApp, string nextTitle)
     {
+        if (_currentExcluded)
+        {
+            _currentExcluded = false;
+            return;
+        }
+
         if (end <= _stateStart)
         {
             // Log warning dengan detail untuk debugging inversi timestamp
@@ -674,11 +777,18 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
     /// <summary>
     /// Snapshot interval yang sedang terbuka (state/app/title/since) untuk
     /// reporter live-state. Hanya membaca; tidak menulis JSONL.
+    /// Fase 5.1: bila sedang excluded, app/title kosong (tidak ada interval
+    /// yang terbuka).
     /// </summary>
     public LiveStateSnapshot GetCurrentSnapshot()
     {
         lock (_gate)
         {
+            if (_currentExcluded)
+            {
+                return new LiveStateSnapshot(_currentState, "", "", _stateStart);
+            }
+
             return new LiveStateSnapshot(_currentState, _currentApp, _currentTitle, _stateStart);
         }
     }

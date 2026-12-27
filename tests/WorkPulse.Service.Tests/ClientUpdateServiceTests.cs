@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using WorkPulse.Core.Privacy;
 using WorkPulse.Service.Agent;
 using WorkPulse.Service.Configuration;
 using WorkPulse.Service.LiveState;
@@ -746,6 +747,7 @@ public sealed class ClientUpdateServiceTests : IDisposable
         machine.StartBootLoginScreen();
         return new LiveStateReporter(
             machine,
+            new ExclusionFilter(),
             Options.Create(new UploaderOptions
             {
                 Enabled = true,

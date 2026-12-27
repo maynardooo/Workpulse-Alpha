@@ -12,6 +12,7 @@ using WorkPulse.Service.Session;
 using WorkPulse.Service.Uploader;
 using WorkPulse.Service.Update;
 using WorkPulse.Core.Collection;
+using WorkPulse.Core.Privacy;
 using WorkPulse.Core.Storage;
 
 
@@ -71,6 +72,9 @@ try
         var dataDirectory = serviceOptions.Value.DataDirectory ?? @"C:\ProgramData\WorkPulse\Data\";
         return new JsonLStateWriter(dataDirectory);
     });
+    // Fase 5.1: SATU instance filter pengecualian — dipakai StateMachine
+    // (penegakan) dan LiveStateReporter (pembaruan dari server).
+    builder.Services.AddSingleton<ExclusionFilter>();
     builder.Services.AddSingleton<StateMachine>();
     builder.Services.AddSingleton<IStateTransitionHandler>(sp => sp.GetRequiredService<StateMachine>());
     // Aplikasi ini khusus Windows; tipe di bawah hanya tersedia di Windows.
