@@ -1,5 +1,5 @@
 # Build stage
-FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 COPY ["src/WorkPulse.Server/WorkPulse.Server.csproj", "src/WorkPulse.Server/"]
 RUN dotnet restore "src/WorkPulse.Server/WorkPulse.Server.csproj"
@@ -12,13 +12,13 @@ FROM build AS publish
 RUN dotnet publish "WorkPulse.Server.csproj" -c Release -o /app/publish
 
 # Runtime stage
-FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 # Port deploy server adalah 5199 (HTTP) — sama dengan ASPNETCORE_URLS di
 # bawah dan di compose; 8080 tidak lagi dipakai di mana pun.
 EXPOSE 5199
 
-# curl untuk HEALTHCHECK — image runtime aspnet:8.0 tidak membawa curl/wget.
+# curl untuk HEALTHCHECK — image runtime aspnet:10.0 tidak membawa curl/wget.
 RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
 
 # User non-root
