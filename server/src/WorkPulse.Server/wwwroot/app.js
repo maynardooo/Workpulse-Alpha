@@ -1007,6 +1007,7 @@ document.querySelectorAll("[data-nav]").forEach((a) => a.addEventListener("click
     const pill = document.querySelector(".menu-pill");
     if (pill) pill.style.transform = "translateY(" + a.offsetTop + "px)";
     if (a.dataset.nav === "klien") document.querySelector(".clients-card").scrollIntoView({ behavior: "smooth" });
+    else if (a.dataset.nav === "akun") document.getElementById("akunCard").scrollIntoView({ behavior: "smooth" });
     else window.scrollTo({ top: 0, behavior: "smooth" });
   }
 }));

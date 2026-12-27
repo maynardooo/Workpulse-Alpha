@@ -54,8 +54,8 @@ try {
     <a class="menu-item" href="laporan.html" data-nav="laporan">
       <span class="menu-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="20" x2="12" y2="10" /><line x1="18" y1="20" x2="18" y2="4" /><line x1="6" y1="20" x2="6" y2="16" /></svg></span><span>Laporan</span>
     </a>
-    <a class="menu-item disabled" href="#" title="Segera hadir">
-      <span class="menu-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1" /></svg></span><span>Pengaturan</span><span class="soon">Segera</span>
+    <a class="menu-item" href="#" data-nav="akun">
+      <span class="menu-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="4.5" /><path d="M11 12l9.5-9.5M17 4l3 3M14.5 6.5l3 3" /></svg></span><span>Akun Admin</span>
     </a>
   </nav>
   <script>
@@ -199,6 +199,48 @@ try {
     </table></div>
   </section>
 
+  <!-- Akun Admin (Fase 2.9): ganti password + buat akun + token klien.
+       Diisi akun.js; form memakai POST admin + CSRF (WP-AUTH-011,
+       WP-UPL-019). Token baru hanya ditampilkan SEKALI setelah rotasi. -->
+  <section class="card akun-card" id="akunCard">
+    <div class="card-head">
+      <div><div class="card-title">Akun Admin</div><div class="card-sub">Ganti kata sandi, buat akun admin baru, dan kelola token enrollment PC — tanpa mengedit compose</div></div>
+    </div>
+    <div class="akun-grid">
+      <form class="akun-form" id="akunChangeForm" autocomplete="off">
+        <div class="akun-form-title">Ganti kata sandi</div>
+        <label class="akun-label" for="akunCurrent">Kata sandi saat ini</label>
+        <input class="akun-input" id="akunCurrent" type="password" required autocomplete="current-password">
+        <label class="akun-label" for="akunNew">Kata sandi baru (min. 8 karakter)</label>
+        <input class="akun-input" id="akunNew" type="password" required minlength="8" autocomplete="new-password">
+        <label class="akun-label" for="akunNewConfirm">Ulangi kata sandi baru</label>
+        <input class="akun-input" id="akunNewConfirm" type="password" required minlength="8" autocomplete="new-password">
+        <button class="btn-export btn-primary" type="submit">Ganti kata sandi</button>
+        <div class="akun-msg" id="akunChangeMsg" role="status"></div>
+      </form>
+      <form class="akun-form" id="akunCreateForm" autocomplete="off">
+        <div class="akun-form-title">Buat akun admin baru</div>
+        <label class="akun-label" for="akunNewUser">Nama pengguna (3–64, huruf kecil/angka/._-)</label>
+        <input class="akun-input" id="akunNewUser" type="text" required minlength="3" maxlength="64" autocomplete="off">
+        <label class="akun-label" for="akunNewUserPass">Kata sandi (min. 8 karakter)</label>
+        <input class="akun-input" id="akunNewUserPass" type="password" required minlength="8" autocomplete="new-password">
+        <button class="btn-export btn-primary" type="submit">Buat akun</button>
+        <div class="akun-msg" id="akunCreateMsg" role="status"></div>
+      </form>
+    </div>
+    <div class="akun-list-title">Akun terdaftar</div>
+    <div id="akunList" class="akun-list"><div class="empty">Memuat…</div></div>
+    <div class="akun-list-title">Token enrollment PC</div>
+    <div class="card-sub">Rotasi menghasilkan token baru (token lama langsung tidak berlaku); token baru hanya ditampilkan sekali — salin sebelum menutup.</div>
+    <div id="akunTokenList" class="akun-list"><div class="empty">Memuat…</div></div>
+    <div class="akun-token" id="akunNewToken" hidden>
+      <div class="akun-token-label">Token baru untuk <b id="akunNewTokenClient"></b>:</div>
+      <code id="akunNewTokenValue"></code>
+      <button class="btn-export" id="akunCopyToken" type="button">Salin token</button>
+    </div>
+    <div class="akun-msg" id="akunTokenMsg" role="status"></div>
+  </section>
+
   <footer class="foot">© 2026 Adalbert Mayhard Tiwa / Kabupaten Kepulauan Sangihe · WorkPulse — Dashboard · <span id="footUpdated">—</span></footer>
 </main>
 
@@ -206,5 +248,6 @@ try {
 <script src="category.js"></script>
 <script src="csrf.js"></script>
 <script src="app.js"></script>
+<script src="akun.js"></script>
 </body>
 </html>
