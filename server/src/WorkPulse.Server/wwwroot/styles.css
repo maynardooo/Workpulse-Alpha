@@ -113,29 +113,30 @@ button, select, input { -webkit-tap-highlight-color: transparent; }
    tidak ada yang perlu disembunyikan mask; mask elips/closest-side hanya
    menyisakan masalah lama (ruang kosong tanpa kontur, kontras judul yang
    bergantung posisi) tanpa manfaat.
-   Opacity TETAP .25 — batas gerbang kontras, JANGAN dinaikkan. Gerbang lama
+   Opacity .20 (diturunkan dari .25 atas keputusan Hoshino opsi (a)
+   27 Des 2026) — di bawah gerbang p99.9 .206, JANGAN dinaikkan. Gerbang lama
    .258 dihitung dari garis terburuk aset lama (#b8a88e, mask penuh); hitung
    ulang fix7-A dari aset 3200 tanpa mask
    (~/workspace/fix7-A/contrast-fullscreen.py): garis p99.9 zona atas
-   #e0ceb4 memberi batas .206, jadi .25 sudah MELEWATI batas p99.9 —
+   #e0ceb4 memberi batas .206, jadi .25 MELEWATI batas p99.9 —
    ink-subtle 3,97:1 vs garis paling terang di 1440x900 (gagal AA), lolos
    4,58:1 vs garis p99; ink 7,99:1 dan ink-muted 6,06:1 lolos bahkan vs
-   p99.9. Menurunkan opacity / mengubah token adalah keputusan desain,
-   bukan perbaikan di sini — angka lengkapnya ada di skrip itu. */
+   p99.9. Hoshino memilih opsi (a) 27 Des 2026: opacity diturunkan ke .20
+   (di bawah batas .206), lalu deploy — angka lengkapnya ada di skrip itu. */
 body::before {
   content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none;
   background-image: url("assets/login-sangihe-topografi-gelap-3200.webp");
   background-repeat: no-repeat;
   background-size: cover;
   background-position: center;
-  opacity: .25;
+  opacity: .20;
 }
 @media (max-width: 900px) {
   body::before {
     background-size: cover; background-position: center;
     /* Tanpa mask juga di layar sempit: fullscreen cover tidak punya tepi
        gambar di dalam viewport, jadi tidak ada garis berhenti mendadak
-       yang perlu disembunyikan; opacity .25 tetap berlaku. */
+       yang perlu disembunyikan; opacity .20 tetap berlaku. */
   }
 }
 

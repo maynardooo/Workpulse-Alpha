@@ -183,7 +183,8 @@
      100vw x 70vh — adalah background dashboard LAMA (body::before
      styles.css: 1100px, right -300px top -200px, mask yang sama).
      Dashboard BARU (fix7, worker A): body::before fixed inset 0,
-     background-size cover, background-position center, opacity .25,
+     background-size cover, background-position center, opacity .20
+     (diturunkan dari .25 atas keputusan Hoshino opsi (a) 27 Des 2026),
      TANPA mask, aset 3200. Keadaan akhir lama TIDAK sama dengan itu
      (kotak 1100px vs viewport penuh, posisi/skala/pusat gambar beda),
      jadi mata menangkap lompatan saat halaman berganti.
@@ -192,25 +193,25 @@
      relatif .map (= 0 di layar: .map mulai di 5/12 vw, jadi -5/12 vw
      mengembalikan tepi kiri ke 0), top 0, width 100vw, height
      100vh/100dvh, object-fit cover, object-position center, opacity
-     .25. Skala cover = max(vw,vh)/3200 di kedua sisi, pusat gambar yang
+     .20. Skala cover = max(vw,vh)/3200 di kedua sisi, pusat gambar yang
      terlihat = pusat layar di kedua sisi. Morf .45s, selesai sebelum
      navigasi 500ms, jadi snapshot halaman lama = keadaan awal dashboard:
      kontur tidak bergerak saat berganti halaman, hanya dissolve.
      KENAPA MASK DIHAPUS: background dashboard baru tidak memakai mask
-     sama sekali (kontur samar merata .25 di seluruh layar), jadi mask di
+     sama sekali (kontur samar merata .20 di seluruh layar), jadi mask di
      akhir morf hanya akan membuat snapshot login lebih gelap di tepi
      daripada dashboard — lompatan yang sama dengan yang diperbaiki fix6,
      hanya lebih halus. Dengan mask dihapus, --mcx/--mcy (dan @property-
      nya) tidak dipakai lagi di mana pun dan ikut dihapus; object-position
      masuk daftar transisi sebagai gantinya.
-     Dashboard TIDAK perlu fade tambahan: background-nya sudah .25 sejak
+     Dashboard TIDAK perlu fade tambahan: background-nya sudah .20 sejak
      cat pertama. Formulir dan caption memudar keluar (.45s/.4s) seperti
      semula. Tanpa animasi bila prefers-reduced-motion (transisi dimatikan
      blok reduce di bawah + navigasi langsung). */
   .card,.brand,.foot{transition:opacity .45s ease,transform .45s ease}
   body.leaving .map img{
     left:calc(-41.667vw);top:0;width:100vw;height:100vh;height:100dvh;
-    object-position:center;opacity:.25;
+    object-position:center;opacity:.20;
   }
   /* Selama leaving, .map tidak boleh memotong peta: kotak akhir gambar
      meluber ke kiri .map selebar 5/12 vw (di 1440px selebar 600px, di
