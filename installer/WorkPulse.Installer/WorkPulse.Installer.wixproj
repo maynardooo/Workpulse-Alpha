@@ -1,0 +1,28 @@
+<Project Sdk="WixToolset.Sdk/5.0.2">
+
+  <!--
+    WorkPulse Installer — proyek WiX (WiX 5.0.2, dipin di SDK di atas).
+    JANGAN tambahkan proyek ini ke workpulse.sln: WiX tidak bisa build di
+    Linux dan akan merusak CI Linux. MSI hanya dibangun di CI Windows
+    (job build-msi) atau manual di Windows. Lihat README.md di folder ini.
+  -->
+
+  <PropertyGroup>
+    <OutputType>Package</OutputType>
+
+    <!-- Versi produk MSI: 1.0.<nomor-deploy>. Diisi CI dengan
+         -p:WorkPulseVersion=1.0.N ; default lokal 1.0.0. -->
+    <WorkPulseVersion Condition="'$(WorkPulseVersion)' == ''">1.0.0</WorkPulseVersion>
+
+    <!-- Direktori hasil publish self-contained win-x64 (diisi CI).
+         Default: subfolder publish/ di direktori proyek ini. -->
+    <PublishServiceDir Condition="'$(PublishServiceDir)' == ''">$(MSBuildProjectDirectory)\publish\service</PublishServiceDir>
+    <PublishAgentDir Condition="'$(PublishAgentDir)' == ''">$(MSBuildProjectDirectory)\publish\agent</PublishAgentDir>
+
+    <!-- Teruskan ketiga properti ke preprocessor WiX agar file .wxs
+         melihatnya sebagai $(var.WorkPulseVersion),
+         $(var.PublishServiceDir), dan $(var.PublishAgentDir). -->
+    <DefineConstants>WorkPulseVersion=$(WorkPulseVersion);PublishServiceDir=$(PublishServiceDir);PublishAgentDir=$(PublishAgentDir)</DefineConstants>
+  </PropertyGroup>
+
+</Project>

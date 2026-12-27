@@ -58,3 +58,7 @@ TestResults/
 *.msi
 src/Extension/dist/
 src/Extension/dev/
+
+# Installer WiX (Fase 3.1): hasil generate wix heat - dibuat ulang tiap build CI, jangan commit
+installer/WorkPulse.Installer/ServiceFiles.wxs
+installer/WorkPulse.Installer/AgentFiles.wxs
