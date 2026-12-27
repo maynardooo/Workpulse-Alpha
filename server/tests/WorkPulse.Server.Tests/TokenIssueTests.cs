@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using WorkPulse.Server.Auth;
 using Xunit;
 
 namespace WorkPulse.Server.Tests;
@@ -141,5 +142,40 @@ public class TokenIssueTests : IClassFixture<TestFixture>
             _fixture.AnonymousHttpClient.BaseAddress, cookie, csrfToken: null);
         var resp = await admin.PostAsJsonAsync("/admin/tokens/issue", new { client_id = "pc-nocsrf" });
         Assert.Equal(HttpStatusCode.Forbidden, resp.StatusCode);
+    }
+
+    [Fact]
+    public void Register_ReadOnlyDirectory_ThrowsUnauthorizedAccess()
+    {
+        // TokenStore.Save menulis file sementara di direktori yang sama
+        // dengan tokens.json: direktori read-only → tulis gagal dengan
+        // UnauthorizedAccessException (bukan IOException) — inilah yang
+        // membuat issue live 500 sebelum Dockerfile chown /app (Fase 3.2).
+        // Hanya Unix: SetUnixFileMode tidak ada di Windows (CI
+        // windows-latest) — di sana tes ini lewat tanpa menguji apa pun.
+        if (!OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS())
+        {
+            return;
+        }
+
+        var dir = Path.Combine(Path.GetTempPath(), "wp-issue-ro-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            File.SetUnixFileMode(dir,
+                UnixFileMode.UserRead | UnixFileMode.UserExecute |
+                UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
+                UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+            var store = new TokenStore(Path.Combine(dir, "tokens.json"));
+            Assert.Throws<UnauthorizedAccessException>(() => store.Register("pc-ro"));
+        }
+        finally
+        {
+            File.SetUnixFileMode(dir,
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
+                UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
+                UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+            Directory.Delete(dir, recursive: true);
+        }
     }
 }

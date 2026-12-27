@@ -18,6 +18,12 @@ EXPOSE 8080
 
 # User non-root
 RUN groupadd -r workpulse && useradd -r -g workpulse workpulse
+# /app harus bisa ditulis user workpulse: TokenStore menulis tokens.json
+# secara atomik lewat file sementara di direktori yang sama (Fase 3.2);
+# tanpa ini issue/rotate/revoke 500 UnauthorizedAccessException (/app
+# root-owned). /app adalah image layer (ephemeral) — hanya tokens.json
+# yang di-mount yang bertahan.
+RUN chown workpulse:workpulse /app
 USER workpulse
 
 # --chown: file publish (termasuk wwwroot) harus bisa dibaca user workpulse;

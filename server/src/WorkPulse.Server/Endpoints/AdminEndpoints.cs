@@ -210,10 +210,11 @@ public sealed class AdminEndpoints
         {
             return Results.Json(new { error = ex.Message, code = "WP-UPL-019" }, statusCode: 404);
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // tokens.json tidak bisa ditulis (mis. mount read-only) — gagal
-            // eksplisit, bukan setengah jalan (WP-UPL-019).
+            // tokens.json tidak bisa ditulis (mis. mount read-only, atau
+            // direktori /app tidak bisa ditulis user container — Fase 3.2)
+            // — gagal eksplisit, bukan setengah jalan (WP-UPL-019).
             _logger.LogError(ex, "Rotasi token client '{ClientId}' gagal: tokens.json tidak bisa ditulis", clientId);
             return Results.Json(
                 new { error = "Token tidak bisa dirotasi: file token server tidak bisa ditulis.", code = "WP-UPL-019" },
@@ -249,8 +250,12 @@ public sealed class AdminEndpoints
             // Sudah terdaftar — rotasi adalah jalurnya (WP-UPL-019).
             return Results.Json(new { error = ex.Message, code = "WP-UPL-019" }, statusCode: 409);
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            // Gagal tulis bisa berupa IOException (mis. mount read-only)
+            // atau UnauthorizedAccessException (direktori /app tidak bisa
+            // ditulis user container — Fase 3.2): gagal eksplisit dengan
+            // kode, bukan exception tak tertangani (WP-UPL-019).
             _logger.LogError(ex, "Penerbitan token client '{ClientId}' gagal: tokens.json tidak bisa ditulis", clientId);
             return Results.Json(
                 new { error = "Token tidak bisa diterbitkan: file token server tidak bisa ditulis.", code = "WP-UPL-019" },
@@ -275,7 +280,7 @@ public sealed class AdminEndpoints
 
             return Results.Ok(new { ok = true, client_id = clientId });
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _logger.LogError(ex, "Pencabutan token client '{ClientId}' gagal: tokens.json tidak bisa ditulis", clientId);
             return Results.Json(

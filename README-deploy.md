@@ -165,10 +165,14 @@ Catatan:
   `ASPNETCORE_URLS=http://+:5199`. Tanpa host networking, discovery
   UDP tidak jalan (server tetap jalan, tapi tidak menemukan PC baru).
 - `tokens.json` di-mount **read-write** (tanpa `:ro`) sejak Fase 2.4:
-  rotasi/pencabutan token dari dashboard **menulis** file ini (tulis
-  atomik temp→rename, `TokenStore.cs`). Bila di-mount `:ro`, rotasi
+  rotasi/pencabutan/penerbitan token dari dashboard **menulis** file ini
+  (tulis atomik temp→rename, `TokenStore.cs`). Bila di-mount `:ro`, rotasi
   gagal 500 (WP-UPL-019) — reload dan login client lama tetap jalan.
-  Pastikan file bisa ditulis user container (lihat "Backup & restore").
+  File sementara dibuat di direktori yang sama (`/app`) — Dockerfile
+  harus `chown workpulse:workpulse /app`, karena tanpa itu issue/rotate/
+  revoke 500 `UnauthorizedAccessException` (ditemukan live Fase 3.2:
+  `/app` root-owned). Setelah tulis pertama berhasil, `tokens.json` di
+  host dimiliki uid 999 — edit manual butuh sudo; kelola lewat dashboard.
 - Rahasia (hash admin, token client) tidak masuk image/repo — hanya
   lewat env var / file yang di-mount.
 
