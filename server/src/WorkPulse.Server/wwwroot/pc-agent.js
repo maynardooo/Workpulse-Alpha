@@ -284,7 +284,18 @@ function setLive(on, stale) {
 }
 
 /* ---------- Polling ---------- */
+/* WP-DASH-016 (S-6): in-flight guard — setInterval 2000 ms tidak boleh
+   mengirim refresh baru bila refresh sebelumnya belum selesai (pola yang
+   sama dengan laporan.js: state.loading). refresh() di sini hanya penjaga;
+   isi lama pindah ke refreshInner() supaya flag selalu direset lewat
+   finally. */
+let pollInFlight = false;
 async function refresh() {
+  if (pollInFlight) return;
+  pollInFlight = true;
+  try { await refreshInner(); } finally { pollInFlight = false; }
+}
+async function refreshInner() {
   let resp;
   try {
     resp = await fetch('/clients/agents', { headers: { Accept: 'application/json' } });

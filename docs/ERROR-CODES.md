@@ -36,12 +36,12 @@
 | DB | Penyimpanan: SQLite, JSONL, tokens.json, aturan, cursor | 17 | 3 | 1 | 8 | 5 |
 | UPL | Uploader, enrollment, token client, discovery client | 18 | 0 | 2 | 9 | 7 |
 | CFG | Konfigurasi (appsettings, env, opsi) | 5 | 0 | 1 | 2 | 2 |
-| DASH | Dashboard JS (app.js, laporan.js, pc-agent.js, csrf.js, category.js) | 15 | 0 | 2 | 3 | 10 |
+| DASH | Dashboard JS (app.js, laporan.js, pc-agent.js, csrf.js, category.js) | 16 | 0 | 2 | 4 | 10 |
 | SYNC | Sinkronisasi live state dan interval server↔client | 6 | 0 | 0 | 2 | 4 |
 | EXT | Ekstensi browser (Meet, snapshot, native host) | 11 | 0 | 1 | 6 | 4 |
 | NET | API/HTTP: validasi envelope, discovery UDP, batas body | 9 | 0 | 2 | 2 | 5 |
 | OPS | Operasional: Docker, CI | 2 | 0 | 0 | 0 | 2 |
-| **Total** | | **148** | **7** | **22** | **70** | **49** |
+| **Total** | | **149** | **7** | **22** | **71** | **49** |
 
 Area baru yang ditambahkan dari daftar awal: **SYNC** (live state/interval — bukan sekadar HTTP) dan **OPS** (Docker/CI — bukan kegagalan runtime, tapi kegagalan rantai deploy).
 
@@ -187,7 +187,7 @@ Area baru yang ditambahkan dari daftar awal: **SYNC** (live state/interval — b
 | **WP-CFG-004** | Opsi mati: `WatchdogOptions.GracefulShutdownTimeoutSeconds=10` (`WatchdogOptions.cs:14`) **tidak pernah dipakai di mana pun** (terverifikasi grep) — timeout graceful di-hardcode 10000 ms. | `AgentLauncher.cs:324-326`, `WatchdogOptions.cs:14`. | Rendah | — (tidak terlihat pengguna) | Mengubah opsi ini tidak berpengaruh apa-apa. | Jangan andalkan opsi ini; perbaikan kode: pakai opsi tersebut atau hapus dari konfigurasi. |
 | **WP-CFG-005** | `DataDirectory` null → diam-diam fallback ke hardcoded `C:\ProgramData\WorkPulse\Data\` tanpa log. | `Program.cs:69`. | Rendah | — (tidak terlihat pengguna) | Data ditulis ke lokasi default tanpa pemberitahuan. | Set `DataDirectory` secara eksplisit bila lokasi default bukan yang diinginkan. |
 
-## 10. DASH — Dashboard JS (15 kode)
+## 10. DASH — Dashboard JS (16 kode)
 
 | Kode | Arti | Titik kode | Tingkat | Pesan pengguna | Detail internal / log | Perbaikan |
 |---|---|---|---|---|---|---|
@@ -206,6 +206,7 @@ Area baru yang ditambahkan dari daftar awal: **SYNC** (live state/interval — b
 | **WP-DASH-013** | Timeline per client gagal → `[]` yang ditelan, tidak bisa dibedakan dari "tidak ada data". | `app.js:217-219`, `laporan.js:349-350,359-360`. | Rendah | — (tidak terlihat pengguna) | Timeline kosong; tidak ada beda antara gagal dan kosong. | Periksa endpoint `/timeline` di console; perbaikan kode: tandai gagal vs kosong. |
 | **WP-DASH-014** | Entri client tanpa `client_id` dilewati + `console.warn`; baris rusak dilewati + `console.warn`. | `app.js:260-273` (mergedClients), `:523-528,576,596` (baris rusak). | Rendah | — (tidak terlihat pengguna) | `console.warn` per entri yang dilewati. | Periksa data client yang dikirim server; entri tanpa `client_id` memang tidak bisa ditampilkan. |
 | **WP-DASH-015** | Kategori fallback: `normalizeState` tak dikenal → null → kemungkinan "Belum dikategorikan"; `hostOf` URL tidak valid → catch → string mentah sebagai host. | `category.js:69-79,101`; `computeMetrics` cap 100, tanpa interval → skor null (`:236-243`, benar). | Rendah | "Belum dikategorikan." | Kategori fallback; skor null bila tidak ada interval (benar). | Periksa aturan kategori dan nilai state yang dikirim; fallback ini by design. |
+| **WP-DASH-016** | Polling 2 detik tanpa in-flight guard di Dashboard + PC & Agent: `setInterval(load, ms)` / `setInterval(refresh, 2000)` mengirim poll baru walau poll sebelumnya belum selesai → request polling ganda bersamaan, terutama saat server lambat. Laporan sudah benar (`laporan.js:320-323,382` — `state.loading`). | `app.js:894` (`setInterval(load, ms)` tanpa flag), `pc-agent.js:329` (`setInterval(refresh)`); bandingkan `laporan.js:320-323`. | Sedang | — (tidak terlihat pengguna) | Request polling tumpang-tindih di log akses server saat respons lambat. | Perbaikan kode: tambah in-flight guard (`state.loading` di `app.js`, `pollInFlight` di `pc-agent.js`) seperti `laporan.js` — poll baru dilewati bila poll sebelumnya belum selesai. |
 
 ## 11. SYNC — Sinkronisasi live state dan interval (6 kode)
 
@@ -328,4 +329,5 @@ Area baru yang ditambahkan dari daftar awal: **SYNC** (live state/interval — b
 
 ## 19. Riwayat perubahan katalog
 
+- **2026-12-27 (Fase 2.6/2.7):** WP-DASH-016 baru (polling tanpa in-flight guard, S-6); WP-DASH-001 (401 di `pc-agent.js` → redirect `/login`) dan WP-DASH-003 (CSV kolom kategori `"[object Object]"`) diperbaiki di kode. Total 149 kode.
 - **2026-12-27 (draf pertama):** 148 kode dari survei penuh commit `0f10710`. 11 kode starter dipertahankan; 4 deskripsi/nomor baris starter dikoreksi dari bukti kode (WP-DB-001, WP-AUTH-003, WP-DB-002, WP-SRVC-001). Area baru: SYNC, OPS. Metode: 3 auditor area (read-only) + konsolidasi + verifikasi ulang titik Kritis (`TransitionQueue.cs:47,73`, `TokenStore.cs:60-66`, `SqliteStorage.cs:378-404`).

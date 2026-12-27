@@ -42,7 +42,7 @@ const els = {
   pcFilter: $("pcFilter"), btnCsv: $("btnCsv"), btnPrint: $("btnPrint"),
 };
 
-let state = { clients: [], discovered: [], timelines: {}, live: {}, rules: null, rulesAt: 0, date: "", selected: null, timer: null, seenFeed: new Set(), feedPrimed: false, feedExpanded: false, hourlyChart: null, filterPc: "all", pcFilterSig: "", renaming: null, pollFailed: false };
+let state = { clients: [], discovered: [], timelines: {}, live: {}, rules: null, rulesAt: 0, date: "", selected: null, timer: null, seenFeed: new Set(), feedPrimed: false, feedExpanded: false, hourlyChart: null, filterPc: "all", pcFilterSig: "", renaming: null, pollFailed: false, loading: false };
 
 /* ---------- util ---------- */
 function wibDate(d = new Date()) {
@@ -189,7 +189,17 @@ function setHealth(ok) {
   const dot = $("healthDot");
   if (dot) { dot.textContent = ok ? "Server OK" : "Server tidak terjangkau"; dot.classList.toggle("down", !ok); }
 }
+/* WP-DASH-016 (S-6): in-flight guard — polling 2 detik tidak boleh
+   mengirim load baru bila load sebelumnya belum selesai (Laporan sudah
+   punya pola ini: state.loading). load() di sini hanya penjaga; isi lama
+   pindah ke loadInner() supaya flag selalu direset lewat finally, termasuk
+   bila render() melempar. */
 async function load() {
+  if (state.loading) return;
+  state.loading = true;
+  try { await loadInner(); } finally { state.loading = false; }
+}
+async function loadInner() {
   // Nilai API tetap ISO: pemilih tanggal kustom menampilkan DD/MM/YYYY,
   // parseDateID mengubahnya ke ISO; bila tidak valid, tanggal yang sedang
   // dimuat (state.date) tetap dipakai — bukan tanggal lain.
