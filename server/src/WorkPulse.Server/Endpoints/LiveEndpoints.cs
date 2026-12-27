@@ -27,14 +27,20 @@ public sealed class LiveEndpoints
     private readonly SqliteStorage _sqliteStorage;
     private readonly ILogger<LiveEndpoints> _logger;
     private readonly UpdateManifestStore? _updateManifestStore;
+    private readonly ExclusionListProvider _exclusionProvider;
 
-    public LiveEndpoints(TokenStore tokenStore, LiveStateStore liveStateStore, SqliteStorage sqliteStorage, ILogger<LiveEndpoints> logger, UpdateManifestStore? updateManifestStore = null)
+    /// <param name="exclusionProvider">Penyedia daftar pengecualian (Fase 5.1).
+    /// Opsional mengikuti pola <paramref name="updateManifestStore"/>: null
+    /// berarti provider default saja (tanpa file override) — dipakai tes yang
+    /// membangun endpoint langsung; produksi menyuntikkan singleton DI.</param>
+    public LiveEndpoints(TokenStore tokenStore, LiveStateStore liveStateStore, SqliteStorage sqliteStorage, ILogger<LiveEndpoints> logger, UpdateManifestStore? updateManifestStore = null, ExclusionListProvider? exclusionProvider = null)
     {
         _tokenStore = tokenStore ?? throw new ArgumentNullException(nameof(tokenStore));
         _liveStateStore = liveStateStore ?? throw new ArgumentNullException(nameof(liveStateStore));
         _sqliteStorage = sqliteStorage ?? throw new ArgumentNullException(nameof(sqliteStorage));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _updateManifestStore = updateManifestStore;
+        _exclusionProvider = exclusionProvider ?? new ExclusionListProvider(dataRoot: null);
     }
 
     /// <summary>
@@ -73,6 +79,17 @@ public sealed class LiveEndpoints
         if (!TryParseLivePayload(clientId, body, out var liveState, out var error))
         {
             return Results.Json(new { error }, statusCode: 400);
+        }
+
+        // Fase 5.1 (defense-in-depth): gosok app/title yang dikecualikan
+        // SEBELUM disimpan — live state tidak boleh membocorkan aplikasi
+        // yang dikecualikan (mis. dari client lama yang belum mengenal
+        // exclusion). Dikosongkan (""), sama seperti snapshot excluded di
+        // client (StateMachine.GetCurrentSnapshot); model LiveState memakai
+        // string non-null, jadi null tidak dipakai.
+        if (ExclusionMatcher.IsExcluded(liveState!.App, liveState.Title, _exclusionProvider.GetRules()))
+        {
+            liveState = liveState with { App = "", Title = "" };
         }
 
         _liveStateStore.Set(liveState!);
@@ -121,6 +138,14 @@ public sealed class LiveEndpoints
 
         var (intervalMs, source) = GetEffectiveInterval(clientId);
 
+        // Fase 5.1: GetConfig SELALU menyertakan field `exclusions` (array
+        // aturan) — client memperbarui filter-nya dari sini tiap refresh
+        // config (~30 detik); bila server tidak terjangkau, client memakai
+        // daftar default terkompilasinya.
+        var exclusions = _exclusionProvider.GetRules()
+            .Select(r => new { kind = r.Kind, pattern = r.Pattern })
+            .ToList();
+
         // Fase 3.3: penanda "update available" utama — field `update` hanya
         // ada bila manifest ada dan versi client lebih lama (atau belum
         // pernah melapor versi). Tanpa manifest / versi sudah terbaru,
@@ -128,10 +153,10 @@ public sealed class LiveEndpoints
         var update = BuildUpdateInfo(clientId);
         if (update is null)
         {
-            return Results.Ok(new { client_id = clientId, live_interval_ms = intervalMs, source });
+            return Results.Ok(new { client_id = clientId, live_interval_ms = intervalMs, source, exclusions });
         }
 
-        return Results.Ok(new { client_id = clientId, live_interval_ms = intervalMs, source, update });
+        return Results.Ok(new { client_id = clientId, live_interval_ms = intervalMs, source, exclusions, update });
     }
 
     /// <summary>Field `update` untuk GetConfig (Fase 3.3): null bila tidak

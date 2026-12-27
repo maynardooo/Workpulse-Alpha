@@ -94,6 +94,9 @@ public static class AppBuilder
             new UpdateManifestStore(Path.Combine(dataRoot, "updates"), sp.GetService<ILogger<UpdateManifestStore>>()));
         builder.Services.AddSingleton<UpdateEndpoints>();
         builder.Services.AddSingleton<JsonlStorage>(sp => new JsonlStorage(dataRoot, sp.GetService<ILogger<JsonlStorage>>()));
+        // Fase 5.1: daftar pengecualian (default ter-embed + override
+        // <dataRoot>/exclusions.json, dibaca ulang tanpa restart).
+        builder.Services.AddSingleton(sp => new ExclusionListProvider(dataRoot, sp.GetService<ILogger<ExclusionListProvider>>()));
         builder.Services.AddSingleton<SqliteStorage>(sp => new SqliteStorage(
             Path.Combine(dataRoot, "workpulse.db"),
             sp.GetService<ILogger<SqliteStorage>>()));

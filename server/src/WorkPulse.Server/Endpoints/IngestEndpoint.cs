@@ -36,6 +36,7 @@ public sealed class IngestEndpoint
     private readonly SqliteStorage _sqliteStorage;
     private readonly LockManager _lockManager;
     private readonly ILogger<IngestEndpoint> _logger;
+    private readonly ExclusionListProvider _exclusionProvider;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -46,18 +47,24 @@ public sealed class IngestEndpoint
         Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower, allowIntegerValues: false) },
     };
 
+    /// <param name="exclusionProvider">Penyedia daftar pengecualian (Fase 5.1).
+    /// Opsional mengikuti pola LiveEndpoints: null berarti provider default
+    /// saja (tanpa file override) — dipakai tes yang membangun endpoint
+    /// langsung; produksi menyuntikkan singleton DI.</param>
     public IngestEndpoint(
         TokenStore tokenStore,
         JsonlStorage jsonlStorage,
         SqliteStorage sqliteStorage,
         LockManager lockManager,
-        ILogger<IngestEndpoint> logger)
+        ILogger<IngestEndpoint> logger,
+        ExclusionListProvider? exclusionProvider = null)
     {
         _tokenStore = tokenStore;
         _jsonlStorage = jsonlStorage;
         _sqliteStorage = sqliteStorage;
         _lockManager = lockManager;
         _logger = logger;
+        _exclusionProvider = exclusionProvider ?? new ExclusionListProvider(dataRoot: null);
     }
 
     public async Task<IResult> HandleAsync(
@@ -176,9 +183,13 @@ public sealed class IngestEndpoint
         var accepted = 0;
         var duplicates = 0;
         var rejected = 0;
+        var excluded = 0;
         var errors = new List<RejectionError>();
         var newLines = new List<(ActivityLine Line, int Index)>();
         var now = DateTimeOffset.UtcNow;
+
+        // Fase 5.1: daftar efektif dibaca sekali per batch (bukan per baris).
+        var exclusionRules = _exclusionProvider.GetRules();
 
         // S2: jendela wajar start/end — ±1 hari dari tanggal route (WIB).
         var windowStart = JakartaTime.StartOfDay(routeDate.AddDays(-1));
@@ -239,6 +250,17 @@ public sealed class IngestEndpoint
                 continue;
             }
 
+            // Fase 5.1 (defense-in-depth): baris dari aplikasi yang
+            // dikecualikan dibuang SEBELUM tulis JSONL/SQLite — melindungi
+            // penyimpanan dari client lama yang belum mengenal exclusion.
+            // Dihitung sebagai `excluded` di respons (bukan `rejected`:
+            // barisnya valid, hanya kebijakannya yang melarang).
+            if (ExclusionMatcher.IsExcluded(line.App, line.Title, exclusionRules))
+            {
+                excluded++;
+                continue;
+            }
+
             // T1: kegagalan storage pada satu baris menolak baris itu saja,
             // bukan seluruh batch.
             bool exists;
@@ -294,11 +316,18 @@ public sealed class IngestEndpoint
             _sqliteStorage.UpdateLastSeen(clientId);
         }
 
+        // Fase 5.1: log hanya JUMLAH baris yang dikecualikan — tanpa app/title.
+        if (excluded > 0)
+        {
+            _logger.LogInformation("Ingest client {ClientId}: {Excluded} baris dikecualikan (Fase 5.1), tidak ditulis.", clientId, excluded);
+        }
+
         var response = new IngestResponse
         {
             Accepted = accepted,
             Duplicates = duplicates,
             Rejected = rejected,
+            Excluded = excluded,
             Errors = errors
         };
 

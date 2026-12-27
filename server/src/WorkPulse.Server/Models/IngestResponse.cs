@@ -8,6 +8,13 @@ public sealed record IngestResponse
     public int Accepted { get; init; }
     public int Duplicates { get; init; }
     public int Rejected { get; init; }
+
+    /// <summary>
+    /// Baris valid yang dibuang karena cocok dengan daftar pengecualian
+    /// (Fase 5.1) — tidak ditulis ke JSONL/SQLite.
+    /// </summary>
+    public int Excluded { get; init; }
+
     public List<RejectionError> Errors { get; init; } = new();
 }
 

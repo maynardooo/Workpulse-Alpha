@@ -18,6 +18,14 @@
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.3" />
   </ItemGroup>
 
+  <!-- Fase 5.1: daftar pengecualian default (server/exclusions.default.json)
+       di-embed ke assembly — ikut ke dalam image Docker tanpa file terpisah.
+       LogicalName eksplisit supaya ExclusionListProvider bisa memuatnya
+       dengan nama itu. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\exclusions.default.json" LogicalName="exclusions.default.json" />
+  </ItemGroup>
+
   <!-- Tes unit boleh memakai helper internal (pola yang sama seperti
        WorkPulse.Service yang membuka internals untuk WorkPulse.Service.Tests). -->
   <ItemGroup>
