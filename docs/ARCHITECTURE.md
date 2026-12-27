@@ -247,10 +247,15 @@ Agent logging ke `C:\ProgramData\WorkPulse\Logs\Agent\agent-YYYYMMDD.log`
 ## 10. Batas dan Risiko
 
 **Di luar cakupan v2:**
-- Ekstensi browser dan native messaging (Milestone 3 v1)
+- Ekstensi browser dan native messaging (Milestone 3 v1) — **Koreksi
+  27 Des 2026 (E-1):** sumber NativeHost dihapus di `98c1081`;
+  ekstensi terputus dan tidak dipakai.
 - Retensi/rotasi file lama (Tugas 7 v1)
-- Installer WiX, ACL folder admin-only, force-install ekstensi (Tugas 8 v1)
-- Server, dashboard, sinkronisasi multi-PC
+- Installer WiX, ACL folder admin-only, force-install ekstensi (Tugas 8 v1) — **Koreksi
+  27 Des 2026 (E-2):** proyek Installer dihapus di `98c1081`; MSI v2
+  adalah Fase 3.1 plan deploy.
+- ~~Server, dashboard, sinkronisasi multi-PC~~ — **Koreksi 27 Des 2026
+  (D1/S-9):** sudah live (deploy-39), bukan lagi di luar cakupan.
 - Multi-user bersamaan / Fast User Switching / Remote Desktop >1 session
 
 **Risiko utama & mitigasi:**

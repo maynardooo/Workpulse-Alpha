@@ -1,5 +1,14 @@
 # PLAN — Milestone 4: Service (Tugas 4/5)
 
+> **Koreksi 27 Des 2026 (E-2):** dokumen ini adalah rencana v1
+> Milestone 4 (dibuat dari branch Milestone 3). Tugas 4/5/6 sudah
+> selesai dan live (deploy-39). Dua bagiannya sudah tidak berlaku:
+> §2 menyebut pipe browser Milestone 3 (`WorkPulse.Browser.<SID>`)
+> yang tidak ada — pipe Agen→Service yang sebenarnya adalah
+> `WorkPulse.Agent.{SID}`; dan §8 (Tugas 8) tidak dapat dijalankan
+> (proyek `Installer`/`NativeHost` dihapus di `98c1081`, lihat catatan
+> di §8). Dokumen dipertahankan sebagai arsip desain.
+
 ## 1. Tujuan dan Status
 
 Membangun Windows Service penuh di Session 0 (SYSTEM) yang:
@@ -380,6 +389,15 @@ JSON v1 tidak berubah. Tugas 8 dan Tugas 9 **dikeluarkan** dari desain ini.
   installer, force-install ekstensi, atau penambahan field JSON v1.
 
 ## 8. Tugas 8 — Installer, ACL Folder Admin-Only, dan Force-Install Ekstensi
+
+> **Koreksi 27 Des 2026 (E-2):** Tugas 8 sebagaimana ditulis di sini
+> tidak dapat dijalankan — proyek `src/Installer.Wix` dan
+> `src/WorkPulse.Agent.NativeHost` dihapus di `98c1081` (tidak ada di
+> git), tidak ada installer di repo yang bisa mengimplementasikan
+> langkah-langkah di bawah, dan force-install ekstensi tidak berlaku
+> karena jalurnya terputus (lihat `docs/DEVELOPMENT-BROWSER.md`).
+> Bagian ini dipertahankan sebagai arsip desain v1. Penggantinya:
+> MSI v2 dari nol adalah Fase 3.1 plan deploy (`README-deploy.md`).
 
 ### 8.1 Tujuan dan Batas
 

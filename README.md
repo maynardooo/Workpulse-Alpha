@@ -1,15 +1,19 @@
 # Aplikasi WorkPulse
 
-Program pencatatan aktivitas PC pegawai (Windows) dengan hasil akhir
-**1 file JSON per hari**, disimpan di PC itu sendiri. Tahap ini hanya
-pencatatan lokal satu PC — server, dashboard, dan penggabungan data
-banyak PC sengaja tidak dibahas.
+Program pencatatan aktivitas PC pegawai (Windows): client Windows
+(Service + Agent) mencatat keadaan PC sebagai interval, server Linux
+(Docker) menerima, menyimpan, dan menampilkan keadaan live serta
+laporan lewat dashboard web. Satu file JSONL per hari per PC di server
+adalah sumber kebenaran; SQLite hanya read-model.
 
-> **Status: Milestone 3 (ekstensi browser/Tugas 3) terimplementasi.**
-> Build/test Debug dan Release serta test JavaScript lulus secara lokal. CI remote
-> menunggu push yang disetujui; **DoD Tugas 3 belum selesai** sebelum checklist
-> `docs/DEVELOPMENT-BROWSER.md` lulus pada browser Windows nyata. Kontrak output
-> tetap `docs/JSON-SCHEMA.md` (JSON v1 final).
+> **Status (koreksi 27 Des 2026, E-2):** server + dashboard + Laporan +
+> PC & Agent sudah live di tag `deploy-39` (commit `0f10710`).
+> Pernyataan lama — "hanya pencatatan lokal satu PC" dan "Milestone 3
+> terimplementasi" — sudah tidak benar dan diganti oleh paragraf di
+> atas. Ekstensi browser **tidak** dipakai (sumber NativeHost dihapus
+> di `98c1081`; lihat `docs/DEVELOPMENT-BROWSER.md`). Kontrak output
+> tetap `docs/JSON-SCHEMA.md` (JSONL v2). Panduan deploy:
+> `README-deploy.md`.
 
 ## Arsitektur
 
@@ -21,14 +25,13 @@ graph TD
         S[WorkPulseService<br/>Windows Service]
     end
     subgraph "Sesi Pegawai"
-        A[WorkPulseAgent<br/>foreground app, idle, dokumen Office, sinyal rapat]
+        A[WorkPulseAgent<br/>foreground app, idle, dokumen Office]
     end
-    subgraph "Browser"
-        E[Ekstensi<br/>URL tab aktif + sinyal Meet]
+    subgraph "Browser (TIDAK DIPAKAI — E-1)"
+        E[Ekstensi — terputus,<br/>tanpa NativeHost/receiver]
     end
-    E -->|native messaging| A
     A -->|Named Pipe| S
-    S -->|tulis| J["JSON harian<br/>folder admin-only"]
+    S -->|tulis + unggah| J["JSONL harian<br/>+ server"]
     S -->|awasi & nyalakan lagi| A
 ```
 
@@ -37,13 +40,15 @@ graph TD
   sesi pegawai (dan menyalakannya lagi bila ditutup paksa), satu-satunya
   yang menulis file JSON. Hanya bisa dihentikan admin.
 - **WorkPulseAgent** — berjalan di sesi pegawai: aplikasi foreground, idle
-  (default 15 menit), nama dokumen Word/Excel/PowerPoint, sinyal rapat
-  (Zoom mic/kamera, Meet streaming, Capability Access Manager). Mengirim
+  (default 3 menit), nama dokumen Word/Excel/PowerPoint. Tanpa sinyal
+  rapat — tidak ada sumber rapat yang terimplementasi
+  (`MeetingSource` selalu null). Mengirim
   data ke Service via Named Pipe, tidak menulis file sendiri.
-- **Ekstensi browser** — Manifest V3 (Chrome/Edge) + WebExtension (Firefox).
-  Mengirim URL lengkap tab aktif + status streaming Google Meet ke Agen.
-  Dipasang otomatis via policy (force-install) agar tidak bisa dicopot
-  pegawai — dikerjakan installer (Tugas 8).
+- **Ekstensi browser — TIDAK DIPAKAI (E-1).** Kode JS-nya ada
+  (`src/Extension/`, 13 tes Node) tapi terputus total: sumber NativeHost
+  dihapus di `98c1081`, tidak ada receiver di Agent, server tidak punya
+  kolom `url`/`meeting`/`media`. Tidak ada force-install dan tidak ada
+  installer yang memasangnya.
 
 Tanpa driver kernel: driver berisiko blue screen, perlu penandatanganan
 Microsoft, dan sering diblokir antivirus.
@@ -72,10 +77,10 @@ Binary hasil build:
 
 - `src/WorkPulse.Service/bin/Release/net8.0/WorkPulseService.exe`
 - `src/WorkPulse.Agent/bin/Release/net8.0/WorkPulseAgent.exe`
-- `src/WorkPulse.Agent.NativeHost/bin/Release/net8.0/WorkPulseAgent.NativeHost.exe`
 
-Ekstensi hasil build berada di `src/Extension/dist/{chrome,edge,firefox}`. Petunjuk
-registrasi development dan checklist uji Windows: `docs/DEVELOPMENT-BROWSER.md`.
+Ekstensi hasil build berada di `src/Extension/dist/{chrome,edge,firefox}`.
+Dokumen ekstensi (arsip, sebagian tidak berlaku — lihat koreksi di
+file itu): `docs/DEVELOPMENT-BROWSER.md`.
 
 ## Struktur Direktori
 
@@ -88,8 +93,6 @@ registrasi development dan checklist uji Windows: `docs/DEVELOPMENT-BROWSER.md`.
 ├── src/
 │   ├── WorkPulse.Service/          # Windows Service (Session 0)
 │   ├── WorkPulse.Agent/            # Agen sesi pegawai + collector Windows
-│   ├── WorkPulseAgent.NativeHost/ # Adapter native messaging
-│   ├── WorkPulse.Browser/ # Kontrak/cache browser IPC
 │   ├── WorkPulse.Core/   # Domain, rollover, serializer, JSON writer
 │   └── Extension/
 │       ├── shared/              # Logic background, snapshot, dan Meet observer
@@ -101,16 +104,14 @@ registrasi development dan checklist uji Windows: `docs/DEVELOPMENT-BROWSER.md`.
 │       └── register-dev.ps1     # Registrasi HKCU development, bukan installer
 ├── tests/
 │   ├── WorkPulse.Service.Tests/    # xUnit Service
-│   ├── WorkPulse.Agent.Tests/      # xUnit parser/konfigurasi Agen
-│   ├── WorkPulse.Browser.Tests/ # xUnit browser IPC
 │   ├── Extension.Tests/         # node:test ekstensi
 │   └── WorkPulse.Core.Tests/ # xUnit domain/storage/rollover
 ├── docs/
 │   ├── SRS.md                   # Kebutuhan sistem dan Milestone 3
 │   ├── ARCHITECTURE.md          # Desain Core, Agen, Service, dan browser IPC
-│   ├── PLAN.md                  # Rencana Milestone 3 (menunggu persetujuan)
-│   ├── BROWSER-IPC.md           # Protokol ekstensi → Agen v1
-│   ├── DEVELOPMENT-BROWSER.md   # Registrasi dev + checklist uji Windows
+│   ├── PLAN.md                  # Rencana Milestone 4 (arsip)
+│   ├── BROWSER-IPC.md           # Protokol ekstensi → Agen v1 (desain, tidak diimplementasikan di sisi host/Agen)
+│   ├── DEVELOPMENT-BROWSER.md   # Registrasi dev + checklist uji Windows (sebagian tidak berlaku, lihat koreksi di file itu)
 │   ├── JSON-SCHEMA.md           # Kontrak final JSON v1
 │   └── example-2026-12-18.json  # Contoh JSON satu hari (data fiktif)
 ├── .clinerules                  # Standar proyek untuk Cline
@@ -121,6 +122,12 @@ registrasi development dan checklist uji Windows: `docs/DEVELOPMENT-BROWSER.md`.
 ```
 
 ## Rencana Eksekusi (9 Tugas)
+
+> **Koreksi 27 Des 2026 (E-2):** rencana 9 tugas ini adalah rencana
+> v1/Milestone 3. Tugas 8 (paket instalasi) tidak dapat dijalankan apa
+> adanya — proyek `Installer`/`NativeHost` dihapus di `98c1081`; MSI v2
+> adalah Fase 3.1 plan deploy (`README-deploy.md`). Tugas 4/5/6 sudah
+> selesai dan live; server + dashboard live di `deploy-39`.
 
 1. Finalisasi struktur JSON → 2. Port Agen ke C#/.NET → 3. Ekstensi browser
    → 4. Kerangka Windows Service → 5. Service menyalakan & mengawasi Agen

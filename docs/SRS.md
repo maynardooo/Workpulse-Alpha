@@ -4,17 +4,26 @@
 Kode berada di `src/WorkPulse.Core/`, `src/WorkPulse.Service/`, `src/WorkPulse.Agent/`,
 dan `tests/WorkPulse.Core.Tests/`, `tests/WorkPulse.Service.Tests/`.
 
+> **Koreksi 27 Des 2026 (E-2):** angka "11/11 test" adalah angka pada
+> masa v2 ditulis; tes saat ini 431 .NET + 13 JS (audit 27 Des 2026,
+> deploy-39). "Proyek v1 masih ada di solution" (di bawah) sudah tidak
+> benar — v1 dihapus dari solution di `98c1081` dan v2 terbukti jalan
+> live. "Server, dashboard, sinkronisasi beberapa PC di luar cakupan"
+> juga sudah tidak benar — ketiganya live di deploy-39.
+
 Kontrak output: `docs/JSON-SCHEMA.md` (JSONL v2 final).
 Browser extension, native messaging, dan semua fitur Milestone 3 v1 (browser URL, Meet,
-dl.) **diluar cakupan v2**. Proyek v1 masih ada di solution
-sampai v2 terbukti jalan di Windows.
+dl.) **diluar cakupan v2**. Proyek v1 **sudah dihapus** dari solution
+di `98c1081`; v2 terbukti jalan di Windows dan live di deploy-39.
 
 ## 1. Tujuan dan Ruang Lingkup
 
 Aplikasi Windows mencatat penggunaan satu PC dan menghasilkan satu file JSONL per
 hari per PC. Komponen akhirnya adalah Windows Service (Session 0), Agen pada sesi
-pegawai. Server, dashboard, sinkronisasi beberapa PC, driver kernel, serta
-perekaman isi ketikan atau percakapan berada di luar cakupan.
+pegawai. Server, dashboard, dan sinkronisasi beberapa PC **sudah masuk
+cakupan dan live** (deploy-39) — kalimat lama "di luar cakupan" di
+bawah dikoreksi 27 Des 2026 (E-2). Driver kernel serta perekaman isi
+ketikan atau percakapan tetap berada di luar cakupan.
 
 Setiap waktu dari boot sampai shutdown diklasifikasikan ke 6 state siklus hidup.
 Catatan hanya ditulis saat terjadi transisi state — bukan polling per detik.
@@ -104,9 +113,13 @@ Timeline kontinu: `end` satu state = `start` state berikutnya, tanpa celah.
 ## 5. Di Luar Cakupan v2
 
 - Ekstensi browser dan native messaging (Milestone 3 v1, diluar cakupan v2).
-- Server, dashboard, sinkronisasi multi-PC.
+- ~~Server, dashboard, sinkronisasi multi-PC.~~ **Koreksi 27 Des 2026
+  (E-2): sudah masuk cakupan dan live (deploy-39); bukan lagi di luar
+  cakupan.**
 - Retensi/rotasi file lama (Tugas 7 v1).
 - Installer WiX, ACL folder admin-only, force-install ekstensi (Tugas 8 v1).
+  **Koreksi (E-2): proyek Installer dihapus di `98c1081`; penggantinya
+  MSI v2 (Fase 3.1 plan deploy, lihat `README-deploy.md`).**
 - Multi-user bersamaan / Fast User Switching / Remote Desktop >1 session.
 - Uji manual akhir (Tugas 9).
 
@@ -115,8 +128,8 @@ Timeline kontinu: `end` satu state = `start` state berikutnya, tanpa celah.
 1. Build 0 error, semua test lolos (11 test: 7 Core + 4 Service).
 2. `dotnet build` dan `dotnet test` lulus pada Debug dan Release.
 3. Dokumentasi v2 (SRS, ARCHITECTURE, JSON-SCHEMA) mencerminkan kode final.
-4. Proyek v1 tetap ada di solution sampai v2 terbukti
-   jalan di Windows.
+4. Proyek v1 **sudah dihapus** dari solution di `98c1081` (v2 terbukti
+   jalan di Windows dan live di deploy-39). — Koreksi 27 Des 2026 (E-2).
 5. Tidak ada push ke GitHub tanpa persetujuan Toshi.
 ### 4.4 Non-Functional Requirements
 

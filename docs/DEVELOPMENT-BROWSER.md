@@ -1,8 +1,23 @@
 # Pengembangan dan Uji Browser Windows — Milestone 3
 
-> Dokumen ini hanya untuk pengembangan. Installer, policy force-install, ID publik
-> final, dan registrasi produksi adalah Tugas 8. Checklist manual di bawah wajib
-> sebelum DoD Tugas 3 dapat dinyatakan selesai.
+> **KOREKSI 27 Des 2026 (E-1/E-3): dokumen ini sebagian TIDAK BERLAKU.**
+> Sumber NativeHost (`src/WorkPulse.Agent.NativeHost`) dihapus di
+> `98c1081`; tidak ada receiver browser di Agent (0 kemunculan "browser"
+> di `src/WorkPulse.*`) dan server tidak punya kolom `url`/`meeting`/
+> `media`, jadi ekstensi terputus total dan tidak dipakai live.
+> Bagian 3 (registrasi native host) **tidak dapat dijalankan** — proyek
+> yang di-build di sana tidak ada. Bagian 4 memakai flag Agen yang
+> tidak ada (`--debug-output`, `--output-dir`, `--privacy-mode`; Agen
+> tidak punya parsing CLI sama sekali) — lihat koreksi di bagian itu.
+> Yang masih berlaku: Bagian 1 (build ekstensi JS + tes Node) dan
+> Bagian 2 (memuat ekstensi development di browser, untuk uji ekstensi
+> saja, tanpa jalur ke Agen). Template manifest di
+> `src/Extension/native-host/` adalah placeholder untuk exe yang tidak
+> ada — jangan dipakai apa adanya. Installer, policy force-install, dan
+> ID publik final adalah Tugas 8 yang direncanakan di `docs/PLAN.md`
+> §8; tugas itu sendiri tidak dapat dijalankan apa adanya (proyek
+> `Installer`/`Installer.Wix` juga dihapus di `98c1081`; MSI v2 adalah
+> Fase 3.1 plan deploy, lihat `README-deploy.md`).
 
 ## 1. Build
 
@@ -32,37 +47,62 @@ Jangan memuat folder source langsung; shared files hanya disalin oleh build ke `
 Tab Meet yang sudah terbuka sebelum ekstensi dimuat harus di-reload agar observer
 `document_start` terpasang.
 
-## 3. Registrasi Native Host HKCU
+## 3. Registrasi Native Host HKCU — TIDAK DAPAT DIJALANKAN (E-1)
 
-Build native host lalu jalankan script dengan ID aktual dan path absolut executable:
+Bagian ini **tidak berlaku**. Perintah di bawah merujuk proyek
+`src/WorkPulse.Agent.NativeHost` yang sumbernya dihapus di `98c1081`
+(hanya `bin/`+`obj/` tersisa di disk mesin lama, tidak ada di git —
+`git ls-files` untuk path itu kosong), sehingga `dotnet build` di sana
+gagal dan tidak ada `WorkPulseAgent.NativeHost.exe` yang bisa
+didaftarkan. `src/Extension/register-dev.ps1` sendiri menolak path yang
+tidak ada (`throw "Executable native host tidak ditemukan"`), dan
+template di `src/Extension/native-host/*.json` berisi placeholder
+`GANTI_DENGAN_ID_CHROME_32_KARAKTER` dan path ke exe yang tidak ada.
 
-```powershell
-& "$HOME\.dotnet\dotnet" build src/WorkPulse.Agent.NativeHost --configuration Debug
-$hostExe = (Resolve-Path "src/WorkPulse.Agent.NativeHost/bin/Debug/net8.0/WorkPulseAgent.NativeHost.exe").Path
-powershell -ExecutionPolicy Bypass -File src/Extension/register-dev.ps1 `
-  -ChromeExtensionId "GANTI_ID_CHROME_32_KARAKTER" `
-  -EdgeExtensionId "GANTI_ID_EDGE_32_KARAKTER" `
-  -NativeHostPath $hostExe
-```
-
-Script membuat manifest di `src/Extension/dev` dan registry di bawah HKCU untuk
-Chrome, Edge, dan Firefox. Tidak diperlukan force-install untuk uji development.
-Jangan memakai template pada `native-host/` apa adanya; path/ID harus diganti.
-
-## 4. Jalankan Agen
-
-Mode Debug mengintegrasikan observasi dan menulis snapshot lokal opt-in:
+Jangan menjalankan langkah ini. Ekstensi tidak punya jalan ke produksi
+tanpa menulis ulang host + receiver di Agen + kolom server — itu
+pekerjaan tersendiri di luar plan deploy. Perintah lama dipertahankan
+di bawah hanya sebagai arsip — JANGAN dijalankan:
 
 ```powershell
-& "$HOME\.dotnet\dotnet" run --project src/WorkPulse.Agent --configuration Debug -- `
-  --debug-output --output-dir "$env:LOCALAPPDATA\WorkPulse\Debug"
+# ARSIP — tidak dapat dijalankan (proyek tidak ada sejak 98c1081):
+# & "$HOME\.dotnet\dotnet" build src/WorkPulse.Agent.NativeHost --configuration Debug
+# $hostExe = (Resolve-Path "src/WorkPulse.Agent.NativeHost/bin/Debug/net8.0/WorkPulseAgent.NativeHost.exe").Path
+# powershell -ExecutionPolicy Bypass -File src/Extension/register-dev.ps1 `
+#   -ChromeExtensionId "GANTI_ID_CHROME_32_KARAKTER" `
+#   -EdgeExtensionId "GANTI_ID_EDGE_32_KARAKTER" `
+#   -NativeHostPath $hostExe
 ```
 
-Build Release tanpa `--debug-output` hanya menjalankan receiver/validasi transport;
-Release tidak menulis laporan dari Agen. Pengiriman Agen → Service tetap Tugas 6.
-Log tidak boleh memuat URL lengkap atau judul.
+## 4. Jalankan Agen — KOREKSI (E-3)
 
-## 5. Checklist Acceptance Manual
+**Koreksi 27 Des 2026:** flag `--debug-output`, `--output-dir`, dan
+`--privacy-mode` **tidak ada** — Agen tidak punya parsing CLI sama
+sekali (`src/WorkPulse.Agent/Program.cs` tidak membaca `args`).
+Perintah lama di bawah tidak berlaku dan tidak boleh dipakai sebagai
+checklist:
+
+```powershell
+# ARSIP — flag tidak ada, jangan dijalankan:
+# & "$HOME\.dotnet\dotnet" run --project src/WorkPulse.Agent --configuration Debug -- `
+#   --debug-output --output-dir "$env:LOCALAPPDATA\WorkPulse\Debug"
+```
+
+Yang benar: Agen dijalankan oleh Service (bukan manual dengan flag);
+tidak ada mode snapshot lokal dan tidak ada receiver browser di Agen.
+Log Agen ada di `C:\ProgramData\WorkPulse\Logs\Agent\agent-.log`
+(lihat `README-deploy.md`, "Lokasi log & data"). Log tidak boleh
+memuat URL lengkap atau judul.
+
+## 5. Checklist Acceptance Manual — TIDAK DAPAT DINILAI (E-1/E-3)
+
+> **Koreksi 27 Des 2026:** checklist ini tidak dapat dinilai — semua
+> item kecuali yang terakhir bergantung pada native host + receiver
+> Agen yang tidak ada. Jangan menyatakan DoD Tugas 3 selesai dari
+> checklist ini. Satu-satunya item yang masih dapat diuji adalah
+> "Semua test otomatis Debug/Release dan Node lulus" (tes Node
+> ekstensi: `node --test tests/Extension.Tests/`, 13 tes; tes .NET
+> adalah tes solution saat ini, bukan Milestone 3).
 
 Lakukan pada satu profil per jenis browser dan catat bukti/hasilnya:
 
@@ -78,7 +118,7 @@ Lakukan pada satu profil per jenis browser dan catat bukti/hasilnya:
   berakhir. Meet di background tidak menggandakan `meeting_seconds`.
 - [ ] Putuskan/hidupkan kembali Agen atau native host. State lama kedaluwarsa,
   snapshot terbaru pulih, dan tidak ada instance collector Agen tambahan.
-- [ ] Dengan `--privacy-mode`, URL/judul/`meeting_url` tidak muncul pada snapshot JSON.
+- [ ] Dengan `--privacy-mode`, URL/judul/`meeting_url` tidak muncul pada snapshot JSON. — TIDAK DAPAT DIUJI: flag tidak ada (E-3).
 - [ ] Semua test otomatis Debug/Release dan Node lulus; CI branch hijau setelah push
   yang disetujui.
 
@@ -86,6 +126,10 @@ Hasil: **BELUM DINILAI**. Centang dan catat tanggal/hasil aktual sebelum menyata
 DoD Tugas 3 selesai. Force-install, ACL, dan laporan Service bukan bagian checklist.
 
 ## 6. Hapus Registrasi Development (Opsional)
+
+Hanya relevan bila registrasi pernah dibuat manual — dengan host yang
+tidak bisa dibangun (Bagian 3), kunci di bawah ini semestinya tidak
+pernah ada di mesin mana pun:
 
 ```powershell
 Remove-Item -Recurse -Force "HKCU:\Software\Google\Chrome\NativeMessagingHosts\id.workpulse.agent"

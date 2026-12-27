@@ -1,8 +1,12 @@
 # Protokol Browser IPC v1 — Desain Milestone 3
 
-> **Status: protokol v1 diimplementasikan; uji browser Windows nyata masih pending.**
-> Dokumen ini mendeskripsikan transport ekstensi → native host → Agen. Ini bukan
-> skema laporan harian dan tidak mengubah `docs/JSON-SCHEMA.md` v1.
+> **Status (koreksi 27 Des 2026, E-4): DESAIN — tidak diimplementasikan
+> di sisi host/Agen.** Sisi ekstensi (JS) ada dan teruji (13 tes Node),
+> tapi sumber native host dihapus di `98c1081`, tidak ada receiver di
+> Agen, dan server tidak punya kolom `url`/`meeting`/`media`. Dokumen
+> ini mendeskripsikan protokol yang dirancang, bukan yang berjalan.
+> Transport yang dideskripsikan di bawah tidak ada yang menjalankan
+> di sisi host/Agen.
 
 ## 1. Tujuan dan Batas
 
@@ -119,6 +123,10 @@ boleh mulai lagi hanya bersama `session_id` baru.
 - Interval adalah konstanta konfigurasi internal yang diuji, bukan pengaturan dari
   pesan ekstensi. Tiga heartbeat yang hilang berarti data dianggap kedaluwarsa.
 
+> **Catatan (E-4):** ping/ack di bagian ini dan §7 tidak punya receiver —
+> tidak ada kode Agen yang membaca ping, menjawab snapshot, atau
+> membalas ack. Yang ada hanyalah sisi ekstensi yang mengirim.
+
 Reconnect hanya menjamin state terakhir setelah komunikasi pulih. Pergantian tab
 sementara ketika ekstensi/host/Agen tidak tersambung dapat hilang; protokol tidak
 mengarang durasi historis dan tidak mengklaim zero data loss.
@@ -186,6 +194,12 @@ lain atau collector Agen.
   bersamaan, prioritasnya `zoom-mic-camera`, `meet-streaming`, lalu
   `capability-access-manager`. Hanya satu periode meeting utama dibuat; sumber lain
   tidak menambah durasi kedua.
+
+> **Catatan (E-4):** `zoom-mic-camera` dan `capability-access-manager`
+> belum diimplementasikan — tidak ada kode yang menghasilkan sinyal itu
+> (`MeetingSource` selalu null, `WindowsActivityCollector.cs:75,135`);
+> satu-satunya sinyal rapat yang dirancang adalah `meet-streaming`, itu
+> pun tanpa receiver di Agen.
 - Timestamp observasi berasal dari Agen pada resolusi detik penuh. Koordinator,
   rollover, sanitizer privasi, aggregator, dan serializer Milestone 2 tetap dipakai.
 
