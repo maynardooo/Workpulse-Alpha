@@ -148,13 +148,13 @@ services:
     environment:
       ASPNETCORE_URLS: http://+:5199
       WORKPULSE_DATA_ROOT: /data
-      WORKPULSE_TOKENS_FILE: /data/tokens.json
+      WORKPULSE_TOKENS_FILE: /app/tokens/tokens.json
       WORKPULSE_ADMIN_PASSWORD_HASH: <hash-sha256-64-hex-dari-kata-sandi-admin>
       WORKPULSE_DISCOVERY_PORT: 5198
       # WORKPULSE_COOKIE_SECURE: "false"  # hanya "true" bila sudah ada TLS
     volumes:
       - ./data:/data
-      - ./tokens.json:/data/tokens.json
+      - ./tokens:/app/tokens
     restart: unless-stopped
 ```
 
@@ -164,15 +164,17 @@ Catatan:
   port diabaikan; HTTP didengar di 5199 karena
   `ASPNETCORE_URLS=http://+:5199`. Tanpa host networking, discovery
   UDP tidak jalan (server tetap jalan, tapi tidak menemukan PC baru).
-- `tokens.json` di-mount **read-write** (tanpa `:ro`) sejak Fase 2.4:
+- `tokens.json` tinggal di direktori `./tokens/` yang di-mount ke
+  `/app/tokens` (bukan single-file mount) sejak Fase 3.2:
   rotasi/pencabutan/penerbitan token dari dashboard **menulis** file ini
-  (tulis atomik temp→rename, `TokenStore.cs`). Bila di-mount `:ro`, rotasi
-  gagal 500 (WP-UPL-019) — reload dan login client lama tetap jalan.
-  File sementara dibuat di direktori yang sama (`/app`) — Dockerfile
-  harus `chown workpulse:workpulse /app`, karena tanpa itu issue/rotate/
-  revoke 500 `UnauthorizedAccessException` (ditemukan live Fase 3.2:
-  `/app` root-owned). Setelah tulis pertama berhasil, `tokens.json` di
-  host dimiliki uid 999 — edit manual butuh sudo; kelola lewat dashboard.
+  (tulis atomik temp→rename, `TokenStore.cs`). Single-file mount
+  (`./tokens.json:/app/tokens.json`) TIDAK bisa di-rename — rename gagal
+  `IOException: Device or resource busy` (ditemukan live Fase 3.2;
+  mount `:ro` juga gagal 500, WP-UPL-019). Direktori `./tokens/` harus
+  bisa ditulis uid 999 (`sudo chown 999:999 tokens`); Dockerfile juga
+  `chown workpulse:workpulse /app` (file sementara dibuat di direktori
+  yang sama). Setelah tulis pertama berhasil, `tokens.json` di host
+  dimiliki uid 999 — edit manual butuh sudo; kelola lewat dashboard.
 - Rahasia (hash admin, token client) tidak masuk image/repo — hanya
   lewat env var / file yang di-mount.
 
@@ -182,7 +184,7 @@ Catatan:
 |---|---|---|
 | `WORKPULSE_ADMIN_PASSWORD_HASH` | — (wajib) | SHA-256 hex 64 karakter dari kata sandi admin; kosong/tidak valid → server menolak start (`AdminAuth.cs:63`). Hash ini adalah login legacy — tetap berlaku sampai admin mengganti kata sandi lewat dashboard (Fase 2.3/2.9), setelah itu hanya akun ber-hash PBKDF2 yang bisa login |
 | `WORKPULSE_DATA_ROOT` | `./data` | Folder data (JSONL + SQLite) (`Program.cs:11`) |
-| `WORKPULSE_TOKENS_FILE` | `<data_root>/tokens.json` | Peta client_id → hash token SHA-256 (`Program.cs:12`) |
+| `WORKPULSE_TOKENS_FILE` | `/app/tokens/tokens.json` | Peta client_id → hash token SHA-256 (`Program.cs:12`) |
 | `WORKPULSE_DISCOVERY_PORT` | `5198` | Port UDP listener discovery LAN (`Program.cs:98`) |
 | `WORKPULSE_DISCOVERY_ENABLED` | `true` | Listener discovery aktif/tidak (`Program.cs:104`) |
 | `WORKPULSE_COOKIE_SECURE` | `false` | Cookie sesi `Secure`; hanya `true` bila ada TLS (`Program.cs:77`) |
@@ -233,7 +235,7 @@ Darurat (bila dashboard/API tidak bisa diakses), prosedur manual
 CLIENT_ID=$(uuidgen | tr '[:upper:]' '[:lower:]')
 TOKEN=$(openssl rand -hex 16)
 HASH=$(printf '%s' "$TOKEN" | sha256sum | cut -d' ' -f1)
-python3 -c "import json; p='tokens.json'; d=json.load(open(p)) if __import__('os').path.exists(p) else {}; d['$CLIENT_ID']='$HASH'; json.dump(d, open(p,'w'), indent=2)"
+python3 -c "import json; p='tokens/tokens.json'; d=json.load(open(p)) if __import__('os').path.exists(p) else {}; d['$CLIENT_ID']='$HASH'; json.dump(d, open(p,'w'), indent=2)"
 ```
 
 Server hanya menyimpan **hash** SHA-256 token, bukan tokennya
@@ -352,11 +354,11 @@ sebelum deploy apa pun (Fase 1.2):
 
 ```bash
 cp -a data data-backup-YYYY-MM-DD
-cp -a tokens.json tokens-backup-YYYY-MM-DD.json
+cp -a tokens/tokens.json tokens-backup-YYYY-MM-DD.json
 ```
 
 Yang dicadangkan: folder `./data` (JSONL per client + `workpulse.db`)
-dan `tokens.json`. JSONL adalah sumber kebenaran — SQLite bisa
+dan `tokens/tokens.json`. JSONL adalah sumber kebenaran — SQLite bisa
 dibangun ulang dari JSONL saat startup.
 
 ### Restore (teruji Fase 1.2, 27 Des 2026)
@@ -364,7 +366,8 @@ dibangun ulang dari JSONL saat startup.
 ```bash
 # 1. Salin backup ke direktori restore terisolasi (jangan timpa data live)
 cp -a data-backup-YYYY-MM-DD <dir-restore>/data
-cp -a tokens-backup-YYYY-MM-DD.json <dir-restore>/tokens.json
+mkdir -p <dir-restore>/tokens
+cp -a tokens-backup-YYYY-MM-DD.json <dir-restore>/tokens/tokens.json
 
 # 2. WAJIB: sesuaikan kepemilikan data dengan user container.
 #    Backup diambil dengan `cp -a` sebagai uid 1000, sedangkan container
@@ -382,7 +385,7 @@ curl http://<server-restore>:5199/clients   # menampilkan PC (login dulu)
 
 File token **harus bisa ditulis user container** (UID 999 sejak Fase
 2.4 — rotasi menulis `tokens.json`): samakan kepemilikannya dengan
-data (`sudo chown 999:999 <dir-restore>/tokens.json`) atau rotasi
+data (`sudo chown 999:999 <dir-restore>/tokens <dir-restore>/tokens/tokens.json`) atau rotasi
 gagal 500 (WP-UPL-019).
 Setelah restore terbukti, barulah arahkan compose live ke data hasil
 restore (atau salin kembali dengan `cp -a` + `chown` yang sama).
@@ -400,7 +403,7 @@ docker compose down && docker compose up -d   # recreate dari image lama
 ```
 
 Data aman selama `./data` tidak disentuh. **Salin `data` +
-`tokens.json` manual sebelum deploy apa pun** (lihat "Backup &
+`tokens/tokens.json` manual sebelum deploy apa pun** (lihat "Backup &
 restore"). Simulasi rollback server adalah gerbang Fase 4.6.
 
 ## Lokasi log & data
@@ -414,7 +417,7 @@ restore"). Simulasi rollback server adalah gerbang Fase 4.6.
 | Data client: `C:\ProgramData\WorkPulse\Data\` | JSONL harian per PC |
 | Antrean offline Agent: `C:\ProgramData\WorkPulse\Queue\agent-queue.jsonl` | Transisi yang belum terkirim ke Service |
 | Data server: `./data/` | JSONL per client + `workpulse.db` (SQLite read-model) |
-| Token server: `./tokens.json` | Peta client_id → hash token (di-mount read-write sejak Fase 2.4; rotasi butuh tulis) |
+| Token server: `./tokens/tokens.json` (direktori `./tokens/` di-mount ke `/app/tokens`) | Peta client_id → hash token (di-mount read-write sejak Fase 2.4; rotasi butuh tulis) |
 
 Batasan yang diketahui: log Service/Agent dibatasi jumlah file (30),
 bukan ukuran — satu file log bisa membengkak (Fase 2.6 menambahkan

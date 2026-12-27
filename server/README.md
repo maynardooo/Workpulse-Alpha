@@ -28,7 +28,7 @@ lewat variabel lingkungan.
 | Variabel | Default | Keterangan |
 |---|---|---|
 | `WORKPULSE_DATA_ROOT` | `./data` | Folder data (JSONL + SQLite per client) |
-| `WORKPULSE_TOKENS_FILE` | `<data_root>/tokens.json` | Peta client_id → hash token SHA256 |
+| `WORKPULSE_TOKENS_FILE` | `/app/tokens/tokens.json` | Peta client_id → hash token SHA256 |
 | `WORKPULSE_DISCOVERY_PORT` | `5198` | Port UDP listener discovery LAN |
 | `WORKPULSE_DISCOVERY_ENABLED` | `true` | Listener discovery aktif |
 | `ASPNETCORE_URLS` | — | Alamat listen, mis. `http://+:8080` |
@@ -47,8 +47,10 @@ echo "client_id: $CLIENT_ID"
 echo "token (simpan di client, JANGAN dibagikan ulang): $TOKEN"
 
 # 2. Hitung hash token dan daftarkan ke tokens.json
+#    (Sejak Fase 3.2 cara utama adalah dashboard/API:
+#    POST /admin/tokens/issue — prosedur manual ini hanya darurat.)
 HASH=$(echo -n "$TOKEN" | sha256sum | cut -d' ' -f1)
-python3 -c "import json; p='data/tokens.json'; d=json.load(open(p)) if __import__('os').path.exists(p) else {}; d['$CLIENT_ID']='$HASH'; json.dump(d, open(p,'w'), indent=2)"
+python3 -c "import json; p='tokens/tokens.json'; d=json.load(open(p)) if __import__('os').path.exists(p) else {}; d['$CLIENT_ID']='$HASH'; json.dump(d, open(p,'w'), indent=2)"
 ```
 
 Aturan reinstall (keputusan Toshi, sesuai desain): PC yang di-install
@@ -164,8 +166,9 @@ docker build -t workpulse-server .
 docker run -d --name workpulse-server \
   -p 8080:8080 \
   -v workpulse-data:/data \
+  -v ./tokens:/app/tokens \
   -e WORKPULSE_DATA_ROOT=/data \
-  -e WORKPULSE_TOKENS_FILE=/data/tokens.json \
+  -e WORKPULSE_TOKENS_FILE=/app/tokens/tokens.json \
   workpulse-server
 ```
 
