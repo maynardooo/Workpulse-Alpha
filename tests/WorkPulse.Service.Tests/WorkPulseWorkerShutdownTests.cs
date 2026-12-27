@@ -128,16 +128,25 @@ public sealed class WorkPulseWorkerShutdownTests
     // ---------- helpers ----------
 
     private static WorkPulseWorker CreateWorker(IJsonLStateWriter writer)
+        => CreateWorkerWithMachine(writer, DateTimeOffset.UtcNow).Worker;
+
+    /// <summary>
+    /// Seperti <see cref="CreateWorker"/> tapi mengembalikan StateMachine-nya
+    /// juga, agar tes bisa membuka interval sebelum worker di-stop.
+    /// </summary>
+    private static (WorkPulseWorker Worker, StateMachine Machine) CreateWorkerWithMachine(
+        IJsonLStateWriter writer, DateTimeOffset start)
     {
-        var clock = new FakeClock(DateTimeOffset.UtcNow);
+        var clock = new FakeClock(start);
         var machine = new StateMachine(writer, clock, NullLogger<StateMachine>.Instance);
 #pragma warning disable CA1416 // ShutdownEventLogFallback Windows-only; test ini hanya memakai jalur platform-agnostic.
         var fallback = new ShutdownEventLogFallback(writer, NullLogger<ShutdownEventLogFallback>.Instance);
 #pragma warning restore CA1416
-        return new WorkPulseWorker(
+        var worker = new WorkPulseWorker(
             new StubSessionTracker(), new StubLauncher(), new StubWatchdog(), new StubPipeServer(),
             machine, fallback, new JsonlTailReader(),
             Options.Create(new ServiceOptions()), NullLogger<WorkPulseWorker>.Instance);
+        return (worker, machine);
     }
 
     // ---------- tests ----------
@@ -218,5 +227,39 @@ public sealed class WorkPulseWorkerShutdownTests
 #pragma warning restore CA1416
 
         Assert.Empty(writer.Transitions);
+    }
+
+    /// <summary>
+    /// WP-SRVC-001 (M-C1): stop Service biasa (bukan shutdown OS) menutup
+    /// interval terakhir — interval ActiveApp tercatat lengkap, bukan
+    /// hilang, dan TIDAK ada marker SHUTDOWN (berhenti Service bukan
+    /// shutdown OS). Sebelum perbaikan, finally worker tidak pernah
+    /// menutup interval.
+    /// Berjalan di Linux: semua dependensi worker adalah stub/fake.
+    /// </summary>
+    [Fact]
+    public async Task StopAsync_ClosesOpenIntervalWithoutShutdownMarker()
+    {
+        var writer = new MockJsonLStateWriter();
+        var start = new DateTimeOffset(2026, 12, 27, 10, 0, 0, TimeSpan.FromHours(7));
+        var (worker, machine) = CreateWorkerWithMachine(writer, start);
+
+        // Buka interval ActiveApp seperti Agent yang sedang melapor.
+        machine.ApplyAgentEvent(start.AddMinutes(2), ComputerState.ActiveApp, "chrome.exe", "Google Chrome");
+
+        using var cts = new CancellationTokenSource();
+        await worker.StartAsync(cts.Token);
+        await Task.Delay(300, CancellationToken.None);
+        cts.Cancel();
+        await worker.StopAsync(CancellationToken.None);
+
+        // BootLoginScreen [start, +2m) + ActiveApp [+2m, stop) — lengkap.
+        var last = writer.Transitions.LastOrDefault(t => t.State == ComputerState.ActiveApp);
+        Assert.NotNull(last);
+        Assert.Equal("chrome.exe", last.App);
+        Assert.Equal(start.AddMinutes(2), last.Start);
+        Assert.True(last.End > last.Start, "Interval terakhir harus tertutup dengan End > Start.");
+        Assert.True(last.Dur > 0, "Durasi interval terakhir harus > 0.");
+        Assert.DoesNotContain(writer.Transitions, t => t.State == ComputerState.Shutdown);
     }
 }

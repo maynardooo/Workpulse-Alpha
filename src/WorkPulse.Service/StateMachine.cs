@@ -39,6 +39,7 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
     private bool _lockedDuringSleep;
     private bool _disposed;
     private bool _shutdownWritten;
+    private bool _openIntervalClosed;
 
     public StateMachine(
         IJsonLStateWriter writer,
@@ -550,6 +551,60 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
     }
 
     /// <summary>
+    /// Tutup interval yang sedang terbuka saat Service berhenti (WP-SRVC-001).
+    ///
+    /// Berbeda dari <see cref="OnSystemShutdownAsync"/>, metode ini TIDAK
+    /// menulis marker SHUTDOWN: berhenti Service (mis. restart admin) bukan
+    /// shutdown OS, jadi menulis marker akan memalsukan peristiwa shutdown
+    /// di timeline. Marker shutdown tetap eksklusif milik jalur OS shutdown
+    /// (<see cref="WorkPulseWorker.HandleSystemShutdownAsync"/>).
+    ///
+    /// Idempotent: panggilan kedua — mis. <see cref="Dispose"/> setelah
+    /// finally worker — tidak menulis dua kali. No-op bila jalur shutdown
+    /// OS sudah menulis interval + marker (<c>_shutdownWritten</c>).
+    /// Bila penulisan gagal, exception dilempar agar pemanggil bisa retry
+    /// (finally worker → <c>StopAsync</c> → <see cref="Dispose"/>); flag
+    /// <c>_openIntervalClosed</c> hanya di-set setelah tulis berhasil.
+    /// </summary>
+    public void CloseOpenInterval(DateTimeOffset end)
+    {
+        lock (_gate)
+        {
+            if (_disposed || _shutdownWritten || _openIntervalClosed || _currentState == ComputerState.Shutdown)
+            {
+                return;
+            }
+
+            if (end <= _stateStart)
+            {
+                // Tidak ada interval yang perlu ditulis; tandai tertutup agar
+                // panggilan berikut tidak mencoba lagi.
+                _openIntervalClosed = true;
+                return;
+            }
+
+            var start = _stateStart;
+            try
+            {
+                CloseCurrent(end, _currentState, _currentApp, _currentTitle);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex,
+                    "StateMachine: GAGAL menutup interval terbuka saat stop (WP-SRVC-001) state={State} app={App} start={Start:O} end={End:O}",
+                    _currentState, _currentApp, start, end);
+                throw;
+            }
+
+            _stateStart = end;
+            _openIntervalClosed = true;
+            _logger.LogInformation(
+                "StateMachine: interval terbuka {State} app={App} ditutup saat stop (WP-SRVC-001) {Start:O} → {End:O}",
+                _currentState, _currentApp, start, end);
+        }
+    }
+
+    /// <summary>
     /// Tutup blok state saat ini dan tulis baris JSONL.
     /// </summary>
     private void CloseCurrent(DateTimeOffset end, ComputerState nextState, string nextApp, string nextTitle)
@@ -585,6 +640,18 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
     public void Dispose()
     {
         if (_disposed) return;
+        // WP-SRVC-001: jaring pengaman terakhir — tutup interval terbuka
+        // sebelum mesin dibuang. Best-effort: kegagalan tulis tidak boleh
+        // melempar dari Dispose (jalur finally worker + StopAsync sudah
+        // mencoba lebih dulu dan me-log kegagalannya).
+        try
+        {
+            CloseOpenInterval(_clock.Now);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "StateMachine: GAGAL menutup interval terbuka saat Dispose (WP-SRVC-001); interval terakhir mungkin hilang.");
+        }
         _disposed = true;
     }
 

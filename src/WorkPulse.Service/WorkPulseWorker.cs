@@ -66,6 +66,36 @@ public sealed class WorkPulseWorker : BackgroundService
             ?? _stateMachine.GetStateStartForTest();
     }
 
+    /// <summary>
+    /// WP-SRVC-001: jaring pengaman kedua (setelah finally
+    /// <see cref="ExecuteAsync"/>) — tutup interval terbuka bila worker
+    /// berhenti tanpa melewati finally (mis. ExecuteAsync tidak pernah
+    /// jalan). Idempotent: <see cref="StateMachine.CloseOpenInterval"/>
+    /// tidak menulis dua kali.
+    /// </summary>
+    public override async Task StopAsync(CancellationToken cancellationToken)
+    {
+        await base.StopAsync(cancellationToken).ConfigureAwait(false);
+        CloseOpenIntervalBestEffort();
+    }
+
+    /// <summary>
+    /// Tutup interval terbuka (WP-SRVC-001), best-effort: kegagalan tulis
+    /// di-log dan tidak menghentikan shutdown; <see cref="StateMachine"/>
+    /// masih bisa retry di <c>Dispose</c>.
+    /// </summary>
+    private void CloseOpenIntervalBestEffort()
+    {
+        try
+        {
+            _stateMachine.CloseOpenInterval(DateTimeOffset.Now);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "WorkPulseWorker: GAGAL menutup interval terbuka saat stop (WP-SRVC-001)");
+        }
+    }
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         _stoppingToken = stoppingToken;
@@ -153,6 +183,12 @@ public sealed class WorkPulseWorker : BackgroundService
             {
                 UnsubscribeFromPowerEvents();
             }
+            // WP-SRVC-001: tutup interval terbuka SEBELUM Agent/tracker
+            // berhenti — sumber event sudah dimatikan di atas (pipe
+            // di-dispose, session/power di-unsubscribe), jadi tidak ada
+            // transisi baru yang bisa balapan dengan penutupan ini.
+            // No-op bila jalur shutdown OS sudah menulis interval + marker.
+            CloseOpenIntervalBestEffort();
             await StopAllAgentsAsync().ConfigureAwait(false);
             try { await _sessionTracker.StopAsync(CancellationToken.None).ConfigureAwait(false); }
             catch (Exception ex) { _logger.LogWarning(ex, "Error stopping session tracker"); }

@@ -7,7 +7,6 @@ using WorkPulse.Agent.Ipc;
 using WorkPulse.Core.Collection;
 using WorkPulse.Core.Domain;
 using Serilog;
-using Serilog.Events;
 
 // Bootstrap Serilog SelfLog FIRST for debugging silent failures
 Serilog.Debugging.SelfLog.Enable(msg =>
@@ -22,18 +21,8 @@ catch (Exception ex) { Console.Error.WriteLine($"Gagal membuat direktori log Age
 
 try
 {
-    Log.Logger = new LoggerConfiguration()
-        .MinimumLevel.Information()
-        .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
-        .MinimumLevel.Override("System", LogEventLevel.Warning)
-        .Enrich.FromLogContext()
-        .WriteTo.File(
-            Path.Combine(logDirectory, "agent-.log"),
-            rollingInterval: RollingInterval.Day,
-            retainedFileCountLimit: 30,
-            shared: true, // Allow multiple Agent instances (Service-launched and manual) to write to same log file
-            outputTemplate: "[{Timestamp:yyyy-MM-dd HH:mm:ss.fff} {Level:u3}] {Message:lj}{NewLine}{Exception}")
-        .CreateLogger();
+    // Batas ukuran file log + rotasi: AgentLogging.CreateLogger (S-4).
+    Log.Logger = AgentLogging.CreateLogger(logDirectory);
 }
 catch (Exception ex)
 {
@@ -44,7 +33,11 @@ catch (Exception ex)
     try { Directory.CreateDirectory(fallbackDir); } catch { }
     Log.Logger = new LoggerConfiguration()
         .MinimumLevel.Information()
-        .WriteTo.File(fallbackLog, shared: true)
+        .WriteTo.File(
+            fallbackLog,
+            shared: true,
+            fileSizeLimitBytes: AgentLogging.DefaultFileSizeLimitBytes,
+            rollOnFileSizeLimit: true)
         .CreateLogger();
     Log.Error("Fallback logger activated: {Message}", ex.Message);
 }
@@ -156,6 +149,10 @@ async Task ObservationLoopAsync(
     var heartbeat = new ObservationHeartbeat(Log.Logger, sender: sender);
     var debouncer = new ForegroundDebouncer();
 
+    // WP-AGENT-012: throttle warning idle — pertama + tiap ke-30,
+    // mengikuti pola LiveStateReporter sisi Service.
+    var idleWarningThrottle = new IdleWarningThrottle();
+
     // Watchdog independen: mencatat timestamp iterasi loop terakhir selesai.
     // Jika selisih melebihi ~3x interval normal, log CRITICAL dan self-restart.
     var lastIterationCompletedUtc = DateTimeOffset.UtcNow;
@@ -200,11 +197,12 @@ async Task ObservationLoopAsync(
                 eventTimestamp = lastInputTime;
             }
 
-            // Deteksi tidak aktivitas lama (warning)
-            if (obs.IdleFor > TimeSpan.FromMinutes(10))
+            // Deteksi tidak aktivitas lama (warning, di-throttle WP-AGENT-012:
+            // pertama + tiap ke-30 — tanpa ini satu Warning per detik).
+            if (obs.IdleFor > TimeSpan.FromMinutes(10) && idleWarningThrottle.ShouldLog())
             {
-                Log.Warning("ObservationLoop: tidak ada aktivitas selama {IdleFor} (app={App}), timestamp={Ts:O}",
-                    obs.IdleFor, obs.App, now);
+                Log.Warning("ObservationLoop: tidak ada aktivitas selama {IdleFor} (app={App}), timestamp={Ts:O} (WP-AGENT-012, peringatan idle ke-{IdleCount})",
+                    obs.IdleFor, obs.App, now, idleWarningThrottle.Count);
             }
 
             if (currentState == ComputerState.ActiveApp)
