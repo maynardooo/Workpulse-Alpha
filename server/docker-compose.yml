@@ -24,7 +24,7 @@
 services:
   workpulse-server:
     build: .
-    image: workpulse-server:d969f83
+    image: workpulse-server:1101b94
     container_name: workpulse-server
     restart: unless-stopped
     network_mode: host
