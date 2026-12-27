@@ -9,6 +9,7 @@ on:
 env:
   DOTNET_VERSION: '8.0.x'
   SOLUTION_FILE: 'workpulse.sln'
+  SERVER_SOLUTION_FILE: 'server/WorkPulse.Server.sln'
 
 jobs:
   build-and-test:
@@ -44,6 +45,41 @@ jobs:
         with:
           name: test-results
           path: '**/test-results.trx'
+          retention-days: 30
+
+  build-and-test-server:
+    name: Build & Test (Server)
+    runs-on: windows-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Restore dependencies
+        run: dotnet restore ${{ env.SERVER_SOLUTION_FILE }}
+
+      - name: Build Debug
+        run: dotnet build ${{ env.SERVER_SOLUTION_FILE }} --configuration Debug --no-restore
+
+      - name: Build Release
+        run: dotnet build ${{ env.SERVER_SOLUTION_FILE }} --configuration Release --no-restore
+
+      - name: Run tests
+        run: dotnet test ${{ env.SERVER_SOLUTION_FILE }} --configuration Release --no-build --logger "trx;LogFileName=test-results-server.trx" --collect:"XPlat Code Coverage"
+
+      - name: Upload test results
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results-server
+          path: '**/test-results-server.trx'
           retention-days: 30
 
   code-analysis:
