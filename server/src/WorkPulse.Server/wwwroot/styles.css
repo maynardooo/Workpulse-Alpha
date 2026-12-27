@@ -148,8 +148,10 @@ body.page-laporan .kontur, body.page-pc-agent .kontur { opacity: .3; transform: 
      .cols/.panel membagi ruang sisa secara deterministik. Dengan
      min-height, tinggi .dash-view ditentukan konten sehingga flex:1
      tidak bekerja dan panel meluber melewati viewport (terbukti ukur
-     CDP 28 Des 2026: .dash-view 989px pada viewport 900px). Kartu Akun
-     Admin di bawah tetap bisa di-scroll lewat .main. */
+     CDP 28 Des 2026: .dash-view 989px pada viewport 900px). Di Dashboard
+     .dash-view kini grid 4 baris acuan Ziko (lihat blok paling akhir);
+     di halaman lain tetap flex column. Token enrollment pindah ke
+     Settings 28 Des 2026 — tidak ada lagi kartu di bawah .dash-view. */
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -590,10 +592,11 @@ body.page-settings .dash-view { max-height: 100%; }
 /* ---------- overflow fallback (prototipe settings-baru-2f93f3ef.html) ----------
    Blok <style id="overflow-fallback">: scroll HANYA muncul bila isi tidak
    muat (tinggi viewport < 760px). Aturan overflow-y:hidden pada
-   min-height:760px dicakup body.page-settings SAJA: bila global, kartu
-   Akun Admin di Dashboard (di bawah fold, di-scroll lewat .main) jadi
-   tidak terjangkau. scrollbar-gutter:stable juga dicakup Settings (di
-   halaman lain lebar konten tidak berubah). */
+   min-height:760px dicakup body.page-settings SAJA: bila global, isi
+   halaman lain yang mengandalkan scroll .main jadi tidak terjangkau.
+   scrollbar-gutter:stable juga dicakup Settings (di halaman lain lebar
+   konten tidak berubah). (Dulu alasannya kartu Akun Admin di Dashboard;
+   kartu itu pindah ke Settings 28 Des 2026.) */
 body.page-settings .main { overflow-y: auto; scrollbar-gutter: stable; }
 @media (min-height: 760px) {
   body.page-settings .main { overflow-y: hidden; }
@@ -894,3 +897,90 @@ main,.main{height:100dvh;min-height:0;overflow:hidden}
   html, body { height: auto; overflow: visible; }
   main, .main { height: auto; overflow-y: auto; }
 }
+
+/* ---------- Dashboard: grid satu layar acuan Ziko (dashboard-a7ec66ad.html) ----------
+   File acuan (3.551 byte, md5 c477a67832f266ba2f54772a2b7aa0e6 — SUDAH
+   diverifikasi bukan file login; berisi "Daftar PC", tanpa markup login):
+   prototipe layout ringkas TANPA aset tema Banua Wuhu / sidebar lengkap —
+   dipakai sebagai ACUAN LAYOUT, bukan salinan mentah. Yang diambil persis:
+   main grid-template-rows 64px (judul) / 112px (KPI) / minmax(0,1fr)
+   (panel jam + aktivitas) / 248px (Daftar PC), gap 16px. Dipetakan ke live:
+   main prototipe = .dash-view (di dalam .main; shell .dash/.side/.main,
+   tema Banua Wuhu, font Inter paksa, endpoint/polling/auth live, dan
+   semua fitur Dashboard dipertahankan).
+   .bars: prototipe memakai height:calc(100% - 64px) — 64px itu hanya
+   menutup h2 prototipe. Panel live punya baris tambahan (sub panel-head +
+   .bar-pct + .bar-lab), jadi .bars diisi dengan flex:1 (mengambil sisa
+   ruang panel) — hasil yang sama (panel terisi penuh), bukan angka yang
+   akan memotong .bar-lab. Terukur 1920 sebelum: panel 584px, bar 160px
+   (ruang kosong ~300px di bawah bar).
+   .err-banner (#mockBanner): di grid ia jadi item ke-5 dan akan menggeser
+   semua baris saat tampil. Karena itu banner diposisikan absolute menimpa
+   baris judul (hanya saat server tak terjangkau; tombol "Coba lagi" tetap
+   bisa diklik). Di keadaan normal banner hidden (display:none) dan grid
+   berisi persis 4 baris acuan.
+   HP (<=900px): baris grid jadi auto semua (acuan: main rows auto, body
+   overflow auto) supaya tiap seksi mengikuti isi dan halaman boleh scroll. */
+body.page-dashboard .dash-view {
+  display: grid;
+  grid-template-rows: 64px 112px minmax(0, 1fr) 248px;
+  position: relative;
+}
+body.page-dashboard .err-banner { position: absolute; top: 0; left: 0; right: 0; z-index: 10; margin-bottom: 0; }
+/* .bars isi penuh HANYA di desktop (>=901px): di sana tinggi panel
+   pasti (baris grid 1fr) sehingga flex:1 punya ruang untuk diisi. Di HP
+   tinggi panel mengikuti isi (tak pasti) — flex:1 + height:auto membuat
+   bar <i> (tinggi %) mengecil dan panel jam jadi ~149px; di HP yang
+   berlaku aturan dasar .bars (tinggi 160px, flex:none). */
+@media (min-width: 901px) {
+  body.page-dashboard .hourly-panel .bars { flex: 1 1 auto; height: auto; min-height: 0; }
+}
+@media (max-width: 900px) {
+  body.page-dashboard .dash-view { grid-template-rows: auto auto auto auto; }
+}
+
+/* ---------- HP: panel jangan terjepit (Dashboard jam + Laporan mingguan) ----------
+   Akar (terukur CDP 28 Des 2026, baseline a3cebb9): .cols flex:1 1 0% di
+   dalam .dash-view yang tingginya auto + grid-template-rows minmax(0,1fr)
+   membuat baris eksplisit 1fr mengecil ke 0px — panel jam Dashboard 34px
+   (isi 297px), panel mingguan Laporan 108px (isi 384px). Panel kedua
+   (feed/harian) lolos karena jatuh ke baris implisit auto.
+   Perbaikan (acuan: media <=900px file dashboard — main rows auto, body
+   overflow auto): .cols tidak flex + baris auto, sehingga tiap panel
+   mengikuti isi dan halaman HP boleh scroll. Terverifikasi A/B runtime
+   sebelum diterapkan: panel jam 299px (= isi 297px), panel mingguan
+   402px (= isi 400px). Berlaku semua halaman (Dashboard, Laporan,
+   PC & Agent, Detail, Settings) — .cols di semua halaman sama polanya. */
+@media (max-width: 900px) {
+  .cols { flex: none; grid-template-rows: auto; }
+}
+
+/* ---------- Settings <=1400px: baris .cols berbagi ruang sama rata ----------
+   Akar (terukur CDP 28 Des 2026, baseline a3cebb9, 1366x768): .cols
+   flex:1 1 auto (basis = isi) membuat baris pertama mengambil 570px dan
+   baris kedua hanya 114px — panel "Belum diatur"/"Catatan perubahan"
+   hanya menampilkan header + jendela scroll 35px, praktis tidak terjangkau.
+   flex-basis:0 membuat kedua baris berbagi ruang sama rata (342px/342px
+   di 1366x768; terverifikasi A/B runtime): panel bawah tampil penuh
+   (jendela scroll 263px = isi, tanpa scroll) dan panel Akun tetap scroll
+   internal seperti sebelumnya. Dibatasi 901–1400px supaya 1920x1080 tidak
+   berubah (baris pertama 819px tanpa scroll, baris kedua 177px dengan
+   scroll internal — panel bawah sudah terjangkau di sana) DAN supaya HP
+   (<=900px) tidak ikut: di HP .cols harus flex:none + baris auto (blok
+   di atas) — flex-basis:0 !important di sini akan mengalahkan flex:none
+   dan membuat kedua baris Settings HP mengecil ke 0px (terukur CDP:
+   panel 34px, baris 0px). */
+@media (min-width: 901px) and (max-width: 1400px) {
+  body.page-settings .cols { flex-basis: 0 !important; }
+}
+
+/* ---------- Token enrollment di Settings: baris token di panel sempit ----------
+   #tokenCard pindah dari Dashboard ke panel Akun Admin di Settings
+   (keputusan Ziko/Hoshino 28 Des 2026). Panel Akun (~313px isi di
+   1366x768) jauh lebih sempit dari kartu Dashboard dulu (1640px):
+   UUID client 36 karakter + tombol Rotasi/Cabut tidak muat satu baris.
+   UUID boleh patah baris (min-width:0 + overflow-wrap) supaya tombol
+   tetap muat. Hanya untuk daftar token (akun.js tidak lagi merender
+   .akun-row untuk daftar akun — itu tugas settings.js). */
+#tokenCard .akun-row { gap: 8px; }
+#tokenCard .akun-row b { min-width: 0; overflow-wrap: anywhere; }

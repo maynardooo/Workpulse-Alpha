@@ -17,9 +17,10 @@
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   /* Kartu Akun Admin dihapus dari Dashboard (keputusan Ziko 2026-12-28;
-     Akun Admin hanya di Settings); yang tersisa di Dashboard adalah
-     bagian token enrollment (#tokenCard). Terima keduanya supaya skrip
-     tetap jalan di halaman mana pun yang memuat salah satunya. */
+     Akun Admin hanya di Settings); token enrollment (#tokenCard) PINDAH
+     dari Dashboard ke panel Akun Admin di Settings (keputusan
+     Ziko/Hoshino 28 Des 2026). Terima keduanya supaya skrip tetap jalan
+     di halaman mana pun yang memuat salah satunya. */
   var akunCard = $("akunCard") || $("tokenCard");
   if (!akunCard) return; /* halaman lain tanpa kartu akun/token */
 

@@ -16,9 +16,11 @@
   polling 2 detik; judul jendela TIDAK tampil di ringkasan (aturan 5).
   Yang dipertahankan dari live: login admin (POST /login + cookie sesi),
   transisi masuk/keluar, satu layar >=1201px (daftar
-  panjang scroll di dalam panelnya), token enrollment PC (bagiannya
-  sendiri di bawah, #tokenCard — Akun Admin DIHAPUS dari Dashboard
-  per keputusan Ziko 2026-12-28, hanya di Settings; lihat styles.css).
+  panjang scroll di dalam panelnya). Token enrollment PC PINDAH ke
+  Settings 28 Des 2026 (keputusan Ziko/Hoshino — kartu #tokenCard dihapus
+  dari sini; fungsinya tetap bekerja penuh di Settings lewat akun.js).
+  Akun Admin DIHAPUS dari Dashboard per keputusan Ziko 2026-12-28, hanya
+  di Settings; lihat styles.css).
   Revisi 2026-12-28: persen tertulis di atas bar per jam (.bar-pct);
   menu bawah HP .bottomnav menggantikan drawer mobile; kolom Aplikasi
   terdepan disembunyikan di HP (tabel 3 kolom, prototipe HP).
@@ -107,25 +109,6 @@ try {
         </div>
       </div>
     </div>
-  <!-- Token enrollment PC — bagiannya sendiri (keputusan Ziko 2026-12-28:
-       Akun Admin hanya di Settings; kartu Akun Admin dihapus dari
-       Dashboard, TAPI token enrollment dipertahankan di sini).
-       ID elemen dipertahankan supaya akun.js tetap jalan (hanya penjaga
-       awalnya yang diubah: #akunCard atau #tokenCard). Ganti kata sandi /
-       buat akun / daftar akun pindah ke Settings. -->
-  <section class="card akun-card" id="tokenCard">
-    <div class="card-head">
-      <div><div class="card-title">Token enrollment PC</div><div class="card-sub">Rotasi menghasilkan token baru (token lama langsung tidak berlaku); token baru hanya ditampilkan sekali — salin sebelum menutup.</div></div>
-    </div>
-    <button class="btn-export btn-primary" id="akunIssueToken" type="button">Terbitkan token PC baru</button>
-    <div id="akunTokenList" class="akun-list"><div class="empty">Memuat…</div></div>
-    <div class="akun-token" id="akunNewToken" hidden>
-      <div class="akun-token-label">Token baru untuk <b id="akunNewTokenClient"></b>:</div>
-      <code id="akunNewTokenValue"></code>
-      <button class="btn-export" id="akunCopyToken" type="button">Salin token</button>
-    </div>
-    <div class="akun-msg" id="akunTokenMsg" role="status"></div>
-  </section>
   </div>
   <nav class="bottomnav" aria-label="Navigasi bawah">
     <a href="/" class="on" aria-current="page">Dashboard</a>
@@ -138,6 +121,5 @@ try {
 <script src="/csrf.js"></script>
 <script src="/category.js"></script>
 <script src="/app.js"></script>
-<script src="/akun.js"></script>
 </body>
 </html>

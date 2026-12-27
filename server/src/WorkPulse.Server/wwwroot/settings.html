@@ -148,6 +148,25 @@
             </tbody>
           </table>
           <div class="settings-msg" id="dataMsg" role="status"></div>
+          <!-- Token enrollment PC — PINDAH dari Dashboard ke sini
+               (keputusan Ziko/Hoshino 28 Des 2026). Markup + ID elemen
+               dipertahankan persis dari Dashboard supaya akun.js tetap
+               jalan tanpa perubahan (penjaga awalnya: #akunCard atau
+               #tokenCard). Panel ini scroll internal, jadi seksi ini
+               terjangkau dengan menggulir panel ke bawah. -->
+          <section class="card akun-card" id="tokenCard">
+            <div class="card-head">
+              <div><div class="card-title">Token enrollment PC</div><div class="card-sub">Rotasi menghasilkan token baru (token lama langsung tidak berlaku); token baru hanya ditampilkan sekali — salin sebelum menutup.</div></div>
+            </div>
+            <button class="btn-export btn-primary" id="akunIssueToken" type="button">Terbitkan token PC baru</button>
+            <div id="akunTokenList" class="akun-list"><div class="empty">Memuat…</div></div>
+            <div class="akun-token" id="akunNewToken" hidden>
+              <div class="akun-token-label">Token baru untuk <b id="akunNewTokenClient"></b>:</div>
+              <code id="akunNewTokenValue"></code>
+              <button class="btn-export" id="akunCopyToken" type="button">Salin token</button>
+            </div>
+            <div class="akun-msg" id="akunTokenMsg" role="status"></div>
+          </section>
         </div>
       </div>
       <div class="cols">
@@ -184,5 +203,6 @@
 <div class="backdrop" id="backdrop"></div>
 <script src="/csrf.js"></script>
 <script src="/settings.js"></script>
+<script src="/akun.js"></script>
 </body>
 </html>
