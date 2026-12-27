@@ -62,6 +62,7 @@ ulang mendapat `client_id` baru — histori lama tidak ikut pindah.
 |---|---|
 | `GET /health` | Health check → `{"status":"ok"}` |
 | `POST /ingest/{client_id}/{artifact_type}/{date}` | Terima batch JSONL |
+| `GET /clients/{client_id}/config` | Interval live + daftar pengecualian (Bearer client; lihat "Daftar pengecualian") |
 | `GET /clients` | Daftar client + `last_seen` |
 | `GET /clients/discovered` | Client terdeteksi lewat discovery LAN + `enrolled` |
 | `GET /clients/{client_id}/latest` | State terbaru hari ini |
@@ -127,12 +128,30 @@ Header wajib: `Authorization: Bearer <token>`. Body:
 — sama persis seperti di berkas JSONL client. Response:
 
 ```json
-{ "accepted": 1, "duplicates": 0, "rejected": 0, "errors": [] }
+{ "accepted": 1, "duplicates": 0, "rejected": 0, "excluded": 0, "errors": [] }
 ```
+
+`excluded` (Fase 5.1) = baris valid yang dibuang karena cocok dengan
+daftar pengecualian — tidak ditulis ke JSONL/SQLite.
 
 Dedupe: kombinasi `(client_id, start, end, state, app, title)` unik —
 batch yang sama dikirim dua kali akan dihitung `duplicates`, bukan
 duplikat data. Batas batch: 500 baris (lebih dari itu → 413).
+
+## Daftar pengecualian (Fase 5)
+
+Aplikasi/situs yang tidak dicatat sama sekali (keputusan 0.3). Server
+membaca daftar dari `<dataRoot>/exclusions.json` bila ada, bila tidak
+dari default bawaan image (`server/exclusions.default.json`, seed:
+perbankan, kesehatan, pesan pribadi — lihat README-deploy.md "Daftar
+pengecualian"). File override dibaca ulang otomatis tanpa restart;
+yang korup → default + log error WP-PRV-001.
+
+`GET /clients/{client_id}/config` (Bearer client) selalu membawa field
+`exclusions` — array aturan `{"kind":"process"|"title","pattern":"..."}` —
+yang diambil client tiap ~30 detik. Detail format, semantik pencocokan
+(process = sama persis setelah normalisasi; title = batas kata), dan
+cara edit ada di README-deploy.md.
 
 ## Contoh curl
 

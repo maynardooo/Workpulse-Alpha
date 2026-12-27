@@ -250,6 +250,82 @@ header `Content-Security-Policy` dan `X-Frame-Options: DENY`
 `/`, `/styles.css`, `/index.html` mengembalikan 302 dengan body kosong —
 verifikasi file yang disajikan harus dengan sesi login.
 
+## Daftar pengecualian (Fase 5)
+
+Daftar pengecualian adalah **kebijakan perusahaan** tentang aplikasi dan
+situs yang TIDAK dicatat sama sekali (keputusan Toshi 27 Des 2026):
+judul direkam **utuh** (0.1), perekaman **24/7** (0.2), dan ada daftar
+pengecualian (0.3) — awalnya perbankan, kesehatan, dan pesan pribadi.
+Daftar ini yang menentukan apa yang TIDAK masuk JSONL, SQLite, maupun
+live state; isinya diputuskan kantor, bukan teknisi.
+
+**Cara kerja (dua lapis):**
+
+- **Client (penegakan utama):** `StateMachine` di Service menahan
+  interval dari aplikasi yang dikecualikan — interval sebelumnya
+  ditutup, tidak ada interval baru yang dibuka, dan live state
+  mengirim app/title kosong selama aplikasi itu di foreground
+  (`src/WorkPulse.Service/StateMachine.cs`, mode excluded).
+- **Server (defense-in-depth):** ingest membuang baris yang cocok
+  sebelum tulis JSONL/SQLite (dihitung `excluded` di respons), dan
+  POST `/live` menggosok app/title yang cocok sebelum disimpan
+  (`server/src/WorkPulse.Server/Endpoints/IngestEndpoint.cs`,
+  `LiveEndpoints.cs`). Ini melindungi penyimpanan dari client lama
+  yang belum mengenal exclusion.
+
+**File:**
+
+| File | Isi |
+|---|---|
+| `server/exclusions.default.json` (di repo, ikut ke image) | Daftar standar bawaan (seed di bawah) |
+| `./data/exclusions.json` (di joey, di-mount `./data:/data`) | Override operator — bila ada, dipakai; bila tidak ada, default yang berlaku |
+
+**Format** (`{"rules":[...]}` — `kind` = `process` atau `title`):
+
+```json
+{"rules": [{"kind": "process", "pattern": "WhatsApp.exe"}, {"kind": "title", "pattern": "BRI"}]}
+```
+
+- `process`: cocok bila nama proses sama persis setelah normalisasi
+  (buang akhiran `.exe`, case-insensitive) — `WhatsApp.exe` cocok
+  dengan `whatsapp`, tidak dengan `WhatsAppWeb.exe`.
+- `title`: cocok bila judul mengandung kata/frasa setelah normalisasi
+  (lowercase, non-alfanumerik → spasi, batas kata) — pola `BRI` cocok
+  dengan token `BRI`, TIDAK cocok dengan `Bridge`.
+
+**Propagasi:** server mengirim daftar lewat `GET /clients/{id}/config`
+(field `exclusions`, selalu ada); client mengambil ulang tiap
+**~30 detik** (`LiveState:ConfigRefreshSeconds`) dan memperbarui
+filter-nya. Bila server tidak terjangkau, client tetap menegakkan
+daftar default terkompilasinya. Field `exclusions` yang absen/tidak
+valid di config tidak merusak apa-apa — daftar lama dipertahankan.
+
+**Cara edit (tanpa restart):** edit `./data/exclusions.json` di joey
+lalu simpan — server membaca ulang file itu otomatis saat tandanya
+(mtime+ukuran) berubah, dan client menerimanya paling lambat pada
+refresh config berikutnya (~30 detik). File yang korup/bentuk salah
+→ daftar default dipakai + log error **WP-PRV-001** (sekali per versi
+file; lihat `docs/ERROR-CODES.md`). Periksa hasil edit dengan
+`GET /clients/{id}/config` (butuh Bearer client) — field `exclusions`
+menampilkan daftar efektif.
+
+**Seed list (standar bawaan):** process `WhatsApp.exe`, `Telegram.exe`,
+`Signal.exe`, `LINE.exe`; title `WhatsApp Web`, `Telegram Web`, `BCA`,
+`KlikBCA`, `myBCA`, `Bank Mandiri`, `Livin`, `BRI`, `BRImo`, `BNI`,
+`CIMB`, `Danamon`, `Permata`, `Internet Banking`, `Mobile Banking`,
+`BSI`, `Bank Syariah`, `OCBC`, `Maybank`, `Panin`, `BTN`, `Jenius`,
+`SeaBank`, `Blu`, `Digibank`, `TMRW`, `GoPay`, `OVO`, `ShopeePay`,
+`Halodoc`, `Alodokter`, `BPJS Kesehatan`, `SehatQ`, `KlikDokter`,
+`Good Doctor`. `DANA` sengaja tidak masuk (kata umum "dana" terlalu
+luas) dan `Discord` tidak masuk (campuran kerja/pribadi — admin bisa
+menambah bila diputuskan).
+
+**Keterbatasan pencocokan judul (best-effort):** tab bank dengan judul
+yang tidak dikenali tidak akan cocok — nama bank/aplikasi baru harus
+ditambahkan ke daftar. Daftar ini hanya menahan pencatatan dari
+aplikasi/judul yang dikenali; ia bukan redaksi isi judul yang sudah
+tercatat.
+
 ## Enrollment client baru
 
 Dua langkah — sisi server dulu, lalu sisi client. Token client
@@ -682,8 +758,9 @@ masuk `docs/ROLLBACK-CLIENT.md`.
 
 Batasan yang diketahui: log Service/Agent dibatasi jumlah file (30),
 bukan ukuran — satu file log bisa membengkak (Fase 2.6 menambahkan
-batas ukuran). Log Agent mengandung judul jendela (temuan N1-priv) —
-jangan bagikan log mentah ke luar tim.
+batas ukuran). Sejak Fase 5.2, log Service/Agent **tidak lagi**
+mengandung judul jendela (temuan N1-priv sudah diperbaiki) — yang
+tercatat hanya nama aplikasi, bukan judulnya.
 
 ## Verifikasi pasca-deploy (gerbang)
 
