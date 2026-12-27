@@ -9,6 +9,13 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.0" />
+    <!-- N9 (Fase 2.8): CVE-2025-6965 (CVSS 9.8) di SQLitePCLRaw.lib.e_sqlite3
+         2.1.6 (transitif via Microsoft.Data.Sqlite 8.0.0). Override LANGSUNG
+         bundle_e_sqlite3 3.0.3 (menarik e_sqlite3 >= 3.50.2) — menaikkan
+         Microsoft.Data.Sqlite saja belum tentu cukup (bundle lama bisa tetap
+         ter-pin). Jangan hapus override ini tanpa memeriksa
+         `dotnet list package` (include-transitive) sesudahnya. -->
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.3" />
   </ItemGroup>
 
   <!-- Tes unit boleh memakai helper internal (pola yang sama seperti
