@@ -71,6 +71,7 @@ public sealed class TestFixture : IAsyncLifetime
         AppBuilder.UseSecurityHeaders(app);
         AppBuilder.UseNoStoreCacheHeaders(app);
         AppBuilder.UseAdminAuth(app);
+        AppBuilder.UseClientRateLimit(app);
         app.UseDefaultFiles();
         app.UseStaticFiles();
         var sqlite = app.Services.GetRequiredService<WorkPulse.Server.Storage.SqliteStorage>();

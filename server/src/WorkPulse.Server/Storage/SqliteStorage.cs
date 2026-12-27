@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using WorkPulse.Server.Auth;
 using WorkPulse.Server.Models;
 
 namespace WorkPulse.Server.Storage;
@@ -136,6 +137,18 @@ public sealed class SqliteStorage : IDisposable
             CREATE TABLE IF NOT EXISTS productivity_settings (
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL
+            );
+
+            -- Akun admin (M-S4, Fase 2.3/2.9): username + hash kata sandi
+            -- ber-salt PBKDF2 (format pbkdf2:iterasi:garam:hash, lihat
+            -- Auth/AdminAccounts.cs). CREATE TABLE IF NOT EXISTS aman untuk
+            -- DB lama; TIDAK pernah dibersihkan RebuildFromJsonl (seperti
+            -- live_config) — akun bertahan lewat restart container.
+            CREATE TABLE IF NOT EXISTS admin_accounts (
+                username TEXT PRIMARY KEY,
+                password_hash TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
             );
 
             -- Indeks (M-S3, Fase 1.3): hanya untuk kolom yang dipakai query
@@ -945,6 +958,88 @@ public sealed class SqliteStorage : IDisposable
                 ON CONFLICT(key) DO UPDATE SET value = excluded.value";
             cmd.Parameters.AddWithValue("@key", key);
             cmd.Parameters.AddWithValue("@value", value);
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>Ambil satu pengaturan produktivitas; null bila kunci belum ada.</summary>
+    public string? GetProductivitySetting(string key)
+    {
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT value FROM productivity_settings WHERE key = @key";
+            cmd.Parameters.AddWithValue("@key", key);
+            var result = cmd.ExecuteScalar();
+            return result?.ToString();
+        }
+    }
+
+    // ================= Akun admin (M-S4, Fase 2.3/2.9) =================
+    // Hash ber-salt PBKDF2 (AdminAccounts.cs). Username disimpan huruf
+    // kecil (pencarian case-insensitive di service).
+
+    public AdminAccount? GetAdminAccount(string username)
+    {
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"
+                SELECT username, password_hash, created_at, updated_at
+                FROM admin_accounts WHERE username = @username";
+            cmd.Parameters.AddWithValue("@username", username);
+            using var reader = cmd.ExecuteReader();
+            if (!reader.Read())
+            {
+                return null;
+            }
+
+            return new AdminAccount(
+                reader.GetString(0),
+                reader.GetString(1),
+                DateTimeOffset.Parse(reader.GetString(2)),
+                DateTimeOffset.Parse(reader.GetString(3)));
+        }
+    }
+
+    public IReadOnlyList<AdminAccount> ListAdminAccounts()
+    {
+        lock (_gate)
+        {
+            var result = new List<AdminAccount>();
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"
+                SELECT username, password_hash, created_at, updated_at
+                FROM admin_accounts ORDER BY username";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                result.Add(new AdminAccount(
+                    reader.GetString(0),
+                    reader.GetString(1),
+                    DateTimeOffset.Parse(reader.GetString(2)),
+                    DateTimeOffset.Parse(reader.GetString(3))));
+            }
+
+            return result;
+        }
+    }
+
+    public void UpsertAdminAccount(AdminAccount account)
+    {
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"
+                INSERT INTO admin_accounts (username, password_hash, created_at, updated_at)
+                VALUES (@username, @hash, @created, @updated)
+                ON CONFLICT(username) DO UPDATE SET
+                    password_hash = excluded.password_hash,
+                    updated_at = excluded.updated_at";
+            cmd.Parameters.AddWithValue("@username", account.Username);
+            cmd.Parameters.AddWithValue("@hash", account.PasswordHash);
+            cmd.Parameters.AddWithValue("@created", account.CreatedAt.ToString("O"));
+            cmd.Parameters.AddWithValue("@updated", account.UpdatedAt.ToString("O"));
             cmd.ExecuteNonQuery();
         }
     }

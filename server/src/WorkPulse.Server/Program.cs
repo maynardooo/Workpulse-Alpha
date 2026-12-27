@@ -34,6 +34,10 @@ AppBuilder.UseNoStoreCacheHeaders(app);
 // Bearer (/ingest, POST /live, GET .../config) — lihat AdminAuthMiddleware.
 AppBuilder.UseAdminAuth(app);
 
+// Rate limit ingest/live (M-S5, Fase 2.2): setelah auth admin (yang
+// membebaskan jalur client), sebelum endpoint.
+AppBuilder.UseClientRateLimit(app);
+
 // Dashboard web (wwwroot): disajikan di / - API tetap di /health, /clients, dst.
 app.UseDefaultFiles();
 app.UseStaticFiles();
@@ -80,7 +84,12 @@ public static class AppBuilder
         }
         builder.Services.AddSingleton(new AdminCookieOptions(cookieSecure));
         builder.Services.AddSingleton<LoginEndpoints>();
-        builder.Services.AddSingleton<TokenStore>(_ => new TokenStore(tokensFile));
+        builder.Services.AddSingleton<TokenStore>(sp =>
+            new TokenStore(tokensFile, sp.GetService<ILogger<TokenStore>>()));
+        builder.Services.AddSingleton<ClientRateLimiter>();
+        builder.Services.AddSingleton<AdminAccountService>(sp =>
+            new AdminAccountService(sp.GetRequiredService<SqliteStorage>()));
+        builder.Services.AddSingleton<AdminEndpoints>();
         builder.Services.AddSingleton<JsonlStorage>(sp => new JsonlStorage(dataRoot, sp.GetService<ILogger<JsonlStorage>>()));
         builder.Services.AddSingleton<SqliteStorage>(sp => new SqliteStorage(
             Path.Combine(dataRoot, "workpulse.db"),
@@ -236,6 +245,15 @@ public static class AppBuilder
         app.UseMiddleware<AdminAuthMiddleware>();
     }
 
+    /// <summary>Pasang rate limit ingest/live (M-S5, Fase 2.2). Dipanggil
+    /// SETELAH UseAdminAuth (yang membebaskan /ingest + POST /live dari
+    /// cookie admin) dan SEBELUM MapEndpoints. Tes memakai jalur yang sama
+    /// — TestFixture harus memanggil ini juga.</summary>
+    public static void UseClientRateLimit(WebApplication app)
+    {
+        app.UseMiddleware<ClientRateLimitMiddleware>();
+    }
+
     public static void MapEndpoints(WebApplication app)
     {
         // Login admin: GET /login redirect ke /login.html, POST /login set cookie sesi.
@@ -322,5 +340,36 @@ public static class AppBuilder
 
         app.MapGet("/clients/{client_id}/timeline", (string client_id, string? date) =>
             app.Services.GetRequiredService<ReadEndpoints>().GetTimeline(client_id, date));
+
+        // Admin: akun (Fase 2.3/2.9) + token enrollment (M-O7, Fase 2.4).
+        // Semua di balik middleware sesi admin + CSRF (AdminAuthMiddleware).
+        app.MapGet("/admin/accounts", () =>
+            app.Services.GetRequiredService<AdminEndpoints>().ListAccounts());
+
+        app.MapPost("/admin/accounts", async (
+            HttpRequest request,
+            AdminEndpoints endpoints,
+            CancellationToken ct) => await endpoints.CreateAccountAsync(request, ct));
+
+        app.MapPost("/admin/account/change-password", async (
+            HttpRequest request,
+            AdminEndpoints endpoints,
+            CancellationToken ct) => await endpoints.ChangePasswordAsync(request, ct));
+
+        app.MapGet("/admin/tokens", () =>
+            app.Services.GetRequiredService<AdminEndpoints>().ListTokens());
+
+        app.MapPost("/admin/tokens/rotate", async (
+            HttpRequest request,
+            AdminEndpoints endpoints,
+            CancellationToken ct) => await endpoints.RotateTokenAsync(request, ct));
+
+        app.MapPost("/admin/tokens/revoke", async (
+            HttpRequest request,
+            AdminEndpoints endpoints,
+            CancellationToken ct) => await endpoints.RevokeTokenAsync(request, ct));
+
+        app.MapPost("/admin/tokens/reload", () =>
+            app.Services.GetRequiredService<AdminEndpoints>().ReloadTokens());
     }
 }
