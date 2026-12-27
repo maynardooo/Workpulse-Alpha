@@ -56,10 +56,11 @@
         <option value="0">Mati</option>
       </select>
       <span id="healthPill" class="health-pill">Server</span>
+      <button id="btnLogout" class="btn-export" type="button" title="Keluar dari dashboard (cabut sesi login)">Keluar</button>
     </div>
   </header>
 
-  <div id="mockBanner" class="mock-banner" hidden>Menampilkan <b>data contoh</b> — server tidak terjangkau dari halaman ini.</div>
+  <div id="mockBanner" class="mock-banner" hidden><b>Server tidak terjangkau</b> — tidak ada data yang ditampilkan. Periksa koneksi ke server lalu muat ulang halaman ini.</div>
 
   <!-- Stat cards -->
   <section class="stats">
@@ -133,6 +134,7 @@
 </main>
 
 <script src="category.js"></script>
+<script src="csrf.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

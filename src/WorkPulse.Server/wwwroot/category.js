@@ -265,7 +265,9 @@
 
     var numerator = seconds.kerja + seconds.rapat + seconds.pelatihan;
     var score = null;
-    if (list.length > 0 && workSeconds > 0) score = Math.round((numerator / workSeconds) * 100);
+    // H-D1: skor tidak boleh >100% — pembilang bisa melampaui penyebut bila
+    // interval tumpang-tindih/lembur dijumlah mentah. Cap di 100.
+    if (list.length > 0 && workSeconds > 0) score = Math.min(100, Math.round((numerator / workSeconds) * 100));
     var scoreTerekam = null;
     if (list.length > 0 && totalTerekam > 0) scoreTerekam = Math.round((numerator / totalTerekam) * 100);
 

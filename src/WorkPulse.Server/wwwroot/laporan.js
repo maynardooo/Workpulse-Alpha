@@ -126,6 +126,10 @@ async function load() {
   const date = els.dateInput.value || wibDate();
   state.date = date;
   state.days = daysInRange(state.range, date);
+  // H-D2: ambil token CSRF sedini mungkin (bila 401 → alur login seperti
+  // biasa, diurus fetchToken; gagal jaringan dibiarkan — POST nanti
+  // mencoba mengambilnya lagi).
+  if (window.WorkPulseCsrf) window.WorkPulseCsrf.ensureToken().catch(() => {});
   setStatus("Memuat…");
   try {
     await getJSON("/health");
@@ -239,13 +243,19 @@ function render() {
   const clients = selectedClients();
   const cids = clients.map((c) => c.client_id);
   const intervals = intervalsFor(cids, state.days);
-  const workMinutes = ((state.rules.workHours && state.rules.workHours.workMinutesPerDay) || 480) * state.days.length;
+  // H-D1: penyebut = menit jam kerja/hari x jumlah hari x jumlah PC yang
+  // dipilih — intervals menjumlah semua PC, jadi penyebut harus ikut dikali
+  // jumlah PC, kalau tidak 2 PC produktif penuh tampil 200%.
+  const perDayMinutes = ((state.rules.workHours && state.rules.workHours.workMinutesPerDay) || 480);
+  const workMinutes = perDayMinutes * state.days.length * cids.length;
   const m = CAT.computeMetrics(intervals, state.rules, { workMinutes });
   const s = m.seconds;
 
   // --- skor besar + rincian (skor selalu bersama rinciannya) ---
   els.scoreValue.innerHTML = m.score === null ? "—" : m.score + '<span class="pct">%</span>';
-  els.scoreBarFill.style.width = (m.score === null ? 0 : m.score) + "%";
+  // H-D1: lebar bar dijepit ke 100% — skor di atas 100% (mis. interval
+  // tumpang-tindih) tidak boleh meluber keluar kartu.
+  els.scoreBarFill.style.width = (m.score === null ? 0 : Math.min(100, m.score)) + "%";
   els.scoreNote.textContent = m.intervals === 0
     ? "Tidak ada interval pada rentang ini — skor tidak dihitung (bukan 0%)."
     : "dari " + fmtDur(m.totalTerekam) + " tercatat · " + fmtDur(s.kerja + s.pelatihan) + " kerja + " + fmtDur(s.rapat) +
@@ -343,10 +353,14 @@ function renderTrend() {
     days.push(wibDate(d));
   }
   const cids = selectedClients().map((c) => c.client_id);
+  // H-D1: tren memakai penyebut per-PC yang sama seperti skor besar —
+  // menit jam kerja/hari x jumlah PC terpilih (sebelumnya default 480
+  // untuk semua PC, jadi tren 2 PC bisa tampil 200%).
+  const perDayMinutes = ((state.rules.workHours && state.rules.workHours.workMinutesPerDay) || 480);
   const points = days.map((day) => {
     const ivs = intervalsFor(cids, [day]);
     if (!ivs.length) return { x: new Date(day + "T12:00:00+07:00").getTime(), y: null };
-    const dm = CAT.computeMetrics(ivs, state.rules, {});
+    const dm = CAT.computeMetrics(ivs, state.rules, { workMinutes: perDayMinutes * cids.length });
     return { x: new Date(day + "T12:00:00+07:00").getTime(), y: dm.score };
   });
   // Tren kosong (mis. mode Hari yang hanya memuat 1 hari) — satu titik
@@ -486,9 +500,25 @@ function fmtDateTime(iso) {
   if (!iso) return "—";
   return new Intl.DateTimeFormat("id-ID", { timeZone: TZ, day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 }
+/* H-D2: satu-satunya POST state-changing di halaman ini (POST /rules).
+   Token CSRF diambil dari GET /csrf via WorkPulseCsrf (csrf.js, memori
+   saja); 403 = token ditolak server → token dibuang, error status 403
+   dengan pesan yang jelas. */
 async function postJSON(path, body) {
-  const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store" });
+  const headers = { "Content-Type": "application/json" };
+  if (window.WorkPulseCsrf) {
+    headers["X-CSRF-Token"] = await window.WorkPulseCsrf.ensureToken();
+  }
+  const r = await fetch(path, { method: "POST", headers: headers, body: JSON.stringify(body), cache: "no-store" });
   if (r.status === 401) { window.location.href = "/login"; throw new Error("401 -> /login"); }
+  if (r.status === 403) {
+    if (window.WorkPulseCsrf) window.WorkPulseCsrf.clear();
+    const err = new Error(window.WorkPulseCsrf
+      ? window.WorkPulseCsrf.forbiddenMessage()
+      : "Token keamanan (CSRF) tidak valid — silakan login ulang.");
+    err.status = 403;
+    throw err;
+  }
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error((data && data.error) || (path + " -> " + r.status));
   return data;
@@ -512,6 +542,13 @@ async function saveRule(action, kind, pattern, category) {
       : "Tersimpan: " + kind + " \"" + pattern + "\" → " + (CAT_LABEL[category] || category) + ".");
     render();
   } catch (e) {
+    // 403 = token CSRF ditolak server: tampilkan pesan yang jelas, lalu
+    // arahkan ke login (diberi 2 detik supaya pesannya terbaca).
+    if (e && e.status === 403) {
+      setAdminStatus(e.message, true);
+      setTimeout(() => { window.location.href = "/login"; }, 2000);
+      return;
+    }
     setAdminStatus("Gagal menyimpan: " + e.message, true);
   }
 }
@@ -595,6 +632,9 @@ els.rangeMinggu.addEventListener("click", () => setRange("minggu"));
 els.rangeBulan.addEventListener("click", () => setRange("bulan"));
 els.dateInput.addEventListener("change", load);
 els.pcSelect.addEventListener("change", () => { state.pc = els.pcSelect.value; render(); });
+/* H-D2: tombol Keluar — POST /logout dengan header CSRF, lalu ke /login. */
+const btnLogout = $("btnLogout");
+if (btnLogout && window.WorkPulseCsrf) btnLogout.addEventListener("click", () => window.WorkPulseCsrf.logout());
 els.domainAddBtn.addEventListener("click", () => {
   let domain = els.domainInput.value.trim().toLowerCase();
   // Normalisasi: buang skema dan path bila ikut tertempel.

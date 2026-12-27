@@ -30,7 +30,7 @@ const els = {
   pcFilter: $("pcFilter"), btnCsv: $("btnCsv"), btnPrint: $("btnPrint"),
 };
 
-let state = { clients: [], discovered: [], timelines: {}, live: {}, rules: null, rulesAt: 0, date: "", selected: null, mock: false, timer: null, seenFeed: new Set(), feedPrimed: false, filterPc: "all", pcFilterSig: "", renaming: null };
+let state = { clients: [], discovered: [], timelines: {}, live: {}, rules: null, rulesAt: 0, date: "", selected: null, timer: null, seenFeed: new Set(), feedPrimed: false, filterPc: "all", pcFilterSig: "", renaming: null };
 
 /* ---------- util ---------- */
 function wibDate(d = new Date()) {
@@ -51,13 +51,31 @@ function esc(s) {
 }
 /* Satu-satunya jalur fetch API: respons 401 (sesi login tidak valid)
    langsung mengarahkan ke /login; pemanggil tidak boleh menelan 401
-   menjadi data contoh. */
+   menjadi data contoh.
+   H-D2: POST state-changing wajib membawa header X-CSRF-Token — token
+   diambil dari GET /csrf via WorkPulseCsrf (csrf.js, memori saja).
+   Respons 403 = token CSRF ditolak server → token dibuang dari memori
+   dan pemanggil mendapat error status 403 dengan pesan yang jelas. */
 async function apiFetch(url, opts) {
-  const r = await fetch(url, Object.assign({ cache: "no-store" }, opts || {}));
+  const options = Object.assign({ cache: "no-store" }, opts || {});
+  const method = String(options.method || "GET").toUpperCase();
+  if (method !== "GET" && method !== "HEAD" && window.WorkPulseCsrf) {
+    const t = await window.WorkPulseCsrf.ensureToken();
+    options.headers = Object.assign({}, options.headers, { "X-CSRF-Token": t });
+  }
+  const r = await fetch(url, options);
   if (r.status === 401) {
     try { location.href = "/login"; } catch (e) { /* lingkungan tanpa location */ }
     const err = new Error(url + " -> 401");
     err.status = 401;
+    throw err;
+  }
+  if (r.status === 403) {
+    if (window.WorkPulseCsrf) window.WorkPulseCsrf.clear();
+    const err = new Error(window.WorkPulseCsrf
+      ? window.WorkPulseCsrf.forbiddenMessage()
+      : "Token keamanan (CSRF) tidak valid — silakan login ulang.");
+    err.status = 403;
     throw err;
   }
   return r;
@@ -66,43 +84,6 @@ async function getJSON(path) {
   const r = await apiFetch(path);
   if (!r.ok) throw new Error(path + " -> " + r.status);
   return r.json();
-}
-
-/* ---------- data contoh (dipakai hanya kalau server tidak terjangkau) ---------- */
-function mockData(date) {
-  const mk = (h, m, durMin, st, app, title) => {
-    const s = new Date(date + "T" + String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0") + ":00+07:00");
-    const e = new Date(s.getTime() + durMin * 60000);
-    return { start: s.toISOString(), end: e.toISOString(), dur: durMin * 60, state: st, app, title };
-  };
-  const t1 = [
-    mk(8, 2, 4, 0, "", "Boot / Login Screen"), mk(8, 6, 38, 2, "chrome.exe", "Sistem Informasi Pemerintahan Daerah - Penatausahaan - Google Chrome"),
-    mk(8, 44, 12, 1, "chrome.exe", "Sistem Informasi Pemerintahan Daerah - Penatausahaan - Google Chrome"),
-    mk(8, 56, 47, 2, "WINWORD.EXE", "Surat Dinas - Word"),
-    mk(9, 43, 25, 2, "chrome.exe", "YouTube - Google Chrome"),
-    mk(10, 8, 9, 3, "", "Layar Terkunci"),
-    mk(10, 17, 52, 2, "explorer.exe", "File Explorer"),
-    mk(11, 9, 31, 2, "chrome.exe", "Gmail - Google Chrome"),
-    mk(11, 40, 18, 1, "chrome.exe", "Gmail - Google Chrome"),
-  ];
-  const t2 = [
-    mk(8, 15, 6, 0, "", "Boot / Login Screen"), mk(8, 21, 55, 2, "chrome.exe", "Google Drive - Google Chrome"),
-    mk(9, 16, 40, 2, "EXCEL.EXE", "Laporan Keuangan - Excel"),
-    mk(9, 56, 14, 1, "EXCEL.EXE", "Laporan Keuangan - Excel"),
-    mk(10, 10, 33, 2, "chrome.exe", "Jobstreet - Google Chrome"),
-  ];
-  return {
-    clients: [
-      { client_id: "1e743a03-5385-41a8-b281-fd3e993dae5f", last_seen: new Date(Date.now() - 45000).toISOString() },
-      { client_id: "3fc4667f-725f-4102-a95d-db85f60d65ae", last_seen: new Date(Date.now() - 42 * 60000).toISOString() },
-    ],
-    discovered: [
-      { client_id: "1e743a03-5385-41a8-b281-fd3e993dae5f", hostname: "DESKTOP-MI9EAOU", lan_ip: "192.168.77.108", version: "1.0.0.0", enrolled: true },
-      { client_id: "3fc4667f-725f-4102-a95d-db85f60d65ae", hostname: "DESKTOP-MI9EAOU", lan_ip: "192.168.77.108", version: "1.0.0.0", enrolled: false },
-    ],
-    timelines: { "1e743a03-5385-41a8-b281-fd3e993dae5f": t1, "3fc4667f-725f-4102-a95d-db85f60d65ae": t2 },
-    live: { "1e743a03-5385-41a8-b281-fd3e993dae5f": { client_id: "1e743a03-5385-41a8-b281-fd3e993dae5f", state: 2, app: "chrome.exe", title: "Google Chrome", since: new Date(Date.now() - 5 * 60000).toISOString(), updated_at: new Date().toISOString() } },
-  };
 }
 
 /* ---------- load ---------- */
@@ -115,6 +96,11 @@ function setHealth(ok) {
 async function load() {
   const date = els.dateInput.value || wibDate();
   state.date = date;
+  // H-D2: ambil token CSRF sedini mungkin (bila 401 → alur login seperti
+  // biasa, diurus fetchToken; gagal jaringan dibiarkan — POST nanti
+  // mencoba mengambilnya lagi). Token yang sudah ada dipakai lagi, jadi
+  // polling 2 detik tidak menambah request /csrf.
+  if (window.WorkPulseCsrf) window.WorkPulseCsrf.ensureToken().catch(() => {});
   try {
     const health = await getJSON("/health");
     // Aturan produktivitas (GET /rules) — dipakai label kerja + pill live.
@@ -123,7 +109,6 @@ async function load() {
       try { state.rules = await getJSON("/rules"); state.rulesAt = Date.now(); }
       catch (e) { state.rules = null; }
     }
-    state.mock = false;
     els.mockBanner.hidden = true;
     setHealth(true);
     const [clients, discovered] = await Promise.all([getJSON("/clients"), getJSON("/clients/discovered")]);
@@ -141,13 +126,16 @@ async function load() {
     state.clients = clients; state.discovered = discovered; state.timelines = timelines; state.live = live;
   } catch (e) {
     // 401 = sesi login tidak valid: apiFetch sudah mengarahkan ke /login.
-    // Jangan jatuh ke data contoh — halaman login yang harus tampil.
+    // Jangan jatuh ke halaman login dari sini — apiFetch yang mengurusnya.
     if (e && e.status === 401) return;
-    state.mock = true;
+    // H-D3: server tidak terjangkau -> JANGAN tampilkan data contoh.
+    // Aktivitas palsu (SIPD, YouTube, Gmail, GUID PC asli) lebih buruk
+    // daripada halaman kosong. Kosongkan state supaya render tidak
+    // menampilkan interval apa pun, tampilkan banner "server tidak
+    // terjangkau" lewat mekanisme banner yang sudah ada.
+    state.clients = []; state.discovered = []; state.timelines = {}; state.live = {};
     els.mockBanner.hidden = false;
     setHealth(false);
-    const m = mockData(date);
-    state.clients = m.clients; state.discovered = m.discovered; state.timelines = m.timelines; state.live = m.live;
   }
   render();
   const now = new Date().toLocaleTimeString("id-ID", { timeZone: TZ, hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -560,6 +548,14 @@ async function saveRename(cid) {
   } catch (e) {
     // 401 = sesi login tidak valid: apiFetch sudah mengarahkan ke /login.
     if (e && e.status === 401) return;
+    // 403 = token CSRF ditolak server: tampilkan pesan yang jelas di bawah
+    // input, lalu arahkan ke login (diberi 2 detik supaya pesannya terbaca).
+    if (e && e.status === 403) {
+      input.disabled = false;
+      renameError(e.message);
+      setTimeout(() => { try { location.href = "/login"; } catch (err) { /* abaikan */ } }, 2000);
+      return;
+    }
     input.disabled = false;
     renameError("Gagal menyimpan: " + e.message);
   }
@@ -638,6 +634,9 @@ els.dateInput.addEventListener("change", load);
 if (els.pcFilter) els.pcFilter.addEventListener("change", () => { state.filterPc = els.pcFilter.value || "all"; render(); });
 if (els.btnCsv) els.btnCsv.addEventListener("click", downloadCsv);
 if (els.btnPrint) els.btnPrint.addEventListener("click", () => window.print());
+/* H-D2: tombol Keluar — POST /logout dengan header CSRF, lalu ke /login. */
+const btnLogout = $("btnLogout");
+if (btnLogout && window.WorkPulseCsrf) btnLogout.addEventListener("click", () => window.WorkPulseCsrf.logout());
 els.searchInput.addEventListener("input", render);
 $("detailClose").addEventListener("click", () => { state.selected = null; els.detailCard.hidden = true; render(); });
 document.querySelectorAll("[data-nav]").forEach((a) => a.addEventListener("click", (e) => {
