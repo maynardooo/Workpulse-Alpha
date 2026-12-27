@@ -40,7 +40,7 @@ const els = {
   kpiActive: $("kpiActive"), kpiActiveSub: $("kpiActiveSub"),
   kpiIdle: $("kpiIdle"), kpiIdleSub: $("kpiIdleSub"),
   kpiOff: $("kpiOff"), kpiOffSub: $("kpiOffSub"),
-  hourlyBars: $("hourlyBars"), hourlyHours: $("hourlyHours"), hourlySub: $("hourlySub"),
+  hourlyBars: $("hourlyBars"), hourlyHours: $("hourlyHours"), hourlySub: $("hourlySub"), hourlyPct: $("hourlyPct"),
   feedList: $("feedList"), pcTableBody: $("pcTableBody"), pcSub: $("pcSub"),
   menuBtn: $("menuBtn"), backdrop: $("backdrop"), sidebar: $("sidebar"),
 };
@@ -344,6 +344,10 @@ function render() {
   els.hourlyBars.innerHTML = hours.map((x) =>
     '<i style="height:' + x.pct + '%"' + (x.h === peak.h && x.pct > 0 ? ' class="hot"' : "") +
     ' title="' + String(x.h).padStart(2, "0") + '.00: ' + x.pct + '% PC produktif"></i>').join("");
+  // Persen tertulis di atas tiap bar (revisi Hoshino 2026-12-28); puncak
+  // tebal seperti label jam di bawah.
+  els.hourlyPct.innerHTML = hours.map((x) =>
+    "<span" + (x.h === peak.h && x.pct > 0 ? ' class="hot"' : "") + ">" + x.pct + "%</span>").join("");
   els.hourlyHours.innerHTML = hours.map((x) =>
     "<span" + (x.h === peak.h && x.pct > 0 ? ' class="hot"' : "") + ">" + String(x.h).padStart(2, "0") + "</span>").join("");
   els.hourlySub.textContent = peak.pct > 0
@@ -378,15 +382,24 @@ function render() {
     const s = pcStatusOf(c);
     const top = c.enrolled ? topAppOf(c.client_id) : "—";
     const sc = c.enrolled ? scoreOf(c.client_id) : null;
-    const nameSub = hasAlias(c) ? '<div class="sub2">' + esc(c.hostname) + "</div>" : "";
+    /* Sub-baris nama PC (revisi Hoshino 2026-12-28): prefix ID 8 karakter
+       (hostname sintetis = 8 karakter pertama client_id, bila PC belum
+       ditemukan discovery) DIHILANGKAN — bukan sub-baris. Hostname asli
+       tetap tampil di desktop bila PC diganti nama; di HP, aplikasi
+       terdepan tampil sebagai sub-baris (kolom Aplikasi disembunyikan,
+       prototipe HP). */
+    const isSyntheticHost = (c.hostname || "") === (c.client_id || "").slice(0, 8);
+    const hostSub = hasAlias(c) && !isSyntheticHost ? '<div class="sub2 pc-sub-desktop">' + esc(c.hostname) + "</div>" : "";
+    const appSub = (c.enrolled && top !== "—") ? '<div class="sub2 pc-sub-mobile">' + esc(top) + "</div>" : "";
+    const nameSub = hostSub + appSub;
     return "<tr><td><b>" + esc(effName(c)) + "</b>" + nameSub + "</td>" +
       "<td>" + statusCell(s) + "</td>" +
-      "<td>" + esc(top) + "</td>" +
+      '<td class="col-app">' + esc(top) + "</td>" +
       '<td class="num">' + (sc === null ? "—" : sc + "%") + "</td></tr>";
   }).join("") : '<tr><td colspan="4"><div class="empty">Belum ada data hari ini. PC akan muncul setelah agen pertama kali melapor.</div></td></tr>';
 }
 
-/* ---------- drawer sidebar di HP + tombol Keluar + Settings ---------- */
+/* ---------- drawer sidebar di HP + tombol Keluar ---------- */
 function closeDrawer() {
   els.sidebar.classList.remove("open");
   els.backdrop.classList.remove("show");
@@ -402,16 +415,6 @@ els.backdrop.addEventListener("click", closeDrawer);
 /* H-D2: tombol Keluar — POST /logout dengan header CSRF, lalu ke /login. */
 const btnLogout = $("btnLogout");
 if (btnLogout && window.WorkPulseCsrf) btnLogout.addEventListener("click", () => window.WorkPulseCsrf.logout());
-/* Settings untuk sementara menunjuk ke kartu Akun Admin di bawah (ditahan
-   untuk Settings sampai prototipe Ziko diterima). */
-document.querySelectorAll('[data-nav="akun"]').forEach((a) => {
-  a.addEventListener("click", (e) => {
-    e.preventDefault();
-    closeDrawer();
-    const card = $("akunCard");
-    if (card) card.scrollIntoView({ behavior: "smooth", block: "start" });
-  });
-});
 
 els.btnRetry.addEventListener("click", () => { load(); });
 

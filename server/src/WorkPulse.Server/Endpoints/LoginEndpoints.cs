@@ -19,7 +19,9 @@ public sealed record AdminCookieOptions(bool Secure = false);
 /// - POST /login {password} → 200 + cookie sesi HttpOnly + csrfToken bila
 ///   cocok; 401 bila salah; 429 bila IP terkunci (5 gagal / 15 menit).
 /// - POST /login {username, password} → login akun DB (Fase 2.3/2.9, hash
-///   ber-salt PBKDF2). Tanpa username → jalur legacy hash env.
+///   ber-salt PBKDF2). Tanpa username → jalur legacy hash env; bila legacy
+///   sudah dimatikan lewat migrasi → coba akun DB "admin" (Settings, supaya
+///   halaman login password-only tetap jalan sesudah ganti kata sandi).
 /// - GET /csrf → token CSRF milik sesi saat ini (butuh cookie sesi valid).
 /// - POST /logout → cabut sesi (cookie tidak lagi berlaku) + hapus cookie.
 /// Login berhasil/gagal, logout, dan IP terkunci dicatat (audit log, M-S6).
@@ -78,11 +80,13 @@ public sealed class LoginEndpoints
                 statusCode: 429);
         }
 
-        // Resolusi kredensial (Fase 2.3):
+        // Resolusi kredensial (Fase 2.3, + fallback Settings):
         // - username terisi → akun DB (PBKDF2). Akun tidak ada / kata sandi
         //   salah → 401 yang sama (jangan bocorkan keberadaan akun).
         // - tanpa username → hash env legacy, KECUALI login legacy sudah
-        //   dimatikan lewat migrasi (WP-AUTH-002) → 401.
+        //   dimatikan lewat migrasi → coba akun DB "admin" (PBKDF2); bila
+        //   tidak cocok → 401. Halaman login password-only tetap jalan
+        //   sesudah ganti kata sandi (tanpa mengunci siapa pun keluar).
         // Pesan gagal dibuat sama di semua cabang supaya tidak bisa
         // dibedakan apakah yang salah username, kata sandi, atau jalur.
         string? sessionUsername;
@@ -103,19 +107,27 @@ public sealed class LoginEndpoints
         {
             if (_accounts.IsLegacyLoginDisabled())
             {
-                _auth.RecordFailure(ip);
-                _logger.LogWarning("Login admin gagal dari {Ip} (login legacy sudah dimatikan)", ip);
-                return Results.Json(new { error = "Kata sandi salah.", code = "WP-AUTH-001" }, statusCode: 401);
-            }
+                var admin = _accounts.GetAccount("admin");
+                if (admin is null || !PasswordHasher.Verify(password ?? "", admin.PasswordHash))
+                {
+                    _auth.RecordFailure(ip);
+                    _logger.LogWarning("Login admin gagal dari {Ip} (login legacy sudah dimatikan)", ip);
+                    return Results.Json(new { error = "Kata sandi salah.", code = "WP-AUTH-001" }, statusCode: 401);
+                }
 
-            if (!_auth.VerifyPassword(password))
+                sessionUsername = "admin";
+            }
+            else
             {
-                _auth.RecordFailure(ip);
-                _logger.LogWarning("Login admin gagal dari {Ip}", ip);
-                return Results.Json(new { error = "Kata sandi salah.", code = "WP-AUTH-001" }, statusCode: 401);
-            }
+                if (!_auth.VerifyPassword(password))
+                {
+                    _auth.RecordFailure(ip);
+                    _logger.LogWarning("Login admin gagal dari {Ip}", ip);
+                    return Results.Json(new { error = "Kata sandi salah.", code = "WP-AUTH-001" }, statusCode: 401);
+                }
 
-            sessionUsername = null;
+                sessionUsername = null;
+            }
         }
 
         _auth.ResetFailures(ip);

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using WorkPulse.Server.Auth;
 using WorkPulse.Server.Models;
 using WorkPulse.Server.Storage;
 
@@ -22,11 +23,21 @@ public sealed class RulesEndpoints
 {
     private readonly SqliteStorage _sqlite;
     private readonly ILogger<RulesEndpoints> _logger;
+    private readonly AdminAuthService? _auth;
 
-    public RulesEndpoints(SqliteStorage sqlite, ILogger<RulesEndpoints>? logger = null)
+    public RulesEndpoints(SqliteStorage sqlite, ILogger<RulesEndpoints>? logger = null, AdminAuthService? auth = null)
     {
         _sqlite = sqlite;
         _logger = logger ?? NullLogger<RulesEndpoints>.Instance;
+        // Opsional: tes langsung (new RulesEndpoints(storage)) tidak punya
+        // sesi — aktor audit jatuh ke "admin". DI menyuntikkan auth.
+        _auth = auth;
+    }
+
+    /// <summary>Aktor audit: username sesi, atau "admin" bila tanpa auth/sesi.</summary>
+    private string Actor(HttpRequest request)
+    {
+        return _auth is null ? "admin" : AuditLog.Actor(_auth, request);
     }
 
     // ---------- GET /rules ----------
@@ -123,7 +134,15 @@ public sealed class RulesEndpoints
                         var pattern = RequiredString(body, "pattern");
                         var category = RequiredString(body, "category");
                         _sqlite.EnsureProductivitySeeded();
+                        var normalizedPattern = SqliteStorage.NormalizeRulePattern(kind, pattern);
+                        var existed = _sqlite.GetAppRules().Any(r =>
+                            r.Kind == kind && r.Pattern == normalizedPattern);
                         _sqlite.UpsertAppRule(kind, pattern, category);
+                        var actor = Actor(request);
+                        var label = CategoryDisplayLabels.For(category);
+                        _sqlite.AddAuditEntry(actor, existed
+                            ? $"mengubah {normalizedPattern} jadi {label}"
+                            : $"menambah aturan {normalizedPattern} jadi {label}");
                         _logger.LogInformation("Aturan produktivitas diubah: upsert {Kind}:{Pattern} -> {Category}", kind, pattern, category);
                         break;
                     }
@@ -136,6 +155,8 @@ public sealed class RulesEndpoints
                         {
                             return Results.NotFound(new { error = $"Aturan '{kind}:{pattern}' tidak ditemukan." });
                         }
+                        var actor = Actor(request);
+                        _sqlite.AddAuditEntry(actor, $"menghapus aturan {SqliteStorage.NormalizeRulePattern(kind, pattern)}");
                         _logger.LogInformation("Aturan produktivitas dihapus: {Kind}:{Pattern}", kind, pattern);
                         break;
                     }
@@ -146,6 +167,7 @@ public sealed class RulesEndpoints
                             return Results.BadRequest(new { error = "action=replace butuh field 'rules' berisi dokumen aturan lengkap." });
                         }
                         var count = ReplaceFromDocument(rulesEl);
+                        _sqlite.AddAuditEntry(Actor(request), "mengganti seluruh aturan kategori");
                         _logger.LogInformation("Aturan produktivitas diganti (replace): {Count} aturan", count);
                         break;
                     }
@@ -153,6 +175,7 @@ public sealed class RulesEndpoints
                     {
                         // Dokumen lengkap tanpa action -> replace.
                         var count = ReplaceFromDocument(body);
+                        _sqlite.AddAuditEntry(Actor(request), "mengganti seluruh aturan kategori");
                         _logger.LogInformation("Aturan produktivitas diganti (replace): {Count} aturan", count);
                         break;
                     }

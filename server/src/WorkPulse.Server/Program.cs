@@ -106,6 +106,7 @@ public static class AppBuilder
         builder.Services.AddSingleton<LiveStateStore>();
         builder.Services.AddSingleton<LiveEndpoints>();
         builder.Services.AddSingleton<RulesEndpoints>();
+        builder.Services.AddSingleton<SettingsEndpoints>();
         builder.Services.AddSingleton<RenameEndpoints>();
 
         // Discovery LAN: port + aktif/tidak dari env var (default 5198 / aktif).
@@ -361,6 +362,34 @@ public static class AppBuilder
             HttpRequest request,
             AdminEndpoints endpoints,
             CancellationToken ct) => await endpoints.ChangePasswordAsync(request, ct));
+
+        app.MapPost("/admin/accounts/delete", async (
+            HttpRequest request,
+            AdminEndpoints endpoints,
+            CancellationToken ct) => await endpoints.DeleteAccountAsync(request, ct));
+
+        app.MapPost("/admin/accounts/reset-password", async (
+            HttpRequest request,
+            AdminEndpoints endpoints,
+            CancellationToken ct) => await endpoints.ResetPasswordAsync(request, ct));
+
+        // Settings (spesifikasi Ziko/Hoshino 2026-12-28): identitas sesi,
+        // Catatan perubahan, meta retensi, ekspor CSV, rekam cetak.
+        // Semua di balik middleware sesi admin + CSRF (AdminAuthMiddleware).
+        app.MapGet("/admin/me", (HttpRequest request) =>
+            app.Services.GetRequiredService<SettingsEndpoints>().GetMe(request));
+
+        app.MapGet("/admin/audit", () =>
+            app.Services.GetRequiredService<SettingsEndpoints>().GetAudit());
+
+        app.MapGet("/admin/settings-meta", () =>
+            app.Services.GetRequiredService<SettingsEndpoints>().GetSettingsMeta());
+
+        app.MapGet("/admin/export.csv", (HttpRequest request) =>
+            app.Services.GetRequiredService<SettingsEndpoints>().ExportCsv(request));
+
+        app.MapPost("/admin/record-print", (HttpRequest request) =>
+            app.Services.GetRequiredService<SettingsEndpoints>().RecordPrint(request));
 
         app.MapGet("/admin/tokens", () =>
             app.Services.GetRequiredService<AdminEndpoints>().ListTokens());

@@ -196,6 +196,43 @@ public sealed class AdminAccountService
     }
 
     /// <summary>
+    /// Reset kata sandi akun DB lain oleh admin (dipakai Settings, tanpa
+    /// kata sandi lama — admin sudah terautentikasi lewat sesi). Kata sandi
+    /// baru disimpan ber-salt. Melempar bila akun tidak ada. TIDAK menyentuh
+    /// flag legacy (reset bukan migrasi).
+    /// </summary>
+    public void ResetAccountPassword(string username, string newPassword)
+    {
+        ValidatePassword(newPassword);
+        var normalized = NormalizeUsername(username);
+        var account = _storage.GetAdminAccount(normalized)
+            ?? throw new InvalidOperationException($"Akun '{normalized}' tidak ditemukan.");
+        var updated = account with { PasswordHash = PasswordHasher.Hash(newPassword), UpdatedAt = DateTimeOffset.UtcNow };
+        _storage.UpsertAdminAccount(updated);
+    }
+
+    /// <summary>
+    /// Hapus akun DB. Akun terakhir TIDAK boleh dihapus (InvalidOperationException)
+    /// — selalu sisakan satu akun supaya admin tidak mengunci diri keluar.
+    /// Melempar bila akun tidak ada. True bila ada baris yang dihapus.
+    /// </summary>
+    public bool DeleteAccount(string username)
+    {
+        var normalized = NormalizeUsername(username);
+        if (_storage.GetAdminAccount(normalized) is null)
+        {
+            throw new InvalidOperationException($"Akun '{normalized}' tidak ditemukan.");
+        }
+
+        if (_storage.ListAdminAccounts().Count <= 1)
+        {
+            throw new InvalidOperationException("Akun admin terakhir tidak bisa dihapus.");
+        }
+
+        return _storage.DeleteAdminAccount(normalized);
+    }
+
+    /// <summary>
     /// Migrasi dari login legacy (dipakai sesi tanpa username): buat/timpa
     /// akun DB dengan kata sandi baru, lalu matikan login legacy.
     /// Kata sandi env lama TIDAK disimpan di mana pun di sini.

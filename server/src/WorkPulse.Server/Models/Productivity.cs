@@ -12,5 +12,8 @@ public sealed record InventoryApp(
     string[] SampleTitles,
     int ClientCount);
 
+/// <summary>Satu entri Catatan perubahan Settings (tabel audit_log).</summary>
+public sealed record AuditEntry(long Id, string Actor, string Action, DateTimeOffset CreatedAt);
+
 /// <summary>Inventaris satu client (hostname dari discovered_clients bila ada).</summary>
 public sealed record InventoryClient(string ClientId, string Hostname, List<InventoryApp> Apps);

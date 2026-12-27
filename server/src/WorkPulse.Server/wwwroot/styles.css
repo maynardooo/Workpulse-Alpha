@@ -31,7 +31,15 @@
    seperti live sekarang; (9) paket ini menggantikan layout-dashboard.html.
    Aturan .akun-* itu memakai alias lama (--surface, --text, --body,
    --label, --primary, --danger, dst) yang dipetakan ke token Banua di :root
-   di bawah, jadi warnanya mengikuti tema baru tanpa mengubah jaraknya. */
+   di bawah, jadi warnanya mengikuti tema baru tanpa mengubah jaraknya.
+   Revisi Hoshino 2026-12-28 (paket FINAL Ziko, "okay, lanjutkan"):
+   standar layar 1920x1080 responsif (blok responsive-1920), kartu KPI
+   GELAP sesuai tema (bukan --card-light lagi), overflow fallback
+   (scroll hanya bila layar tidak muat), skill-gate (:focus-visible,
+   target sentuh 40px, prefers-reduced-motion), dan UI HP (satu kolom,
+   menu bawah). Lihat Settings-Log.md untuk pemetaan kelas prototipe
+   (.shell/.page/aside/main) ke kelas live (.dash/.dash-view/.side/.main)
+   dan keputusan pencakupan tiap aturan. */
 @font-face {
   font-family: Inter;
   src: url(./assets/inter-var.woff2) format("woff2-variations");
@@ -85,6 +93,14 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; height: 100%; }
+/* .kontur memakai transform scale(1.12) sehingga kotaknya meluber melewati
+   viewport; di HP (viewport meta + mobile) luapan itu memperlebar layout
+   viewport (terukur 406px padahal perangkat 390px). overflow-x:clip di
+   html memotong luapan itu tanpa mengubah tampilan (bagian yang terpotong
+   memang di luar layar) dan — tidak seperti hidden — tidak merusak
+   position:sticky pada header tabel. Terukur CDP 28 Des 2026: 406x879
+   -> 390x844 setelah aturan ini. */
+html { overflow-x: clip; }
 body {
   font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
   background: var(--sea);
@@ -188,14 +204,15 @@ body.page-laporan .kontur, body.page-pc-agent .kontur { opacity: .3; transform: 
 /* ---------- KPI ---------- */
 .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; flex: none; }
 .kpi {
-  background: var(--card-light);
-  color: var(--card-light-ink);
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  color: var(--ink);
   border-radius: var(--radius-card);
-  padding: 24px;
+  padding: 20px;
 }
-.kpi p { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: var(--card-light-ink); opacity: .75; }
+.kpi p { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: var(--ink-3); opacity: .75; }
 .kpi b { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.kpi span { display: block; margin-top: 4px; font-size: 12px; color: var(--card-light-ink); opacity: .65; }
+.kpi span { display: block; margin-top: 4px; font-size: 12px; color: var(--ink-3); opacity: .65; }
 
 /* ---------- panel ---------- */
 .panel {
@@ -430,6 +447,197 @@ body.leaving .mobile-topbar { animation: vt-fade-out .45s ease both; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0ms !important; transition-duration: .01ms !important; }
+}
+
+/* ---------- Settings (halaman settings.html) ----------
+   Prototipe: settings-baru-2f93f3ef.html + settings-hp.html (Ziko, paket
+   FINAL Hoshino 2026-12-28) + spesifikasi-settings-siap-deploy-2026-12-28.md.
+   Panel Settings memakai padding prototipe (16px 20px, h2 16px) lewat
+   kelas .panel-settings (0,1,0) — ditulis SEBELUM blok responsive-1920 di
+   bawah, supaya aturan .panel{padding:16px} pada ≤1500px menang di
+   1366x768, persis seperti kaskade prototipe (blok 1 vs blok 2).
+   Baris Settings memakai .cols biasa (2fr/1fr minmax, blok responsive).
+   .dot.netral/.dot.media: bentuk kotak (seperti .idle live) dengan warna
+   abu/biru — prototipe tidak punya bentuk Netral/Media; seed memakai
+   netral, media flag-driven. */
+.panel-settings { padding: 16px 20px; }
+/* Panel Akun admin + Data: isi tetapnya (petunjuk migrasi + form buat akun
+   + bagian Data) lebih tinggi dari baris pada layar pendek — terukur
+   423px vs baris 324px di 1366x768. Panel ini BOLEH scroll internal supaya
+   Unduh CSV + Cetak tetap terjangkau; di 1920x1080 isinya muat sehingga
+   tidak ada scrollbar. PENYIMPANGAN dari prototipe (prototipe memakai
+   konten mock yang lebih pendek dan panelnya tidak scroll) — dilaporkan
+   ke Ziko/Hoshino untuk konfirmasi/revisi prototipe. */
+.panel.panel-settings--scroll { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--ink-3) transparent; }
+/* Tabel akun di panel ini: isi tetap panel (petunjuk + form + Data) sudah
+   melebihi tinggi baris di 1366x768, sehingga .panel-scroll yang flex:1
+   menyusut sampai 0 dan tabel akun jadi tidak terlihat. Tinggi minimum
+   ini menjamin tabel selalu menampilkan header + 1-2 baris; sisanya
+   scroll di dalam panel. Terukur CDP 28 Des 2026: tanpa ini tabel 0px. */
+.panel-settings--scroll .panel-scroll { min-height: 96px; }
+.panel-settings h2 { font-size: 16px; margin: 0 0 4px; }
+.panel-settings .sub { margin: 0 0 10px; }
+.panel-settings h2.settings-subhead { margin-top: 24px; }
+.panel-settings table td,
+.panel-settings table th { padding: 7px 0; }
+.panel-settings .dot { margin-right: 8px; }
+.dot.netral { background: var(--mati); border-radius: 2px; }
+.dot.media { background: var(--blue); border-radius: 2px; }
+/* Form tambah (prototipe .form): kontrol 40px, radius 12px. */
+.panel-settings .form { display: flex; gap: 8px; margin-top: 12px; }
+.panel-settings .form input,
+.panel-settings .form select {
+  height: 40px; font: inherit; font-size: 14px;
+  background: rgba(232, 236, 255, .06);
+  border: 1px solid var(--hairline); border-radius: 12px;
+  color: var(--ink); padding: 0 12px; min-width: 0;
+}
+.panel-settings .form input { flex: 1; }
+.panel-settings .form select { background: var(--surface); }
+.panel-settings .form select option { background: var(--surface); color: var(--ink); }
+/* Editor inline (ubah kategori / ganti kata sandi): kolom penuh. */
+.settings-form-col { flex-direction: column; }
+.settings-form-col input,
+.settings-form-col select { width: 100%; }
+.settings-editor {
+  background: var(--surface); border: 1px solid var(--line);
+  border-radius: var(--radius-control); padding: 12px; margin-top: 12px;
+}
+.settings-editor-title { font-size: 14px; margin-bottom: 8px; }
+.settings-editor .form { margin-top: 0; }
+.settings-msg { font-size: 13px; margin-top: 10px; min-height: 18px; }
+.settings-msg.ok { color: var(--aktif); }
+.settings-msg.err { color: var(--danger); }
+.settings-hint {
+  font-size: 13px; color: var(--ink-2);
+  background: rgba(91, 127, 255, .12); border: 1px solid rgba(91, 127, 255, .35);
+  border-radius: var(--radius-control); padding: 10px 12px; margin-bottom: 12px;
+}
+.settings-small { color: var(--ink-3); }
+/* Tombol kapsul bara (prototipe .btn): .btn live + ember + tinggi 40px. */
+.btn-ember {
+  background: var(--ember); border-color: transparent; color: #2a1005;
+  height: 40px; display: inline-flex; align-items: center; justify-content: center;
+  padding: 0 20px;
+}
+.btn-ember:hover { background: var(--primary-hover); }
+/* Aksi teks di sel tabel (prototipe: teks "Ubah"/"Atur" di td.num).
+   Dibuat <button> supaya bisa difokus keyboard; min-height:0 menimpa
+   lantai 40px skill-gate — baris tabel prototipe padat (7px 0), dan
+   target 40px berlaku untuk kontrol form/tombol nyata, bukan teks aksi. */
+.btn-link {
+  background: none; border: none; padding: 0; margin: 0;
+  font: inherit; font-size: 14px; font-weight: 700;
+  color: var(--ink); cursor: pointer; text-decoration: none;
+  white-space: nowrap; min-height: 0;
+}
+.btn-link:hover { color: var(--ember); text-decoration: underline; }
+.btn-link:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.btn-link[disabled] { opacity: .45; cursor: not-allowed; text-decoration: none; }
+.btn-link.btn-danger { color: var(--danger); }
+
+/* ---------- responsif 1920 (revisi Hoshino 2026-12-28) ----------
+   Blok <style id="responsive-1920"> dari prototipe settings-baru-2f93f3ef.html
+   (dan settings-hp.html), diterjemahkan ke nama kelas live:
+   .shell -> .dash, .page -> .dash-view (max-height saja — height:100dvh
+   akan meluber 32px karena padding .dash; height:100% di .dash-view
+   bersifat load-bearing), aside -> drawer (sudah ada; JANGAN display:none
+   — akan merusak drawer), main -> .main.
+   .dash height/overflow dibatasi min-width:901px: di ≤900px .dash live
+   adalah block + body-scroll, dan height:100dvh akan memotong konten HP.
+   Ditempatkan SETELAH media query lama supaya .cols 1.4fr/1fr pada
+   ≤1200px menang atas aturan lama .cols{1fr} (perubahan perilaku: panel
+   ≤1200px tidak lagi bertumpuk, baru bertumpuk pada ≤900px). */
+@media (min-width: 901px) {
+  .dash { height: 100dvh; max-height: 100dvh; overflow: hidden; }
+}
+.main { min-width: 0; min-height: 0; }
+.kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.cols { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+.panel { min-width: 0; min-height: 0; }
+body.page-settings .dash-view { max-height: 100%; }
+@media (max-width: 1500px) {
+  .kpi { padding: 16px; }
+  .panel { padding: 16px; }
+}
+@media (max-width: 1200px) {
+  .cols { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
+}
+@media (max-width: 900px) {
+  /* .dash sudah display:block di ≤900px (aturan lama) — grid-template-
+     columns di sini inert, ditulis demi kesetiaan pada blok prototipe. */
+  .dash { grid-template-columns: 1fr; }
+  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cols { grid-template-columns: 1fr; }
+}
+@media (min-width: 2200px) {
+  .main { padding: 32px; }
+}
+
+/* ---------- overflow fallback (prototipe settings-baru-2f93f3ef.html) ----------
+   Blok <style id="overflow-fallback">: scroll HANYA muncul bila isi tidak
+   muat (tinggi viewport < 760px). Aturan overflow-y:hidden pada
+   min-height:760px dicakup body.page-settings SAJA: bila global, kartu
+   Akun Admin di Dashboard (di bawah fold, di-scroll lewat .main) jadi
+   tidak terjangkau. scrollbar-gutter:stable juga dicakup Settings (di
+   halaman lain lebar konten tidak berubah). */
+body.page-settings .main { overflow-y: auto; scrollbar-gutter: stable; }
+@media (min-height: 760px) {
+  body.page-settings .main { overflow-y: hidden; }
+}
+
+/* ---------- skill gate (prototipe settings-baru-2f93f3ef.html) ----------
+   Blok <style id="skill-gate"> disalin persis: fokus keyboard terlihat,
+   target sentuh 40px, prefers-reduced-motion, bar ember. :focus-visible
+   sudah ada di atas (duplikat no-op, ditulis demi kesetiaan pada blok).
+   .bar/.bars i solid ember: pembedaan hot/non-hot di Laporan hilang
+   (keduanya var(--ember)) — dilaporkan ke Ziko/Hoshino dengan screenshot
+   Laporan; .btn-link menimpa min-height:40px (lihat seksi Settings). */
+:focus-visible { outline: 2px solid var(--blue, #5b7fff); outline-offset: 2px; }
+a, button, input, select { min-height: 40px; }
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}
+.bar, .bars i { background: var(--ember, #ff7a45); }
+
+/* ---------- UI HP (prototipe settings-hp.html, blok mobile-ui) ----------
+   Satu kolom, menu bawah, target sentuh 48px. Diterjemahkan ke media query
+   ≤900px (berkas HP adalah versi HP dari halaman yang sama — SATU alamat).
+   Blok ini SETELAH overflow-fallback supaya main overflow-y:auto menang
+   atas overflow-y:hidden pada 390x844 (urutan berkas prototipe akan
+   mematikan scroll HP; aturan parent "HP BOLEH scroll" yang dipakai).
+   .shell/aside prototipe tidak diterjemahkan mentah: .dash live sudah
+   display:block di ≤900px, dan drawer sudah menangani sidebar (menu bawah
+   menggantikannya di Settings; halaman lain tetap drawer sampai adaptasi
+   HP situs-wide). Padding bawah 84px di .main hanya untuk Settings
+   (hanya Settings yang punya bottomnav sejauh ini). */
+.bottomnav { display: none; }
+@media (max-width: 900px) {
+  .kpis { grid-template-columns: 1fr 1fr; gap: 12px; }
+  .cols { grid-template-columns: 1fr; gap: 12px; }
+  .panel-scroll { max-height: none; overflow: visible; }
+  td, th { padding: 12px 8px; }
+  /* Sel tabel Settings ikut longgar di HP (menimpa 7px 0 desktop). */
+  .panel-settings table td,
+  .panel-settings table th { padding: 12px 8px; }
+  /* Nama aplikasi/situs yang panjang tanpa spasi (mis. applicationframehost.exe)
+     membuat tabel lebih lebar dari panel di HP dan kolom aksi terpotong.
+     overflow-wrap:anywhere membuat nama boleh patah baris sehingga tabel
+     muat; kolom kategori + aksi tetap satu baris. Terukur CDP 28 Des 2026:
+     tabel 320px vs isi panel 292px tanpa ini. */
+  .panel-settings table td:first-child { overflow-wrap: anywhere; }
+  body.page-settings .main { padding: 16px 16px 84px; overflow-y: auto; }
+  .bottomnav {
+    position: fixed; left: 12px; right: 12px; bottom: 12px; z-index: 5;
+    display: flex; background: rgba(11, 16, 38, .92);
+    border: 1px solid var(--hairline); border-radius: 16px; padding: 8px;
+  }
+  .bottomnav a {
+    flex: 1; text-align: center; color: var(--ink-3); text-decoration: none;
+    font-size: 12px; font-weight: 600; padding: 12px 4px; border-radius: 12px;
+    min-height: 48px; display: flex; align-items: center; justify-content: center;
+  }
+  .bottomnav a.on { background: var(--surface); color: var(--ink); }
 }
 
 /* ---------- Akun Admin (DITAHAN untuk Settings) ----------

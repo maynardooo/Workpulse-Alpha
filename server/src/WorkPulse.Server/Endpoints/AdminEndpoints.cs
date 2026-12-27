@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using WorkPulse.Server.Auth;
+using WorkPulse.Server.Storage;
 
 namespace WorkPulse.Server.Endpoints;
 
@@ -16,6 +17,11 @@ namespace WorkPulse.Server.Endpoints;
 /// - POST /admin/account/change-password {current_password, new_password,
 ///   username?} — ganti password sendiri; sesi legacy (tanpa username)
 ///   memigrasi ke akun DB + mematikan login legacy (Fase 2.3).
+/// - POST /admin/accounts/delete {username} — hapus akun (Settings);
+///   akun terakhir tidak bisa dihapus; sesi akun itu dicabut.
+/// - POST /admin/accounts/reset-password {username, new_password} — reset
+///   kata sandi akun LAIN oleh admin (Settings); akun sendiri wajib lewat
+///   change-password (butuh kata sandi lama).
 /// - GET /admin/tokens — daftar client_id ter-enroll.
 /// - POST /admin/tokens/issue {client_id?} — terbitkan token untuk
 ///   client BARU (Fase 3.2); client_id kosong → GUID baru; duplikat → 409.
@@ -32,17 +38,20 @@ public sealed class AdminEndpoints
 {
     private readonly AdminAuthService _auth;
     private readonly AdminAccountService _accounts;
+    private readonly SqliteStorage _sqlite;
     private readonly TokenStore _tokenStore;
     private readonly ILogger<AdminEndpoints> _logger;
 
     public AdminEndpoints(
         AdminAuthService auth,
         AdminAccountService accounts,
+        SqliteStorage sqlite,
         TokenStore tokenStore,
         ILogger<AdminEndpoints> logger)
     {
         _auth = auth ?? throw new ArgumentNullException(nameof(auth));
         _accounts = accounts ?? throw new ArgumentNullException(nameof(accounts));
+        _sqlite = sqlite ?? throw new ArgumentNullException(nameof(sqlite));
         _tokenStore = tokenStore ?? throw new ArgumentNullException(nameof(tokenStore));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
@@ -90,6 +99,8 @@ public sealed class AdminEndpoints
         try
         {
             var account = _accounts.CreateAccount(username, password);
+            var actor = AuditLog.Actor(_auth, request);
+            _sqlite.AddAuditEntry(actor, $"membuat akun {account.Username}");
             _logger.LogInformation("Akun admin '{Username}' dibuat (WP-AUTH-011)", account.Username);
             return Results.Json(
                 new { username = account.Username, created_at = account.CreatedAt.ToString("O") },
@@ -169,6 +180,8 @@ public sealed class AdminEndpoints
             }
 
             _logger.LogInformation("Kata sandi akun admin '{Username}' diganti (WP-AUTH-011)", changedUsername);
+            var actor = AuditLog.Actor(_auth, request);
+            _sqlite.AddAuditEntry(actor, $"mengganti kata sandi akun {changedUsername}");
             // Semua sesi akun itu (termasuk sesi saat ini) dicabut — admin
             // harus login ulang dengan kata sandi baru.
             return Results.Ok(new { ok = true, username = changedUsername, requires_relogin = true });
@@ -181,6 +194,122 @@ public sealed class AdminEndpoints
         {
             return Results.Json(new { error = ex.Message, code = "WP-AUTH-011" }, statusCode: 401);
         }
+    }
+
+    /// <summary>
+    /// Hapus akun admin (Settings). Akun terakhir tidak bisa dihapus (409).
+    /// Semua sesi akun yang dihapus dicabut — termasuk bila admin menghapus
+    /// akunnya sendiri selagi akun lain masih ada (ia harus login ulang
+    /// dengan akun lain). Dicatata di Catatan perubahan.
+    /// </summary>
+    public async Task<IResult> DeleteAccountAsync(HttpRequest request, CancellationToken cancellationToken)
+    {
+        string? username;
+        try
+        {
+            using var reader = new StreamReader(request.Body);
+            var body = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
+            using var doc = JsonDocument.Parse(body);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return BadAccount("Body JSON harus berupa object.");
+            }
+
+            username = GetString(doc.RootElement, "username");
+        }
+        catch (JsonException)
+        {
+            return BadAccount("Body JSON tidak valid.");
+        }
+
+        if (string.IsNullOrWhiteSpace(username))
+        {
+            return BadAccount("Field 'username' wajib diisi.");
+        }
+
+        var normalized = AdminAccountService.NormalizeUsername(username);
+        if (_accounts.GetAccount(normalized) is null)
+        {
+            return Results.Json(new { error = $"Akun '{normalized}' tidak ditemukan.", code = "WP-AUTH-011" }, statusCode: 404);
+        }
+
+        try
+        {
+            _accounts.DeleteAccount(normalized);
+        }
+        catch (InvalidOperationException ex)
+        {
+            // Akun terakhir — 409 (konflik dengan keadaan), bukan 400.
+            return Results.Json(new { error = ex.Message, code = "WP-AUTH-011" }, statusCode: 409);
+        }
+
+        _auth.RevokeSessionsForUser(normalized);
+        var actor = AuditLog.Actor(_auth, request);
+        _sqlite.AddAuditEntry(actor, $"menghapus akun {normalized}");
+        _logger.LogInformation("Akun admin '{Username}' dihapus oleh '{Actor}' (WP-AUTH-011)", normalized, actor);
+        return Results.Ok(new { ok = true, username = normalized });
+    }
+
+    /// <summary>
+    /// Reset kata sandi akun LAIN oleh admin (Settings) — tanpa kata sandi
+    /// lama, karena admin sudah terautentikasi lewat sesi. Akun sendiri
+    /// TIDAK bisa direset lewat sini (pakai change-password yang butuh kata
+    /// sandi lama). Sesi akun target dicabut; dicatat di Catatan perubahan.
+    /// </summary>
+    public async Task<IResult> ResetPasswordAsync(HttpRequest request, CancellationToken cancellationToken)
+    {
+        string? username;
+        string? newPassword;
+        try
+        {
+            using var reader = new StreamReader(request.Body);
+            var body = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
+            using var doc = JsonDocument.Parse(body);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return BadAccount("Body JSON harus berupa object.");
+            }
+
+            username = GetString(doc.RootElement, "username");
+            newPassword = GetString(doc.RootElement, "new_password");
+        }
+        catch (JsonException)
+        {
+            return BadAccount("Body JSON tidak valid.");
+        }
+
+        if (string.IsNullOrWhiteSpace(username) || string.IsNullOrEmpty(newPassword))
+        {
+            return BadAccount("Field 'username' dan 'new_password' wajib diisi.");
+        }
+
+        var normalized = AdminAccountService.NormalizeUsername(username);
+        var sessionToken = request.Cookies[AdminAuthService.CookieName];
+        _auth.TryGetSessionUsername(sessionToken, out var sessionUsername);
+        if (!string.IsNullOrEmpty(sessionUsername)
+            && string.Equals(sessionUsername, normalized, StringComparison.Ordinal))
+        {
+            return BadAccount("Ganti kata sandi akun sendiri lewat 'Ganti kata sandi' (butuh kata sandi saat ini).");
+        }
+
+        try
+        {
+            _accounts.ResetAccountPassword(normalized, newPassword);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadAccount(ex.Message);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Results.Json(new { error = ex.Message, code = "WP-AUTH-011" }, statusCode: 404);
+        }
+
+        _auth.RevokeSessionsForUser(normalized);
+        var actor = AuditLog.Actor(_auth, request);
+        _sqlite.AddAuditEntry(actor, $"mereset kata sandi akun {normalized}");
+        _logger.LogInformation("Kata sandi akun admin '{Username}' direset oleh '{Actor}' (WP-AUTH-011)", normalized, actor);
+        return Results.Ok(new { ok = true, username = normalized });
     }
 
     // ================= Token enrollment (M-O7, Fase 2.4) =================

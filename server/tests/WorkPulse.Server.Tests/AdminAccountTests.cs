@@ -279,4 +279,42 @@ public class AdminAccountTests : IClassFixture<TestFixture>
             await fixture.DisposeAsync();
         }
     }
+
+    [Fact]
+    public async Task MigrateLegacyPassword_PasswordOnlyLogin_WithNewPassword_StillWorks()
+    {
+        // Tanpa-kunci-keluar (Settings): sesudah migrasi, login TANPA username
+        // dengan kata sandi BARU tetap jalan — fallback ke akun DB "admin".
+        // Kata sandi lama tetap ditolak (sudah dibuktikan tes migrasi di atas).
+        var fixture = new TestFixture();
+        await fixture.InitializeAsync();
+        try
+        {
+            var (cookie, csrf) = await Phase2TestHelpers.LoginAsync(
+                fixture.AnonymousHttpClient, fixture.TestAdminPassword);
+            using var admin = Phase2TestHelpers.AuthedClient(
+                fixture.AnonymousHttpClient.BaseAddress, cookie, csrf);
+
+            var changed = await admin.PostAsJsonAsync("/admin/account/change-password",
+                new { current_password = fixture.TestAdminPassword, new_password = "KataSandiBaru456", username = "admin" });
+            Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+
+            // Login password-only dengan kata sandi BARU → 200, sesi "admin".
+            using var client = new HttpClient { BaseAddress = fixture.AnonymousHttpClient.BaseAddress };
+            var resp = await client.PostAsJsonAsync("/login", new { password = "KataSandiBaru456" });
+            Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+            using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+            Assert.Equal("admin", doc.RootElement.GetProperty("username").GetString());
+
+            // Sesi itu bisa membuka /clients.
+            var setCookie = Assert.Single(resp.Headers.GetValues("Set-Cookie"));
+            using var asAdmin = Phase2TestHelpers.AuthedClient(
+                fixture.AnonymousHttpClient.BaseAddress, setCookie.Split(';')[0], csrfToken: null);
+            Assert.Equal(HttpStatusCode.OK, (await asAdmin.GetAsync("/clients")).StatusCode);
+        }
+        finally
+        {
+            await fixture.DisposeAsync();
+        }
+    }
 }

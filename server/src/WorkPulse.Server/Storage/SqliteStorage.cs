@@ -151,6 +151,16 @@ public sealed class SqliteStorage : IDisposable
                 updated_at TEXT NOT NULL
             );
 
+            -- Catatan perubahan Settings (audit log): siapa mengubah apa,
+            -- kapan. TIDAK pernah dibersihkan RebuildFromJsonl maupun
+            -- retensi — catatan audit bertahan seperti akun admin.
+            CREATE TABLE IF NOT EXISTS audit_log (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                actor TEXT NOT NULL,
+                action TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+
             -- Indeks (M-S3, Fase 1.3): hanya untuk kolom yang dipakai query
             -- live/laporan pada activity_lines. IF NOT EXISTS = idempotent:
             -- berlaku untuk DB baru maupun DB lama saat konstruktor jalan.
@@ -385,6 +395,33 @@ public sealed class SqliteStorage : IDisposable
         return result;
     }
 
+    /// <summary>Semua baris aktivitas (untuk ekspor CSV Settings), urut start.</summary>
+    public List<(string ClientId, ActivityLine Line)> GetAllActivityLines()
+    {
+        var result = new List<(string, ActivityLine)>();
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"
+                SELECT client_id, start, end, dur, state, app, title FROM activity_lines
+                ORDER BY start ASC";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                result.Add((reader.GetString(0), new ActivityLine
+                {
+                    Start = DateTimeOffset.Parse(reader.GetString(1)),
+                    End = DateTimeOffset.Parse(reader.GetString(2)),
+                    Dur = reader.GetInt32(3),
+                    State = ParseState(reader.GetString(4)),
+                    App = reader.GetString(5),
+                    Title = reader.GetString(6)
+                }));
+            }
+        }
+        return result;
+    }
+
     public void ClearActivityLines()
     {
         lock (_gate)
@@ -575,7 +612,7 @@ public sealed class SqliteStorage : IDisposable
         cmd.ExecuteNonQuery();
     }
 
-    private static string StateToString(ComputerState state) => state switch
+    internal static string StateToString(ComputerState state) => state switch
     {
         ComputerState.BootLoginScreen => "boot_login_screen",
         ComputerState.DesktopIdle => "desktop_idle",
@@ -1042,6 +1079,60 @@ public sealed class SqliteStorage : IDisposable
             cmd.Parameters.AddWithValue("@updated", account.UpdatedAt.ToString("O"));
             cmd.ExecuteNonQuery();
         }
+    }
+
+    /// <summary>Hapus akun admin. True bila ada baris yang dihapus.</summary>
+    public bool DeleteAdminAccount(string username)
+    {
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "DELETE FROM admin_accounts WHERE username = @username";
+            cmd.Parameters.AddWithValue("@username", username);
+            return cmd.ExecuteNonQuery() > 0;
+        }
+    }
+
+    // ================= Catatan perubahan (audit log Settings) =================
+
+    /// <summary>Tambah satu entri audit (aktor + teks perubahan, bahasa umum).</summary>
+    public void AddAuditEntry(string actor, string action)
+    {
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"
+                INSERT INTO audit_log (actor, action, created_at)
+                VALUES (@actor, @action, @created)";
+            cmd.Parameters.AddWithValue("@actor", actor);
+            cmd.Parameters.AddWithValue("@action", action);
+            cmd.Parameters.AddWithValue("@created", DateTimeOffset.UtcNow.ToString("O"));
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>Entri audit terbaru dulu (default 100).</summary>
+    public List<AuditEntry> ListAuditEntries(int limit = 100)
+    {
+        var result = new List<AuditEntry>();
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"
+                SELECT id, actor, action, created_at FROM audit_log
+                ORDER BY id DESC LIMIT @limit";
+            cmd.Parameters.AddWithValue("@limit", limit);
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                result.Add(new AuditEntry(
+                    reader.GetInt64(0),
+                    reader.GetString(1),
+                    reader.GetString(2),
+                    DateTimeOffset.Parse(reader.GetString(3))));
+            }
+        }
+        return result;
     }
 
     /// <summary>

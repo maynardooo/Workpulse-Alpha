@@ -14,9 +14,12 @@
   (skor, KPI, bar per jam, feed, tabel PC) disambungkan app.js dengan
   polling 2 detik; judul jendela TIDAK tampil di ringkasan (aturan 5).
   Yang dipertahankan dari live: login admin (POST /login + cookie sesi),
-  transisi masuk/keluar, drawer mobile, satu layar >=1201px (daftar
+  transisi masuk/keluar, satu layar >=1201px (daftar
   panjang scroll di dalam panelnya), Akun Admin (markup + CSS verbatim
   dari 5aae54e, DITAHAN untuk Settings — lihat styles.css).
+  Revisi 2026-12-28: persen tertulis di atas bar per jam (.bar-pct);
+  menu bawah HP .bottomnav menggantikan drawer mobile; kolom Aplikasi
+  terdepan disembunyikan di HP (tabel 3 kolom, prototipe HP).
   Yang dihapus karena tidak ada tempatnya di prototipe (dilaporkan ke
   agen utama untuk diputuskan bersama Ziko — lihat Fase-7-Log.md):
   kartu "Sekarang", kartu perangkat + toggle tabel/kartu, detail
@@ -55,7 +58,7 @@ try {
       <a href="/" class="on" aria-current="page">Dashboard</a>
       <a href="/laporan.html">Laporan</a>
       <a href="/pc-agent.html">PC &amp; Agent</a>
-      <a href="#" data-nav="akun">Settings</a>
+      <a href="/settings.html">Settings</a>
     </nav>
     <div class="spacer"></div>
     <button type="button" id="btnLogout" title="Keluar dari dashboard (cabut sesi login)">Keluar</button>
@@ -82,6 +85,7 @@ try {
       <div class="cols">
         <div class="panel hourly-panel">
           <div class="panel-head"><div><h2>Produktif per jam</h2><p class="sub" id="hourlySub">—</p></div></div>
+          <div class="bar-pct" id="hourlyPct"></div>
           <div class="bars" id="hourlyBars" aria-hidden="true"></div>
           <div class="bar-lab" id="hourlyHours"></div>
         </div>
@@ -95,7 +99,7 @@ try {
         <div class="panel-head"><div><h2>Daftar PC</h2><p class="sub" id="pcSub">—</p></div></div>
         <div class="panel-scroll">
           <table>
-            <thead><tr><th>PC</th><th>Status</th><th>Aplikasi terdepan</th><th>Skor</th></tr></thead>
+            <thead><tr><th>PC</th><th>Status</th><th class="col-app">Aplikasi terdepan</th><th>Skor</th></tr></thead>
             <tbody id="pcTableBody"><tr><td colspan="4"><div class="skeleton">Memuat…</div></td></tr></tbody>
           </table>
         </div>
@@ -141,6 +145,12 @@ try {
     <div class="akun-msg" id="akunTokenMsg" role="status"></div>
   </section>
   </div>
+  <nav class="bottomnav" aria-label="Navigasi bawah">
+    <a href="/" class="on" aria-current="page">Dashboard</a>
+    <a href="/laporan.html">Laporan</a>
+    <a href="/pc-agent.html">PC &amp; Agent</a>
+    <a href="/settings.html">Settings</a>
+  </nav>
 </section>
 <div class="backdrop" id="backdrop"></div>
 <script src="/csrf.js"></script>

@@ -35,7 +35,7 @@
       <a href="/">Dashboard</a>
       <a href="/laporan.html">Laporan</a>
       <a href="/pc-agent.html" class="on" aria-current="page">PC &amp; Agent</a>
-      <a href="#" class="disabled" title="Segera hadir">Settings</a>
+      <a href="/settings.html">Settings</a>
     </nav>
     <div class="spacer"></div>
     <button type="button" id="btnLogout" title="Keluar dari dashboard (cabut sesi login)">Keluar</button>
@@ -63,13 +63,19 @@
         <div class="panel-head"><div><h2>Daftar PC</h2><p class="sub" id="paSub">—</p></div></div>
         <div class="panel-scroll">
           <table>
-            <thead><tr><th>PC</th><th>Status</th><th>Aplikasi terdepan</th><th>Agent</th><th>Skor</th></tr></thead>
+            <thead><tr><th>PC</th><th>Status</th><th class="col-app">Aplikasi terdepan</th><th class="col-agent">Agent</th><th>Skor</th></tr></thead>
             <tbody id="agentsBody"><tr><td colspan="5"><div class="skeleton">Memuat…</div></td></tr></tbody>
           </table>
         </div>
       </div>
     </div>
   </div>
+  <nav class="bottomnav" aria-label="Navigasi bawah">
+    <a href="/">Dashboard</a>
+    <a href="/laporan.html">Laporan</a>
+    <a href="/pc-agent.html" class="on" aria-current="page">PC &amp; Agent</a>
+    <a href="/settings.html">Settings</a>
+  </nav>
 </section>
 <div class="backdrop" id="backdrop"></div>
 <script src="/csrf.js"></script>
