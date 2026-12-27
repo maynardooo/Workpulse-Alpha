@@ -128,7 +128,13 @@ body.page-laporan .kontur, body.page-pc-agent .kontur { opacity: .3; transform: 
 }
 .dash-view {
   flex: 0 0 auto;
-  min-height: 100%;
+  /* Tinggi PASTI = tinggi .main (bukan min-height): supaya flex:1 pada
+     .cols/.panel membagi ruang sisa secara deterministik. Dengan
+     min-height, tinggi .dash-view ditentukan konten sehingga flex:1
+     tidak bekerja dan panel meluber melewati viewport (terbukti ukur
+     CDP 28 Des 2026: .dash-view 989px pada viewport 900px). Kartu Akun
+     Admin di bawah tetap bisa di-scroll lewat .main. */
+  height: 100%;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -206,7 +212,7 @@ body.page-laporan .kontur, body.page-pc-agent .kontur { opacity: .3; transform: 
 .panel .sub { margin: 0 0 16px; color: var(--ink-3); font-size: 12px; }
 .panel-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
 .panel-head h2 { margin-bottom: 8px; }
-.cols { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; flex: 1; min-height: 0; }
+.cols { display: grid; grid-template-columns: 2fr 1fr; grid-template-rows: minmax(0, 1fr); gap: 16px; flex: 1; min-height: 0; }
 .pc-panel { flex: 1; min-height: 160px; }
 .hourly-panel { min-height: 250px; }
 .feed-panel { min-height: 120px; }
@@ -362,7 +368,7 @@ body.leaving .mobile-topbar { animation: vt-fade-out .45s ease both; }
   body { overflow: auto; }
   .dash { display: block; padding: 0 16px 16px; position: relative; }
   .main { overflow: visible; }
-  .dash-view { min-height: 0; }
+  .dash-view { min-height: 0; height: auto; }
   .mobile-topbar {
     position: sticky;
     top: 0;
