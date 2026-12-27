@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using WorkPulse.Core.Domain;
@@ -207,9 +206,13 @@ public static class AgentProtocolSerializer
         }
         catch (JsonException ex)
         {
-            var rawPayload = Encoding.UTF8.GetString(payload.ToArray());
-            logger?.LogWarning(ex, "Gagal mendeserialisasi pesan Agen. Payload mentah (truncated): {RawPayload}",
-                rawPayload.Length > 500 ? rawPayload[..500] + "..." : rawPayload);
+            // Fase 5.2: JANGAN log isi payload mentah — pesan Agent membawa
+            // judul jendela (temuan N1-priv, dicatat di docs/ERROR-CODES.md
+            // §1 sebagai satu-satunya pengecualian yang tersisa). Panjang
+            // payload saja cukup untuk diagnosis (batas frame 1 MiB,
+            // WP-PIPE-004); detail kegagalan ada di exception.
+            logger?.LogWarning(ex, "Gagal mendeserialisasi pesan Agen ({PayloadLength} byte).",
+                payload.Length);
             throw new ArgumentException("JSON pesan Agen tidak valid.", ex);
         }
     }

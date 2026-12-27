@@ -265,8 +265,8 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
                     _currentTitle = title;
 
                     _logger.LogDebug(
-                        "StateMachine: Agent event {State} app={App} title={Title} pada {Ts:O} (dijepit dari {OriginalTs:O})",
-                        state, app, title, clampedTimestamp, timestamp);
+                        "StateMachine: Agent event {State} app={App} pada {Ts:O} (dijepit dari {OriginalTs:O})",
+                        state, app, clampedTimestamp, timestamp);
                     return ApplyAgentResult.AppliedResult;
                 }
 
@@ -295,8 +295,8 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
                     _currentTitle = title;
 
                     _logger.LogDebug(
-                        "StateMachine: Agent event {State} app={App} title={Title} pada {Ts:O} (dijepit dari {OriginalTs:O})",
-                        state, app, title, clampedTimestamp, timestamp);
+                        "StateMachine: Agent event {State} app={App} pada {Ts:O} (dijepit dari {OriginalTs:O})",
+                        state, app, clampedTimestamp, timestamp);
                     return ApplyAgentResult.AppliedResult;
                 }
 
@@ -315,8 +315,8 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
             _currentTitle = title;
 
             _logger.LogDebug(
-                "StateMachine: Agent event {State} app={App} title={Title} pada {Ts:O}",
-                state, app, title, timestamp);
+                "StateMachine: Agent event {State} app={App} pada {Ts:O}",
+                state, app, timestamp);
             return ApplyAgentResult.AppliedResult;
         }
     }

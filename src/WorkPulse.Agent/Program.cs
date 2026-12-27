@@ -174,10 +174,9 @@ async Task ObservationLoopAsync(
             var captureStartUtc = DateTimeOffset.UtcNow;
             var obs = await collector.CaptureAsync(cancellationToken).ConfigureAwait(false);
             Log.Information(
-                "ObservationLoop: capture selesai dalam {CaptureMs} ms, app={App}, title={Title}.",
+                "ObservationLoop: capture selesai dalam {CaptureMs} ms, app={App}.",
                 (DateTimeOffset.UtcNow - captureStartUtc).TotalMilliseconds,
-                obs.App,
-                obs.WindowTitle ?? string.Empty);
+                obs.App);
             ComputerState currentState = ResolveState(obs);
             var now = obs.Timestamp;
 
@@ -262,17 +261,17 @@ async Task ObservationLoopAsync(
 
                 // Temuan 6: Only update lastReported* after successful ack
                 // SendStateTransitionAsync now returns a SendResult
-                Log.Information("ObservationLoop: mengirim transisi ke pipe, app={App} title={Title}.",
-                    reportApp, reportTitle);
+                Log.Information("ObservationLoop: mengirim transisi ke pipe, app={App}.",
+                    reportApp);
                 var sendStartUtc = DateTimeOffset.UtcNow;
                 var sendResult = await sender.SendStateTransitionAsync(transitionEvent, cancellationToken).ConfigureAwait(false);
 
                 if (sendResult.Success)
                 {
                     Log.Information(
-                        "ObservationLoop: transisi terkirim dalam {SendMs} ms, state={State} app={App} title={Title} pada {Ts:O}",
+                        "ObservationLoop: transisi terkirim dalam {SendMs} ms, state={State} app={App} pada {Ts:O}",
                         (DateTimeOffset.UtcNow - sendStartUtc).TotalMilliseconds,
-                        reportState.Value, reportApp, reportTitle, now);
+                        reportState.Value, reportApp, now);
 
                     // Only update lastReported* on successful send
                     lastReportedState = reportState.Value;
