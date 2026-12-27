@@ -904,7 +904,7 @@ main,.main{height:100dvh;min-height:0;overflow:hidden}
    prototipe layout ringkas TANPA aset tema Banua Wuhu / sidebar lengkap —
    dipakai sebagai ACUAN LAYOUT, bukan salinan mentah. Yang diambil persis:
    main grid-template-rows 64px (judul) / 112px (KPI) / minmax(0,1fr)
-   (panel jam + aktivitas) / 248px (Daftar PC), gap 16px. Dipetakan ke live:
+   (panel jam + aktivitas) / 264px (Daftar PC), gap 16px. Dipetakan ke live:
    main prototipe = .dash-view (di dalam .main; shell .dash/.side/.main,
    tema Banua Wuhu, font Inter paksa, endpoint/polling/auth live, dan
    semua fitur Dashboard dipertahankan).
@@ -923,9 +923,14 @@ main,.main{height:100dvh;min-height:0;overflow:hidden}
    overflow auto) supaya tiap seksi mengikuti isi dan halaman boleh scroll. */
 body.page-dashboard .dash-view {
   display: grid;
-  grid-template-rows: 64px 112px minmax(0, 1fr) 248px;
+  grid-template-rows: 64px 112px minmax(0, 1fr) 264px;
   position: relative;
 }
+/* Perbaikan 28 Des 2026 (dashboard-a2302c49.html, md5 4bf2ab796451f89cd1a560485c5e6e59):
+   baris Daftar PC 248px -> 264px dan padding baris tabel 12px -> 8px (hanya
+   .pc-panel) supaya 3 PC terlihat penuh tanpa scroll — PC-03 terpotong ~16px
+   pada 248px (bukti dashfix-1920). */
+body.page-dashboard .pc-panel td, body.page-dashboard .pc-panel th { padding: 8px; }
 body.page-dashboard .err-banner { position: absolute; top: 0; left: 0; right: 0; z-index: 10; margin-bottom: 0; }
 /* .bars isi penuh HANYA di desktop (>=901px): di sana tinggi panel
    pasti (baris grid 1fr) sehingga flex:1 punya ruang untuk diisi. Di HP
