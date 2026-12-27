@@ -17,11 +17,11 @@ using Xunit;
 namespace WorkPulse.Service.Tests;
 
 /// <summary>
-/// Pengujian <see cref="MonitorWorker"/>: retry watchdog saat Unlock, dan
+/// Pengujian <see cref="WorkPulseWorker"/>: retry watchdog saat Unlock, dan
 /// refresh token saat watchdog me-restart Agent. Dijalankan di Linux juga
 /// (semua dependensi di-fake; StateMachine + ShutdownEventLogFallback asli).
 /// </summary>
-public sealed class MonitorWorkerTests
+public sealed class WorkPulseWorkerTests
 {
     // ---------- fakes ----------
 
@@ -197,21 +197,21 @@ public sealed class MonitorWorkerTests
         return (machine, fallback);
     }
 
-    private static MonitorWorker CreateWorker(
+    private static WorkPulseWorker CreateWorker(
         FakeSessionTracker tracker, IAgentLauncher launcher, IAgentWatchdog watchdog,
-        ILogger<MonitorWorker>? logger = null)
+        ILogger<WorkPulseWorker>? logger = null)
     {
         return CreateWorkerWithMachine(tracker, launcher, watchdog, logger: logger).Worker;
     }
 
-    private static (MonitorWorker Worker, StateMachine Machine) CreateWorkerWithMachine(
+    private static (WorkPulseWorker Worker, StateMachine Machine) CreateWorkerWithMachine(
         FakeSessionTracker tracker, IAgentLauncher launcher, IAgentWatchdog watchdog,
-        ServiceOptions? serviceOptions = null, ILogger<MonitorWorker>? logger = null)
+        ServiceOptions? serviceOptions = null, ILogger<WorkPulseWorker>? logger = null)
     {
         var (machine, fallback) = CreateStateDeps();
-        var worker = new MonitorWorker(
+        var worker = new WorkPulseWorker(
             tracker, launcher, watchdog, new FakePipeServer(), machine, fallback, new JsonlTailReader(),
-            Options.Create(serviceOptions ?? new ServiceOptions()), logger ?? NullLogger<MonitorWorker>.Instance);
+            Options.Create(serviceOptions ?? new ServiceOptions()), logger ?? NullLogger<WorkPulseWorker>.Instance);
         return (worker, machine);
     }
 
@@ -289,7 +289,7 @@ public sealed class MonitorWorkerTests
             Options.Create(new HeartbeatOptions { IntervalSeconds = 15, TimeoutSeconds = 45 }),
             launcher,
             NullLogger<AgentWatchdog>.Instance);
-        var workerLogger = new ListLogger<MonitorWorker>();
+        var workerLogger = new ListLogger<WorkPulseWorker>();
         var worker = CreateWorker(tracker, launcher, watchdog, workerLogger);
 
         // Sesi awal dengan token 111; Logon → launch + registrasi watchdog.
@@ -349,7 +349,7 @@ public sealed class MonitorWorkerTests
     }
 
     /// <summary>
-    /// Wiring refresh token (H-T2): func yang didaftarkan MonitorWorker ke
+    /// Wiring refresh token (H-T2): func yang didaftarkan WorkPulseWorker ke
     /// watchdog HARUS me-query ulang sesi dari tracker — bukan memakai
     /// SessionInfo tangkapan saat registrasi. Tes memanggil func hasil
     /// registrasi dengan sesi BASI (token 111) padahal tracker sudah

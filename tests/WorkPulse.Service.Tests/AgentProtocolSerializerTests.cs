@@ -140,7 +140,7 @@ public sealed class TimestampConsistencyTests
     public void LockScreenTransition_HasConsistentLocalOffset()
     {
         // Test that converting UTC to local gives same offset as existing local time
-        // This simulates the fix in MonitorWorker where lock/unlock times are converted to local
+        // This simulates the fix in WorkPulseWorker where lock/unlock times are converted to local
         var utcTime = new DateTimeOffset(2026, 12, 20, 22, 30, 5, TimeSpan.Zero);
 
         // Simulate the fix: convert UTC DateTimeOffset to local DateTimeOffset

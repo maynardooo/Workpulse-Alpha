@@ -73,7 +73,7 @@ Dokumen acuan: `docs/SRS.md`, `docs/ARCHITECTURE.md`, `docs/JSON-SCHEMA.md`,
   `AgentProcessInfo` (PID, SID, startTime, restartCount, lastHeartbeat).
 - `src/WorkPulse.Service/Configuration/`: `ServiceOptions`, `AgentLaunchOptions`,
   `RestartPolicyOptions`, `WatchdogOptions`.
-- `src/WorkPulse.Service/MonitorWorker.cs`: implementasi loop utama service.
+- `src/WorkPulse.Service/WorkPulseWorker.cs`: implementasi loop utama service.
 - `tests/WorkPulse.Service.Tests/`: test unit untuk SessionTracker, AgentLauncher,
   AgentWatchdog, ServiceLifecycle dengan fake dependencies.
 
@@ -151,7 +151,7 @@ dan `session_id`. Seluruh handshake tetap menggunakan pola JSON v1 yang sama
 
 ### 5.5 Integrasi Service
 
-- `MonitorWorker` menerima `observation` dan meneruskan ke `DailyReportStore`.
+- `WorkPulseWorker` menerima `observation` dan meneruskan ke `DailyReportStore`.
 - Service mendukung banyak pipe bersamaan (satu per SID).
 - Jika pipe putus, watchdog menandai sesi; Agen reconnect dengan backoff.
 - Reconnect backoff menggunakan `RestartPolicyOptions` yang sudah ada
@@ -162,7 +162,7 @@ dan `session_id`. Seluruh handshake tetap menggunakan pola JSON v1 yang sama
 1. Pengguna mengubah Reasoning Effort ke **Medium**.
 2. Tambahkan modul IPC: `PipeServer`, `PipeClient`, `MessageProtocol`, `AgentObservationReader`
    di `src/WorkPulse.Service/IPC/` dan `src/WorkPulse.Agent/IPC/`.
-3. Integrasi `MonitorWorker` untuk menerima observasi dan meneruskan ke store.
+3. Integrasi `WorkPulseWorker` untuk menerima observasi dan meneruskan ke store.
 4. Tambahkan unit test framing, handshake, trust-boundary rejection, multi-pipe, reconnect,
    cancellation, dan integrasi fake.
 5. Jalankan `dotnet build` dan `dotnet test` Debug/Release; verifikasi JSON v1 tidak berubah.
@@ -193,7 +193,7 @@ dan `session_id`. Seluruh handshake tetap menggunakan pola JSON v1 yang sama
    `RequestStop` memakai `GenerateConsoleCtrlEvent(CTRL_SHUTDOWN_EVENT, pid)` (membutuhkan
    `CREATE_NEW_PROCESS_GROUP` saat launch). Test dengan fake clock/process: crash, hang,
    normal exit, restart limit.
-6. Implementasikan `MonitorWorker.ExecuteAsync`: loop utama yang
+6. Implementasikan `WorkPulseWorker.ExecuteAsync`: loop utama yang
    - Inisialisasi SessionTracker, enumerate sesi aktif saat startup.
    - Pada `SessionChange` logon: launch Agent untuk SID tersebut.
    - Pada `SessionChange` logoff/lock: signal Agent shutdown (polite), track.
@@ -221,7 +221,7 @@ dan `session_id`. Seluruh handshake tetap menggunakan pola JSON v1 yang sama
   command line, failure cases (token invalid, exe not found, access denied).
 - Test `AgentWatchdog`: process exit detection, restart backoff, max attempts/hour,
   graceful shutdown wait, cancellation token honored.
-- Test `MonitorWorker` integration (fake deps): startup enumerate, logon→launch,
+- Test `WorkPulseWorker` integration (fake deps): startup enumerate, logon→launch,
   logoff→stop, lock→suspend, unlock→resume, watchdog restart, shutdown sequence.
 - Build/test Debug dan Release lulus lokal dan CI Windows.
 
@@ -273,7 +273,7 @@ JSON v1 tidak berubah. Tugas 8 dan Tugas 9 **dikeluarkan** dari desain ini.
 - Rollover hari tetap memakai boundary hari lokal dari `sent_at`. Jika jam melompat,
   Service tetap memotong periode tepat pada midnight lokal dari observasi baru, tetapi
   tidak membuat periode negatif/nol karena urutan event tetap konsisten.
-- MonitorWorker/AgentObservationStore tidak mengganti strategi agregasi yang ada;
+- WorkPulseWorker/AgentObservationStore tidak mengganti strategi agregasi yang ada;
     mereka hanya menolak pesan yang melanggar urutan monotonic sebelum masuk
     `MonitoringCoordinator`.
 
@@ -324,7 +324,7 @@ JSON v1 tidak berubah. Tugas 8 dan Tugas 9 **dikeluarkan** dari desain ini.
 
 ### 7.5 Integrasi dengan Komponen yang Sudah Ada
 
-- `MonitorWorker` menerima `heartbeat` dari `AgentPipeServer` dan meneruskannya ke
+- `WorkPulseWorker` menerima `heartbeat` dari `AgentPipeServer` dan meneruskannya ke
   `IAgentObservationStore` atau handler heartbeat khusus untuk memperbarui state
   watchdog.
 - `AgentWatchdog` menambah pengecekan heartbeat timeout pada `CheckAndRestartAsync`,
@@ -359,7 +359,7 @@ JSON v1 tidak berubah. Tugas 8 dan Tugas 9 **dikeluarkan** dari desain ini.
 2. Tambah `MonotonicSequenceValidator` atau ekivalen untuk menolak pesan
    `observation` yang melanggar urutan monotonic per SID sebelum masuk store.
 3. Perluas `AgentWatchdog` dengan state heartbeat dan timeout detection.
-4. Tambah `ReportRetentionService` atau policy di `MonitorWorker` untuk penghapusan
+4. Tambah `ReportRetentionService` atau policy di `WorkPulseWorker` untuk penghapusan
    file JSON lama berbasis nama tanggal.
 5. Tambah unit test: monotonic validator, heartbeat handling, retention by age,
    watchdog hang detection, dan integrasi fake pipe.

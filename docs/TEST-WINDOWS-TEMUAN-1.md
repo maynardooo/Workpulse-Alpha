@@ -96,7 +96,7 @@ the message pump has been started manually, this event will not be raised."
 **Kesimpulan:** Di .NET 8, `SystemEvents` MUNGKIN jalan tapi tidak dijamin. Uji di Windows wajib.
 
 ### Sumber Waktu Event
-MonitorWorker menggunakan `DateTimeOffset.Now` saat event diterima (bukan WTSLogonTime yang basi).
+WorkPulseWorker menggunakan `DateTimeOffset.Now` saat event diterima (bukan WTSLogonTime yang basi).
 Ini memperbaiki Temuan 5 (timestamp mundur).
 
 ## Checklist Akhir

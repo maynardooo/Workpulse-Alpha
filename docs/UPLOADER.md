@@ -17,7 +17,7 @@ Service (Session 0, LocalSystem)
   │         ├─ FileTokenStore + DpapiTokenProtector: token machine-scope
   │         └─ HttpClient → POST /ingest/{client_id}/activity/{date}
   │              envelope {"protocol_version":1,"lines":[ ... baris raw JSON ... ]}
-  └─ MonitorWorker (pencatatan — tidak disentuh uploader)
+  └─ WorkPulseWorker (pencatatan — tidak disentuh uploader)
 ```
 
 ## Aturan yang dipegang

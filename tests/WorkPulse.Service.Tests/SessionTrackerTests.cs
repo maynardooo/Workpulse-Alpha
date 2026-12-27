@@ -11,7 +11,7 @@ namespace WorkPulse.Service.Tests;
 /// Windows-only (user32.dll + wtsapi32.dll tidak ada di Linux).
 ///
 /// Yang tetap tidak teruji di Linux dan ditutup fake (FakeSessionTracker di
-/// MonitorWorkerTests): enumerasi WTS, GetActiveConsoleSessionId,
+/// WorkPulseWorkerTests): enumerasi WTS, GetActiveConsoleSessionId,
 /// GetUserToken — ketiganya P/Invoke langsung.
 /// </summary>
 public sealed class SessionTrackerTests

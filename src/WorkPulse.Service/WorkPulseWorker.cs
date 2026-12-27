@@ -13,7 +13,7 @@ using WorkPulse.Core.Storage;
 
 namespace WorkPulse.Service;
 
-public sealed class MonitorWorker : BackgroundService
+public sealed class WorkPulseWorker : BackgroundService
 {
     private readonly ISessionTracker _sessionTracker;
     private readonly IAgentLauncher _launcher;
@@ -21,7 +21,7 @@ public sealed class MonitorWorker : BackgroundService
     private readonly IPipeServer _pipeServer;
     private readonly StateMachine _stateMachine;
     private readonly ServiceOptions _options;
-    private readonly ILogger<MonitorWorker> _logger;
+    private readonly ILogger<WorkPulseWorker> _logger;
     private readonly ShutdownEventLogFallback _shutdownFallback;
     private readonly JsonlTailReader _tailReader;
     private readonly ConcurrentDictionary<int, AgentProcessInfo> _agents = new();
@@ -31,7 +31,7 @@ public sealed class MonitorWorker : BackgroundService
     private readonly object _powerLock = new();
     private volatile bool _powerSubscribed;
 
-    public MonitorWorker(
+    public WorkPulseWorker(
         ISessionTracker sessionTracker,
         IAgentLauncher launcher,
         IAgentWatchdog watchdog,
@@ -40,7 +40,7 @@ public sealed class MonitorWorker : BackgroundService
         ShutdownEventLogFallback shutdownFallback,
         JsonlTailReader tailReader,
         IOptions<ServiceOptions> options,
-        ILogger<MonitorWorker> logger)
+        ILogger<WorkPulseWorker> logger)
     {
         _sessionTracker = sessionTracker ?? throw new ArgumentNullException(nameof(sessionTracker));
         _launcher = launcher ?? throw new ArgumentNullException(nameof(launcher));
@@ -69,7 +69,7 @@ public sealed class MonitorWorker : BackgroundService
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         _stoppingToken = stoppingToken;
-        _logger.LogInformation("MonitorWorker starting");
+        _logger.LogInformation("WorkPulseWorker starting");
         _sessionTracker.SessionChanged += OnSessionChanged;
 
         // Subscribe to power events (requires Windows Forms/SystemEvents on non-Win10+)
@@ -140,7 +140,7 @@ public sealed class MonitorWorker : BackgroundService
         }
         catch (OperationCanceledException)
         {
-            _logger.LogInformation("MonitorWorker stopping (cancellation requested)");
+            _logger.LogInformation("WorkPulseWorker stopping (cancellation requested)");
         }
         finally
         {
@@ -156,7 +156,7 @@ public sealed class MonitorWorker : BackgroundService
             await StopAllAgentsAsync().ConfigureAwait(false);
             try { await _sessionTracker.StopAsync(CancellationToken.None).ConfigureAwait(false); }
             catch (Exception ex) { _logger.LogWarning(ex, "Error stopping session tracker"); }
-            _logger.LogInformation("MonitorWorker stopped");
+            _logger.LogInformation("WorkPulseWorker stopped");
         }
     }
 

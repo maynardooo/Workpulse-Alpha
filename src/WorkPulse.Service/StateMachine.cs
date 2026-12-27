@@ -246,7 +246,7 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
     /// Pecah interval yang sedang terbuka bila sudah berjalan >= <paramref name="maxOpenDuration"/>:
     /// tulis baris JSONL untuk [_stateStart, sekarang), lalu buka lagi interval yang sama
     /// (state/app/title tidak berubah) mulai sekarang. Dipanggil berkala dari
-    /// <see cref="MonitorWorker"/> (tiap siklus reconcile).
+    /// <see cref="WorkPulseWorker"/> (tiap siklus reconcile).
     ///
     /// Tanpa ini, sesi panjang tanpa pergantian state tidak menghasilkan satu baris pun
     /// sampai state berubah: Agent hanya mengirim transisi saat state/app/title berubah,

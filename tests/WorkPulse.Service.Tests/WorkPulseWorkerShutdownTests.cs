@@ -22,7 +22,7 @@ namespace WorkPulse.Service.Tests;
 /// e.Cancel tidak boleh disentuh (Cancel=true berarti meminta shutdown
 /// dibatalkan, bukan sinyal "sedang menangani").
 /// </summary>
-public sealed class MonitorWorkerShutdownTests
+public sealed class WorkPulseWorkerShutdownTests
 {
     // ---------- fakes ----------
 
@@ -127,17 +127,17 @@ public sealed class MonitorWorkerShutdownTests
 
     // ---------- helpers ----------
 
-    private static MonitorWorker CreateWorker(IJsonLStateWriter writer)
+    private static WorkPulseWorker CreateWorker(IJsonLStateWriter writer)
     {
         var clock = new FakeClock(DateTimeOffset.UtcNow);
         var machine = new StateMachine(writer, clock, NullLogger<StateMachine>.Instance);
 #pragma warning disable CA1416 // ShutdownEventLogFallback Windows-only; test ini hanya memakai jalur platform-agnostic.
         var fallback = new ShutdownEventLogFallback(writer, NullLogger<ShutdownEventLogFallback>.Instance);
 #pragma warning restore CA1416
-        return new MonitorWorker(
+        return new WorkPulseWorker(
             new StubSessionTracker(), new StubLauncher(), new StubWatchdog(), new StubPipeServer(),
             machine, fallback, new JsonlTailReader(),
-            Options.Create(new ServiceOptions()), NullLogger<MonitorWorker>.Instance);
+            Options.Create(new ServiceOptions()), NullLogger<WorkPulseWorker>.Instance);
     }
 
     // ---------- tests ----------
@@ -185,7 +185,7 @@ public sealed class MonitorWorkerShutdownTests
     /// Catatan: e.Cancel tidak bisa diuji lewat SessionEndingEventArgs di
     /// Linux (konstruktornya melempar PlatformNotSupportedException) —
     /// non-veto dibuktikan dari kode: tidak ada penugasan ke e.Cancel di
-    /// MonitorWorker.cs (grep "e.Cancel" kosong).
+    /// WorkPulseWorker.cs (grep "e.Cancel" kosong).
     /// </summary>
     [Fact]
     public void HandleSessionEndReason_SystemShutdown_WritesMarkerBeforeReturning()

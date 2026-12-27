@@ -98,7 +98,7 @@ baris JSONL segera via `JsonLStateWriter`. Timeline kontinu tanpa celah.
 `StateMachine` mengimplementasikan `IStateTransitionHandler` dan dipanggil
 oleh `AgentConnectionHandler` saat Agent mengirim pesan `state_transition`
 via Named Pipe.
-├── MonitorWorker.cs              # BackgroundService: loop utama + event sesi
+├── WorkPulseWorker.cs              # BackgroundService: loop utama + event sesi
 
 ## 5. Collection dan Agent (User Session)
 
@@ -130,9 +130,9 @@ sesi pengguna.
 
 Framing: length-prefix 4 byte little-endian, lalu payload UTF-8 JSON.
 
-## 7. MonitorWorker (Main Loop)
+## 7. WorkPulseWorker (Main Loop)
 
-`MonitorWorker : BackgroundService` mengimplementasikan `ExecuteAsync`:
+`WorkPulseWorker : BackgroundService` mengimplementasikan `ExecuteAsync`:
 
 ```text
 Startup:
@@ -168,7 +168,7 @@ Hanya console session (Session 1+) yang diproses; Session 0 diabaikan.
 
 ### Power & Session Events via SystemEvents (.NET 8)
 
-`MonitorWorker` subscribe `Microsoft.Win32.SystemEvents` untuk event yang tidak dikirim via WTS:
+`WorkPulseWorker` subscribe `Microsoft.Win32.SystemEvents` untuk event yang tidak dikirim via WTS:
 
 | Event .NET | Win32 Source | Handler | Action |
 |------------|--------------|---------|--------|

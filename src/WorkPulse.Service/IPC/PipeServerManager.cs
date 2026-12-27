@@ -73,7 +73,7 @@ public sealed class PipeServerManager : IPipeServer
             // H-T2: di luar Windows (tes di viculus) SecurityIdentifier tidak
             // tersedia — konstruktornya melempar PlatformNotSupportedException
             // sehingga SID valid pun selalu "tidak valid" dan jalur launch
-            // MonitorWorker tidak pernah jalan di Linux. Validasi struktural
+            // WorkPulseWorker tidak pernah jalan di Linux. Validasi struktural
             // format SID (S-1-...) saja. Perilaku di Windows tidak berubah.
             return IsWellFormedSidString(userSid);
         }

@@ -123,7 +123,7 @@ try
     builder.Services.AddSingleton<LiveStateReporter>();
     builder.Services.AddSingleton<DiscoveryAnnouncer>();
 
-    builder.Services.AddHostedService<MonitorWorker>();
+    builder.Services.AddHostedService<WorkPulseWorker>();
     builder.Services.AddHostedService<UploaderWorker>();
     builder.Services.AddHostedService<LiveStateWorker>();
     builder.Services.AddHostedService<DiscoveryWorker>();
