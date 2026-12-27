@@ -14,7 +14,7 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <Fragment>
     <DirectoryRef Id="AgentFolder">
-      <Component Id="AgentComponent" Guid="*" Win64="yes">
+      <Component Id="AgentComponent" Guid="*">
         <File Id="WorkPulseAgentExe"
               KeyPath="yes"
               Source="$(var.PublishAgentDir)\WorkPulseAgent.exe" />

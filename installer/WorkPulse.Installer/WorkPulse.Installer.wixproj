@@ -10,6 +10,17 @@
   <PropertyGroup>
     <OutputType>Package</OutputType>
 
+    <!-- Platform paket MSI: x64. WAJIB — tanpa ini SDK default ke x86
+         (wix.targets: bila InstallerPlatform kosong dan Platform kosong/
+         Win32/AnyCPU, jadinya x86) sehingga semua komponen dianggap 32-bit
+         dan ICE80/WIX0204 menolaknya di bawah ProgramFiles64Folder
+         (run 52127071214, 846 baris). Dengan x64, semua komponen
+         (hand-authored + hasil Heat) otomatis 64-bit — tidak perlu
+         atribut Win64 (sudah dihapus di WiX v4) atau Bitness
+         per-komponen. Package/@Platform juga tidak ada di WiX v4/v5;
+         platform hanya ditentukan di sini (atau -arch x64). -->
+    <InstallerPlatform>x64</InstallerPlatform>
+
     <!-- Versi produk MSI: 1.0.<nomor-deploy>. Diisi CI dengan
          -p:WorkPulseVersion=1.0.N ; default lokal 1.0.0. -->
     <WorkPulseVersion Condition="'$(WorkPulseVersion)' == ''">1.0.0</WorkPulseVersion>

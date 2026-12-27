@@ -28,7 +28,7 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <Fragment>
     <DirectoryRef Id="INSTALLFOLDER">
-      <Component Id="ConfigComponent" Guid="*" Permanent="yes" NeverOverwrite="yes" Win64="yes">
+      <Component Id="ConfigComponent" Guid="*" Permanent="yes" NeverOverwrite="yes">
         <File Id="AppSettingsJson"
               KeyPath="yes"
               Source="$(var.PublishServiceDir)\appsettings.json" />

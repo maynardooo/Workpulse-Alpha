@@ -10,7 +10,7 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <Fragment>
     <DirectoryRef Id="INSTALLFOLDER">
-      <Component Id="ServiceComponent" Guid="*" Win64="yes">
+      <Component Id="ServiceComponent" Guid="*">
         <File Id="WorkPulseServiceExe"
               KeyPath="yes"
               Source="$(var.PublishServiceDir)\WorkPulseService.exe" />
