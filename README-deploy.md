@@ -97,7 +97,7 @@ job `build-msi` untuk MSI, yang hanya jalan pada tag `deploy-*` /
 `workflow_dispatch`).
 
 ```bash
-# Client + tes (.NET 8 SDK, dipin server/global.json: 8.0.428)
+# Client + tes (.NET 10 SDK, dipin server/global.json: 10.0.405)
 dotnet build workpulse.sln --configuration Release
 dotnet test workpulse.sln --configuration Release
 dotnet format workpulse.sln --verify-no-changes
@@ -139,7 +139,7 @@ cd server
 docker build -t workpulse-server:<sha-commit> .
 ```
 
-- Multi-stage `sdk:8.0` → `aspnet:8.0`; `EXPOSE 5199`;
+- Multi-stage `sdk:10.0` → `aspnet:10.0`; `EXPOSE 5199`;
   `ASPNETCORE_URLS=http://+:5199` di dalam image
   (`server/Dockerfile`).
 - Berjalan sebagai user non-root `workpulse` (**uid 999** di dalam

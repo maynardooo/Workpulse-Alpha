@@ -21,7 +21,7 @@
 
 ## 1. Build
 
-Dari root repository pada Windows dengan .NET 8 SDK dan Node LTS:
+Dari root repository pada Windows dengan .NET 10 SDK dan Node LTS:
 
 ```powershell
 & "$HOME\.dotnet\dotnet" build --configuration Debug

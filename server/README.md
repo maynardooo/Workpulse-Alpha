@@ -10,7 +10,7 @@ read-model yang bisa di-rebuild penuh dari JSONL saat startup.
 
 ## Prasyarat
 
-- .NET SDK 8.0.428 — dipin lewat `global.json` (rollForward latestFeature).
+- .NET SDK 10.0.405 — dipin lewat `global.json` (rollForward latestFeature).
   Di laptop ini binary-nya di `~/.dotnet/dotnet` (bukan di PATH).
 
 ## Menjalankan lokal
@@ -191,7 +191,7 @@ docker run -d --name workpulse-server \
   workpulse-server
 ```
 
-Image multi-stage (sdk:8.0 → aspnet:8.0), berjalan sebagai user
+Image multi-stage (sdk:10.0 → aspnet:10.0), berjalan sebagai user
 non-root `workpulse`, expose 5199, volume `/data`.
 
 > **Di joey (dan di mana pun discovery dipakai): jangan pakai `-p` /

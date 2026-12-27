@@ -56,7 +56,7 @@ Microsoft, dan sering diblokir antivirus.
 ## Prasyarat
 
 - Windows 10/11 (PC pengembangan maupun PC uji).
-- .NET 8 SDK.
+- .NET 10 SDK.
 - Node.js LTS (build dan test ekstensi; tanpa dependency npm).
 - Visual Studio 2022 / VS Code + Cline (untuk pengembangan dengan agen AI).
 - Akun admin di PC uji (untuk instalasi Service dan policy ekstensi).
@@ -75,8 +75,8 @@ node --test tests/Extension.Tests/
 
 Binary hasil build:
 
-- `src/WorkPulse.Service/bin/Release/net8.0/WorkPulseService.exe`
-- `src/WorkPulse.Agent/bin/Release/net8.0/WorkPulseAgent.exe`
+- `src/WorkPulse.Service/bin/Release/net10.0/WorkPulseService.exe`
+- `src/WorkPulse.Agent/bin/Release/net10.0/WorkPulseAgent.exe`
 
 Ekstensi hasil build berada di `src/Extension/dist/{chrome,edge,firefox}`.
 Dokumen ekstensi (arsip, sebagian tidak berlaku — lihat koreksi di

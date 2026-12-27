@@ -225,7 +225,7 @@ Agent logging ke `C:\ProgramData\WorkPulse\Logs\Agent\agent-YYYYMMDD.log`
 
 ## 9. Non-Functional Requirements
 
-- **NFR-01** Target .NET 8, nullable dan implicit usings aktif, hanya Windows.
+- **NFR-01** Target .NET 10, nullable dan implicit usings aktif, hanya Windows.
 - **NFR-02** Business logic murni dipisah dari Windows API melalui interface
   (`IJsonLStateWriter`, `IClock`, `ISessionTracker`, `IAgentLauncher`,
   `IAgentWatchdog`).

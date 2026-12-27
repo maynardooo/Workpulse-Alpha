@@ -17,7 +17,7 @@
 
 ## Yang sudah jadi
 
-- Solution .NET 8 berisi `WorkPulseService`, `WorkPulseAgent`, library bersama
+- Solution .NET 10 berisi `WorkPulseService`, `WorkPulseAgent`, library bersama
   `WorkPulse.Core`, dan tiga proyek test xUnit.
 - Core berisi immutable domain JSON v1, `DailyReportFactory`,
   `DailyReportValidator`, coordinator periode/rollover, serializer snake_case,
@@ -100,7 +100,7 @@ setelah IPC Tugas 6; Release tidak menyediakan penulisan JSON dari Agen.
 
 ## Verifikasi Milestone 2
 
-.NET 8 SDK lokal di `~/.dotnet/dotnet` (versi 8.0.428) digunakan untuk build dan
+.NET 10 SDK lokal di `~/.dotnet/dotnet` (versi 10.0.405) digunakan untuk build dan
 test. Build solution berhasil tanpa warning pada Debug dan Release; seluruh unit test
 lulus pada kedua konfigurasi. CI remote pada branch Milestone 2 juga hijau. Tidak ada
 push tanpa persetujuan pengguna.

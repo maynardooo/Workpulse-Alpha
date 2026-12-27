@@ -133,7 +133,7 @@ Timeline kontinu: `end` satu state = `start` state berikutnya, tanpa celah.
 5. Tidak ada push ke GitHub tanpa persetujuan Toshi.
 ### 4.4 Non-Functional Requirements
 
-- **NFR-01** Target .NET 8, nullable dan implicit usings aktif, hanya Windows.
+- **NFR-01** Target .NET 10, nullable dan implicit usings aktif, hanya Windows.
 - **NFR-02** Business logic murni dipisah dari Windows API melalui interface
   (`IJsonLStateWriter`, `IClock`, `ISessionTracker`, `IAgentLauncher`,
   `IAgentWatchdog`).
