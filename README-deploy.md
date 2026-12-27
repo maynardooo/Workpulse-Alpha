@@ -8,6 +8,10 @@ Docker). Dokumen ini dirujuk `server/src/WorkPulse.Server/Auth/AdminAuth.cs:36`
 27 Desember 2026).** Setiap deploy memperbarui baris ini; HEAD saat ini
 sama dengan tag tersebut.
 
+> Server live di joey kini commit `5aae54e` (Fase 3.3 lengkap) —
+> belum ditag; penomoran tag menunggu keputusan soal deploy-42 (hapus +
+> retag vs lanjut deploy-43).
+
 **Keputusan yang memengaruhi deploy ini** (Plan Sampai Layak Deploy,
 27 Des 2026): server Linux **tanpa TLS** — hanya dipakai di LAN/Tailscale
 (keputusan 0.5); client publish **self-contained** (keputusan 0.7);
@@ -584,6 +588,27 @@ Data aman selama `./data` tidak disentuh. **Salin `data` +
 `tokens/tokens.json` manual sebelum deploy apa pun** (lihat "Backup &
 restore"). Simulasi rollback server adalah gerbang Fase 4.6.
 
+## Rollback client
+
+Prosedur lengkap: **`docs/ROLLBACK-CLIENT.md`** (Fase 3.4) — rollback
+manual seluruh client ke tag deploy lama (stop → salin publish flat
+tag lama → start), dengan verifikasi hash + JSONL + `agent_version`.
+Jangan dicampur dengan rollback OTOMATIS updater 3.3 (Agent baru gagal
+→ kembali ke Agent lama, tanpa tangan).
+
+Artefak rollback disimpan di luar repo (jangan commit binari):
+`~/workspace/workpulse-releases/publish-deploy-<N>/` (+ `SHA256SUMS` +
+`VERSION`). Buat dengan skrip **`installer/scripts/save-publish-artifact.sh <tag>`**
+(di viculus; pakai worktree, HEAD repo utama tidak pindah).
+`publish-deploy-39/` sudah ada (237 file, hash di `VERSION`).
+
+**Status simulasi (27 Des 2026): TERTUNDA** — Dell tidur + instalasi
+MSI 1.0.42 (Fase 3.1) belum berhasil; simulasi ke deploy-39 hanya
+boleh jalan setelah MSI terpasang di Dell dan Dell kembali online.
+Kembali ke depan setelah simulasi memakai MSI berjalan — atau publish
+flat versi berjalan bila MSI belum diperbaiki (MSI deploy-42 cacat,
+cabinet tidak ter-embed).
+
 ## Lokasi log & data
 
 | Lokasi | Isi |
@@ -616,19 +641,24 @@ menyatakan selesai (plan §9.6):
 
 ## Yang belum ada (TODO — lihat plan)
 
-- **MSI v2 dari nol** (Fase 3.1, keputusan 0.6, selesai) — instalasi
-  utama sekarang MSI (lihat "Installer MSI" di atas); publish-flat +
-  `sc.exe create` tinggal sebagai jalur darurat. Belum ada code signing
-  pada MSI/binari.
+- **MSI v2 dari nol** (Fase 3.1, keputusan 0.6, build hijau) —
+  instalasi utama sekarang MSI (lihat "Installer MSI" di atas);
+  publish-flat + `sc.exe create` tinggal sebagai jalur darurat. Belum
+  ada code signing pada MSI/binari. **PERHATIAN (27 Des 2026): MSI dari
+  tag deploy-42 CACAT — cabinet `cab1.cab` tidak ter-embed (MSI hanya
+  120 KB), tidak bisa diinstal standalone; perbaiki dengan
+  `<MediaTemplate EmbedCab="yes" />` di `Package.wxs` lalu build ulang
+  + verifikasi ukuran dan `Media.Cabinet` = `#cab1.cab`.**
 - **Rotasi token enrollment** (Fase 2.4, selesai) + pencabutan token +
   reload tanpa restart.
 - **Backup terjadwal + restore otomatis** (Fase 4.3); **sweep retensi
   90 hari** (Fase 1.4); **HEALTHCHECK** di Dockerfile (Fase 4.2);
   **tag image per-deploy** yang formal (Fase 4.1);
   **`docker-compose.yml` masuk repo** (Fase 4.5).
-- **Update Agent jarak jauh dari server** (Fase 3.3, sisi server selesai:
-  manifest + endpoint paket + penanda update; sisi client
-  `ClientUpdateService` + rollback otomatis masih dikerjakan agen paralel).
+- **Update Agent jarak jauh dari server** (Fase 3.3, selesai sisi
+  server + sisi client: manifest + endpoint paket + penanda update di
+  config, `ClientUpdateService` + rollback otomatis; bukti live
+  end-to-end menunggu instalasi MSI di Dell).
 - **Ganti password / buat akun admin di dashboard** (Fase 2.9,
   selesai): menu Akun Admin, hash PBKDF2 ber-salt (Fase 2.3).
 - **Rate limit ingest + live** (Fase 2.2, selesai): ingest 60/menit/
