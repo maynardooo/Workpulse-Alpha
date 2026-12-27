@@ -103,13 +103,22 @@ public sealed class LiveStateReporter
         _lastConfigFetch is null
         || (_clock.Now - _lastConfigFetch.Value) >= TimeSpan.FromSeconds(_liveOptions.ConfigRefreshSeconds);
 
+    /// <summary>
+    /// Versi agent pengirim ini (assembly WorkPulse.Service), dikirim di
+    /// setiap POST /live sebagai `agent_version` supaya server bisa
+    /// menampilkan versi per PC di halaman PC &amp; Agent. Pola yang sama
+    /// seperti DiscoveryAnnouncer (assembly version, fallback "unknown").
+    /// </summary>
+    public static string AgentVersion =>
+        typeof(LiveStateReporter).Assembly.GetName().Version?.ToString() ?? "unknown";
+
     /// <summary>Snapshot interval terbuka saat ini (state/app/title/since).</summary>
     public LiveStateSnapshot BuildSnapshot() => _stateMachine.GetCurrentSnapshot();
 
     /// <summary>Payload JSON live-state dari snapshot (state sebagai angka).</summary>
     internal static string BuildPayloadJson(LiveStateSnapshot snapshot)
     {
-        var payload = new LiveStatePayload((int)snapshot.State, snapshot.App, snapshot.Title, snapshot.Since);
+        var payload = new LiveStatePayload((int)snapshot.State, snapshot.App, snapshot.Title, snapshot.Since, AgentVersion);
         return JsonSerializer.Serialize(payload, PayloadJsonOptions);
     }
 
@@ -347,5 +356,5 @@ public sealed class LiveStateReporter
         }
     }
 
-    private sealed record LiveStatePayload(int State, string App, string Title, DateTimeOffset Since);
+    private sealed record LiveStatePayload(int State, string App, string Title, DateTimeOffset Since, string AgentVersion);
 }

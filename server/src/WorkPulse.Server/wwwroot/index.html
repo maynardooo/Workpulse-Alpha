@@ -9,25 +9,32 @@
 <body>
 <div class="mobile-topbar">
   <button id="menuBtn" class="menu-btn" aria-label="Buka menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6" /><line x1="4" y1="12" x2="20" y2="12" /><line x1="4" y1="18" x2="20" y2="18" /></svg></button>
-  <div class="logo-mini"><span class="logo-mark small">W</span>WorkPulse&nbsp;<span>v2</span></div>
+  <div class="logo-mini"><span class="logo-mark small">W</span>WorkPulse</div>
   <span id="healthDot" class="health-dot">Server OK</span>
 </div>
+<nav class="topnav" aria-label="Navigasi utama">
+  <a class="topnav-link active" href="index.html" data-nav="dashboard">Dashboard</a>
+  <a class="topnav-link" href="laporan.html" data-nav="laporan">Laporan</a>
+  <a class="topnav-link" href="pc-agent.html" data-nav="pc-agent">PC &amp; Agent</a>
+</nav>
 <div class="backdrop" id="backdrop"></div>
 
 <!-- ============ SIDEBAR ============ -->
 <aside class="sidebar">
   <div class="logo">
-    <div class="logo-mark">W</div>
-    <div class="logo-text">WorkPulse <span>v2</span></div>
+    <div class="brand">Work<em>Pulse</em></div>
+    <div class="place">Endpoint Monitoring</div>
   </div>
 
   <nav class="menu">
-    <div class="menu-label">Menu</div>
     <a class="menu-item active" href="#" data-nav="dashboard">
       <span class="menu-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></svg></span><span>Dashboard</span>
     </a>
     <a class="menu-item" href="#" data-nav="klien">
       <span class="menu-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" /><line x1="8" y1="21" x2="16" y2="21" /><line x1="12" y1="17" x2="12" y2="21" /></svg></span><span>PC</span>
+    </a>
+    <a class="menu-item" href="pc-agent.html" data-nav="pc-agent">
+      <span class="menu-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12" /></svg></span><span>PC &amp; Agent</span>
     </a>
     <a class="menu-item" href="laporan.html" data-nav="laporan">
       <span class="menu-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="20" x2="12" y2="10" /><line x1="18" y1="20" x2="18" y2="4" /><line x1="6" y1="20" x2="6" y2="16" /></svg></span><span>Laporan</span>
@@ -36,20 +43,26 @@
       <span class="menu-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1" /></svg></span><span>Pengaturan</span><span class="soon">Segera</span>
     </a>
   </nav>
+  <svg class="contour-decor" viewBox="0 0 200 200" fill="none" stroke="#3d3226" stroke-width="1.2" aria-hidden="true">
+    <path d="M20 160 C60 90 90 150 120 80 S180 30 200 50"/><path d="M10 175 C55 105 95 165 130 95 S185 45 205 65"/>
+    <path d="M30 145 C65 80 85 135 112 68 S172 18 195 36"/><path d="M45 132 C72 72 82 122 105 58" stroke="#e07b2a"/>
+    <path d="M15 60 A95 95 0 0 1 150 15" stroke="#7aa7d9"/></svg>
+  <div class="sidebar-foot"><span class="copy">©</span> 2026 Adalbert Mayhard Tiwa<br>Kabupaten Kepulauan Sangihe</div>
 </aside>
 
 <!-- ============ MAIN ============ -->
 <main class="main">
+  <div class="ticks" aria-hidden="true"><span>| 0</span><span>|</span><span>|</span><span>|</span><span>| 6</span><span>|</span><span>|</span><span>|</span><span>| 12</span><span>|</span><span>|</span><span>|</span><span>| 18</span><span>|</span><span>|</span><span>|</span><span>| 24</span></div>
   <div id="ptr" class="ptr"><span id="ptrText">↓ Tarik untuk memuat ulang</span></div>
   <header class="topbar">
-    <div class="crumb">Pages&nbsp;&nbsp;/&nbsp;&nbsp;<b>Dashboard</b></div>
+    <div class="crumb"><span class="crumb-path">Pages&nbsp;&nbsp;/&nbsp;&nbsp;Dashboard</span><h1>Denyut kantor hari ini.</h1><p class="sub">Status live per PC — diperbarui tiap 2 detik</p></div>
     <div class="top-actions">
       <div class="search"><span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg></span><input id="searchInput" type="text" placeholder="Cari PC"></div>
       <input id="dateInput" type="date" class="date-input" title="Tanggal laporan">
       <select id="pcFilter" class="refresh-select" title="Filter PC">
         <option value="all">Semua PC</option>
       </select>
-      <button id="btnCsv" class="btn-export" type="button" title="Unduh data tanggal ini sebagai CSV">Unduh CSV</button>
+      <button id="btnCsv" class="btn-export btn-primary" type="button" title="Unduh data tanggal ini sebagai CSV">Unduh CSV</button>
       <button id="btnPrint" class="btn-export" type="button" title="Cetak tampilan saat ini / simpan sebagai PDF">Cetak</button>
       <select id="refreshSelect" class="refresh-select" title="Perbarui otomatis">
         <option value="2000" selected>Live (2 dtk)</option>
@@ -60,7 +73,7 @@
     </div>
   </header>
 
-  <div id="mockBanner" class="mock-banner" hidden><b>Server tidak terjangkau</b> — tidak ada data yang ditampilkan. Periksa koneksi ke server lalu muat ulang halaman ini.</div>
+  <div id="mockBanner" class="mock-banner" hidden><span><b>Server tidak terjangkau</b> — tidak ada data yang ditampilkan. Periksa koneksi ke server lalu coba lagi.</span><button id="btnRetry" class="btn-retry" type="button">Coba lagi</button></div>
 
   <!-- Stat cards -->
   <section class="stats">
@@ -85,15 +98,22 @@
         <div class="stat-sub" id="statTopAppSub">—</div>
       </div>
     </div>
+    <div class="card stat">
+      <div class="stat-body">
+        <div class="stat-label">Agent bermasalah</div>
+        <div class="stat-value" id="statIssue">—</div>
+        <div class="stat-sub" id="statIssueSub">—</div>
+      </div>
+    </div>
   </section>
 
   <!-- SEKARANG: status live per PC -->
   <section class="card live-now-card" id="liveNowCard">
     <div class="card-head">
       <div><div class="card-title">Sekarang</div><div class="card-sub">Status live per PC — diperbarui tiap 2 detik</div></div>
-      <span class="live-badge" id="liveNowBadge">Tidak live</span>
+      <div class="live-head-right"><span class="live-updated" id="liveUpdated">—</span><span class="live-badge" id="liveNowBadge">Tidak live</span></div>
     </div>
-    <div id="liveNow" class="live-now"></div>
+    <div id="liveNow" class="live-now"><div class="skeleton skeleton-block"></div><div class="skeleton skeleton-line"></div><div class="skeleton skeleton-line"></div></div>
   </section>
 
   <!-- Row 3 -->
@@ -113,7 +133,7 @@
 
     <div class="card feed-card">
       <div class="card-head"><div><div class="card-title">Aktivitas Terakhir</div><div class="card-sub" id="feedSub">—</div></div></div>
-      <div id="feed" class="feed"></div>
+      <div id="feed" class="feed"><div class="skeleton skeleton-block"></div><div class="skeleton skeleton-line"></div></div>
     </div>
   </section>
 
@@ -130,7 +150,7 @@
     </table></div>
   </section>
 
-  <footer class="foot">WorkPulse v2 — Monitoring PC kantor · Data dari server :5199 · <span id="footUpdated">—</span></footer>
+  <footer class="foot">WorkPulse — Monitoring PC kantor · Data dari server :5199 · <span id="footUpdated">—</span></footer>
 </main>
 
 <script src="category.js"></script>

@@ -71,6 +71,15 @@ public sealed class LiveEndpoints
         }
 
         _liveStateStore.Set(liveState!);
+
+        // Versi agent PERSISTEN (bukan hanya memori): simpan ke SQLite
+        // supaya tetap tampil setelah restart server. Absennya versi di
+        // payload lama TIDAK menghapus versi yang sudah tersimpan.
+        if (liveState!.AgentVersion is not null)
+        {
+            _sqliteStorage.SetAgentVersion(clientId, liveState.AgentVersion, liveState.UpdatedAt);
+        }
+
         return Results.Ok(new { ok = true });
     }
 
@@ -89,6 +98,11 @@ public sealed class LiveEndpoints
             title = state.Title,
             since = state.Since,
             updated_at = state.UpdatedAt,
+            // Versi dari live terakhir; jatuh ke versi tersimpan di SQLite
+            // bila client ini pernah melapor versi tapi payload terakhir
+            // tidak membawanya (client lama).
+            agent_version = state.AgentVersion
+                ?? _sqliteStorage.GetAgentVersion(clientId)?.Version,
         });
     }
 
@@ -206,8 +220,48 @@ public sealed class LiveEndpoints
     }
 
     /// <summary>
+    /// Panjang maksimum agent_version yang diterima (karakter).
+    /// </summary>
+    public const int MaxAgentVersionLength = 32;
+
+    /// <summary>
+    /// Bersihkan nilai agent_version dari client: trim, lalu terima hanya
+    /// bila tidak kosong, ≤32 karakter, dan hanya berisi karakter aman
+    /// (huruf, angka, titik, strip, underscore, plus — bentuk versi
+    /// semver + metadata build). Nilai aneh DIABAIKAN (null), bukan error:
+    /// payload lama/tanpa versi tetap 200, dan tidak ada 500.
+    /// </summary>
+    internal static string? SanitizeAgentVersion(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        var trimmed = value.Trim();
+        if (trimmed.Length > MaxAgentVersionLength)
+        {
+            return null;
+        }
+
+        foreach (var c in trimmed)
+        {
+            var safe = char.IsLetterOrDigit(c) || c is '.' or '-' or '_' or '+';
+            if (!safe)
+            {
+                return null;
+            }
+        }
+
+        return trimmed;
+    }
+
+    /// <summary>
     /// Parse body POST /live: {state (0-5), app, title, since (ISO 8601)}.
     /// False + pesan error bila field hilang / tidak valid.
+    /// Field `agent_version` OPSIONAL: bila ada dan bersih, ikut disimpan;
+    /// bila absen/kosong/tidak aman, diabaikan (null) — bukan error.
+    /// Field lain yang tidak dikenal diabaikan.
     /// </summary>
     internal static bool TryParseLivePayload(string clientId, string body, out LiveState? liveState, out string? error)
     {
@@ -257,6 +311,15 @@ public sealed class LiveEndpoints
                 return false;
             }
 
+            // agent_version opsional: hanya string yang dibaca; tipe lain
+            // (angka, dsb.) diabaikan, bukan error.
+            string? agentVersion = null;
+            if (root.TryGetProperty("agent_version", out var versionProp)
+                && versionProp.ValueKind == JsonValueKind.String)
+            {
+                agentVersion = SanitizeAgentVersion(versionProp.GetString());
+            }
+
             liveState = new LiveState
             {
                 ClientId = clientId,
@@ -265,6 +328,7 @@ public sealed class LiveEndpoints
                 Title = titleProp.GetString() ?? string.Empty,
                 Since = since,
                 UpdatedAt = DateTimeOffset.UtcNow,
+                AgentVersion = agentVersion,
             };
             return true;
         }

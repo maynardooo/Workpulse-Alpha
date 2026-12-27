@@ -221,6 +221,13 @@ public static class AppBuilder
 
         app.MapGet("/clients", () => app.Services.GetRequiredService<ReadEndpoints>().GetClients());
 
+        // PC & Agent: daftar + detail per client (di balik middleware login
+        // admin seperti /clients — path diawali /clients).
+        app.MapGet("/clients/agents", () => app.Services.GetRequiredService<ReadEndpoints>().GetAgents());
+
+        app.MapGet("/clients/{clientId}/agent", (string clientId) =>
+            app.Services.GetRequiredService<ReadEndpoints>().GetAgent(clientId));
+
         app.MapGet("/clients/discovered", () => app.Services.GetRequiredService<ReadEndpoints>().GetDiscovered());
 
         app.MapGet("/clients/{client_id}/latest", (string client_id) =>

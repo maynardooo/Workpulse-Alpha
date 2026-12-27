@@ -7,7 +7,14 @@
 "use strict";
 
 const STATE_NAMES = ["Boot/Login", "Tidak aktif", "Aktif", "Terkunci", "Tidur", "Shutdown"];
-const STATE_COLORS = ["#8f83d8", "#7d8db0", "#6aa9d8", "#d8b25e", "#a67fb5", "#d86a6a"];
+/* Warna status Sangihe (DESIGN.md §2): 0 Boot #1078a3, 1 Idle #d9a514,
+   2 Aktif #2c8c66, 3 Terkunci #7c44a6, 4 Tidur #2c84e0, 5 Shutdown #cd4239.
+   Bentuk status BERBEDA per status (bukan semua ●): △ Boot, ◐ Idle,
+   ● Aktif, ■ Terkunci, ◆ Tidur, ✕ Shutdown — selalu + label teks. */
+const STATE_COLORS = ["#1078a3", "#d9a514", "#2c8c66", "#7c44a6", "#2c84e0", "#cd4239"];
+const STATE_SHAPES = ["△", "◐", "●", "■", "◆", "✕"];
+function stateColor(s) { return [0, 1, 2, 3, 4, 5].includes(s) ? STATE_COLORS[s] : "#8a7a5f"; }
+function stateShape(s) { return [0, 1, 2, 3, 4, 5].includes(s) ? STATE_SHAPES[s] : "○"; }
 const TZ = "Asia/Jakarta";
 const ONLINE_WINDOW_MS = 180 * 1000;
 /* Live state basi bila updated_at lebih tua dari 10 detik (interval kirim
@@ -24,13 +31,14 @@ const els = {
   feed: $("feed"), feedSub: $("feedSub"),
   detailCard: $("detailCard"), detailTitle: $("detailTitle"), detailSub: $("detailSub"),
   detailChips: $("detailChips"), detailBody: $("detailBody"),
-  healthPill: $("healthPill"), footUpdated: $("footUpdated"),
+  healthPill: $("healthPill"), footUpdated: $("footUpdated"), liveUpdated: $("liveUpdated"),
+  statIssue: $("statIssue"), statIssueSub: $("statIssueSub"), btnRetry: $("btnRetry"),
   mockBanner: $("mockBanner"), searchInput: $("searchInput"),
   dateInput: $("dateInput"), refreshSelect: $("refreshSelect"),
   pcFilter: $("pcFilter"), btnCsv: $("btnCsv"), btnPrint: $("btnPrint"),
 };
 
-let state = { clients: [], discovered: [], timelines: {}, live: {}, rules: null, rulesAt: 0, date: "", selected: null, timer: null, seenFeed: new Set(), feedPrimed: false, filterPc: "all", pcFilterSig: "", renaming: null };
+let state = { clients: [], discovered: [], timelines: {}, live: {}, rules: null, rulesAt: 0, date: "", selected: null, timer: null, seenFeed: new Set(), feedPrimed: false, filterPc: "all", pcFilterSig: "", renaming: null, pollFailed: false };
 
 /* ---------- util ---------- */
 function wibDate(d = new Date()) {
@@ -38,6 +46,20 @@ function wibDate(d = new Date()) {
 }
 function wibTime(iso) {
   return new Intl.DateTimeFormat("id-ID", { timeZone: TZ, hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+}
+/* Jam lengkap dengan detik — untuk "terakhir melapor HH:MM:SS" (DESIGN.md §7). */
+function wibTimeSec(iso) {
+  return new Intl.DateTimeFormat("id-ID", { timeZone: TZ, hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(new Date(iso));
+}
+/* Sejak kapan (WIB, 24 jam): hari ini -> "HH:MM", kemarin -> "kemarin HH:MM",
+   lebih lama -> "12 Des 2026 HH:MM". Dipakai kartu "Agent bermasalah". */
+function sinceText(tsMs) {
+  const d = new Date(tsMs);
+  const time = new Intl.DateTimeFormat("id-ID", { timeZone: TZ, hour: "2-digit", minute: "2-digit" }).format(d);
+  const day = wibDate(d);
+  if (day === wibDate()) return time;
+  if (day === wibDate(new Date(Date.now() - 86400000))) return "kemarin " + time;
+  return new Intl.DateTimeFormat("id-ID", { timeZone: TZ, day: "numeric", month: "short", year: "numeric" }).format(d) + " " + time;
 }
 function fmtDur(sec) {
   sec = Math.max(0, Math.round(sec));
@@ -111,6 +133,7 @@ async function load() {
     }
     els.mockBanner.hidden = true;
     setHealth(true);
+    state.pollFailed = false;
     const [clients, discovered] = await Promise.all([getJSON("/clients"), getJSON("/clients/discovered")]);
     const timelines = {};
     await Promise.all(clients.map(async (c) => {
@@ -136,10 +159,14 @@ async function load() {
     state.clients = []; state.discovered = []; state.timelines = {}; state.live = {};
     els.mockBanner.hidden = false;
     setHealth(false);
+    /* Polling gagal: indikator Live jadi peringatan kuning (DESIGN.md §7),
+       bukan tetap hijau — badge diurus render() lewat state.pollFailed. */
+    state.pollFailed = true;
   }
   render();
   const now = new Date().toLocaleTimeString("id-ID", { timeZone: TZ, hour: "2-digit", minute: "2-digit", second: "2-digit" });
   els.footUpdated.textContent = "diperbarui " + now + " WIB";
+  if (els.liveUpdated) els.liveUpdated.textContent = "diperbarui " + now + " WIB";
 }
 
 /* ---------- render ---------- */
@@ -329,6 +356,21 @@ function render() {
     els.statTopAppSub.innerHTML = "total <b>" + fmtDur(topApps[0][1]) + "</b> hari ini";
   } else { els.statTopApp.textContent = "—"; els.statTopAppSub.textContent = "belum ada data"; }
 
+  // --- Agent bermasalah: jumlah + SEJAK KAPAN (penambahan informatif Hoshino).
+  // PC yang paling lama diam disebut namanya; bila tidak ada, tampilkan 0
+  // dengan teks netral. Waktu dari aktivitas terakhir (upload ATAU discovery).
+  const issueClients = enrolledClients.filter((c) => healthOf(c).status === "agent_issue");
+  if (els.statIssue) els.statIssue.textContent = issueClients.length;
+  if (els.statIssueSub) {
+    if (!issueClients.length) {
+      els.statIssueSub.textContent = "Semua agent melapor normal.";
+    } else {
+      const worst = issueClients.slice().sort((a, b) => lastActivityMs(a) - lastActivityMs(b))[0];
+      const extra = issueClients.length > 1 ? " · +" + (issueClients.length - 1) + " PC lain" : "";
+      els.statIssueSub.innerHTML = "<b>" + esc(effName(worst)) + "</b> tidak melapor sejak " + esc(sinceText(lastActivityMs(worst))) + esc(extra);
+    }
+  }
+
   // --- SEKARANG: status live per PC (Service kirim POST /live tiap 2 detik,
   //     ada aktivitas atau tidak — idle tetap dikirim sebagai idle).
   //     updated_at > 10 detik = tidak live. Timer berjalan karena poll 2 detik
@@ -350,10 +392,14 @@ function render() {
     const hostSub = hasAlias(c) ? '<div class="ft">' + esc(c.hostname) + "</div>" : "";
     if (!isLiveFresh(l)) {
       const h = healthOf(c);
-      const dot = h.status === "agent_issue" ? "#ffb020" : "#a0aec0";
-      return '<div class="live-now-row stale"><span class="feed-dot" style="background:' + dot + '"></span>' +
+      /* Basi / PC diam (DESIGN.md §7): status abu + teks ink-tertiary
+         "terakhir melapor HH:MM:SS" — data lama tidak boleh terlihat live. */
+      const dot = h.status === "agent_issue" ? "#d9a514" : "#8a7a5f";
+      const lastSeen = lastActivityMs(c);
+      const lastSeenTxt = lastSeen ? "terakhir melapor " + wibTimeSec(new Date(lastSeen).toISOString()) : "belum pernah melapor";
+      return '<div class="live-now-row stale"><span class="smark" style="color:' + dot + '" aria-hidden="true">○</span>' +
         '<div class="feed-body"><b>' + esc(host) + "</b> · " + esc(h.label) + hostSub +
-        '<div class="ft">' + esc(h.reason || "belum ada data live / terakhir dikirim > 10 detik lalu") + "</div></div></div>";
+        '<div class="ft stale-note">' + esc(lastSeenTxt) + (h.reason ? " · " + esc(h.reason) : "") + "</div></div></div>";
     }
     const elapsed = fmtDur(Math.floor((Date.now() - new Date(l.since).getTime()) / 1000));
     // Penanda live Bekerja / Tidak bekerja / Belum dikategorikan (Toshi 13:52).
@@ -364,19 +410,27 @@ function render() {
       const cls = w === "Bekerja" ? "working" : w === "Belum dikategorikan" ? "unknown" : "not-working";
       workPill = ' <span class="work-pill ' + cls + '">' + w + "</span>";
     }
-    return '<div class="live-now-row"><span class="feed-dot" style="background:' + STATE_COLORS[l.state] + '"></span>' +
+    return '<div class="live-now-row"><span class="smark" style="color:' + stateColor(l.state) + '" aria-hidden="true">' + stateShape(l.state) + "</span>" +
       '<div class="feed-body"><b>' + esc(host) + "</b>" + workPill + " · " + STATE_NAMES[l.state] + " · <b>" + esc(l.app || "—") + "</b>" + hostSub +
       '<div class="ft">' + esc(l.title || "") + "</div></div>" +
       '<span class="feed-time">sejak ' + wibTime(l.since) + "<br>" + elapsed + "</span></div>";
   }).join("");
-  els.liveNow.innerHTML = liveRows || '<div class="empty">Belum ada PC terdaftar.</div>';
+  els.liveNow.innerHTML = liveRows || '<div class="empty">Belum ada data hari ini. PC akan muncul setelah agen pertama kali melapor.</div>';
   const anyLive = enrolledClients.some((c) => isLiveFresh(state.live[c.client_id]));
   /* Satu titik live saja per badge: titik ::before di CSS (statis, tanpa
-     denyut); teks tanpa karakter "●"/"○". */
+     denyut); teks tanpa karakter "●"/"○". Bila polling gagal, badge jadi
+     peringatan kuning (DESIGN.md §7), bukan tetap hijau. */
   const anyIssue = enrolledClients.some((c) => healthOf(c).status === "agent_issue");
   const anyOff = enrolledClients.some((c) => healthOf(c).status === "pc_off");
-  els.liveNowBadge.textContent = anyLive ? "Live" : anyIssue ? "Agent bermasalah" : anyOff ? "PC mati" : "Tidak live";
-  els.liveNowBadge.classList.toggle("on", anyLive);
+  if (state.pollFailed && !anyLive) {
+    els.liveNowBadge.textContent = "Polling gagal";
+    els.liveNowBadge.classList.remove("on");
+    els.liveNowBadge.classList.add("warn");
+  } else {
+    els.liveNowBadge.textContent = anyLive ? "Live" : anyIssue ? "Agent bermasalah" : anyOff ? "PC mati" : "Tidak live";
+    els.liveNowBadge.classList.toggle("on", anyLive);
+    els.liveNowBadge.classList.remove("warn");
+  }
 
   // --- clients table + kartu perangkat (tampilan utama di HP) ---
   // Saat admin sedang mengedit nama, tabel JANGAN dibangun ulang oleh
@@ -396,7 +450,7 @@ function render() {
       return '<tr class="clickable' + (state.selected === c.client_id ? " selected" : "") + (state.filterPc === c.client_id ? " filtered" : "") + '" data-cid="' + esc(c.client_id) + '">' +
         "<td>" + clientNameCell(c) + "</td><td>" + esc(c.lan_ip || "—") + "</td><td>" + s.status + "</td><td>" + liveWorkCell(c) + "</td><td>" + lastAct + "</td>" +
         "<td>" + fmtDur(s.act) + '</td><td><span class="pct-num">' + s.pct + "%</span></td></tr>";
-    }).join("") : '<tr><td colspan="7"><div class="empty">Tidak ada PC yang cocok.</div></td></tr>';
+    }).join("") : '<tr><td colspan="7"><div class="empty">' + (clients.length ? "Tidak ada PC yang cocok." : "Belum ada data hari ini. PC akan muncul setelah agen pertama kali melapor.") + "</div></td></tr>";
     els.clientsBody.querySelectorAll("tr.clickable").forEach((tr) =>
       tr.addEventListener("click", () => { if (state.renaming) return; selectClient(tr.dataset.cid); }));
     wireRenameControls();
@@ -410,7 +464,7 @@ function render() {
         '<div class="dc-sub">' + (hasAlias(c) ? esc(c.hostname) + " · " : "") + esc(c.lan_ip || "—") + (s.last ? " · " + esc(s.last.app || "—") : "") + "</div>" +
         '<div class="dc-meta"><span>Aktif hari ini <b>' + fmtDur(s.act) + "</b> · " + s.pct + "%</span></div>" +
         "</div>";
-    }).join("") : '<div class="empty">Tidak ada PC yang cocok.</div>';
+    }).join("") : '<div class="empty">' + (clients.length ? "Tidak ada PC yang cocok." : "Belum ada data hari ini. PC akan muncul setelah agen pertama kali melapor.") + "</div>";
     cardsEl.querySelectorAll(".device-card").forEach((el) =>
       el.addEventListener("click", () => { if (state.renaming) return; selectClient(el.dataset.cid); }));
   }
@@ -433,12 +487,13 @@ function render() {
     // bukan "undefined" dan bukan titik tanpa warna.
     const st = [0, 1, 2, 3, 4, 5].includes(r.state) ? r.state : null;
     const stName = st === null ? "Tidak diketahui" : STATE_NAMES[st];
-    const stColor = st === null ? "#85858b" : STATE_COLORS[st];
+    const stColor = stateColor(st);
+    const stShape = stateShape(st);
     const host = effName(clients.find((c) => c.client_id === r.client_id) || { client_id: r.client_id });
-    return '<div class="feed-item' + (fresh ? " fresh" : "") + '"><span class="feed-dot" style="background:' + stColor + '"></span>' +
+    return '<div class="feed-item' + (fresh ? " fresh" : "") + '"><span class="smark" style="color:' + stColor + '" aria-hidden="true">' + stShape + "</span>" +
       '<div class="feed-body"><b>' + esc(host) + "</b> · " + stName + " · <b>" + esc(r.app || "—") + "</b>" +
       '<div class="ft">' + esc(r.title || "") + '</div></div><span class="feed-time">' + wibTime(r.end) + "<br>" + fmtDur(r.dur) + "</span></div>";
-  }).join("") : '<div class="empty">Belum ada aktivitas hari ini.</div>';
+  }).join("") : '<div class="empty">Belum ada data hari ini. PC akan muncul setelah agen pertama kali melapor.</div>';
   state.feedPrimed = true;
 
   if (state.selected) renderDetail();
@@ -633,6 +688,7 @@ els.refreshSelect.addEventListener("change", armTimer);
 els.dateInput.addEventListener("change", load);
 if (els.pcFilter) els.pcFilter.addEventListener("change", () => { state.filterPc = els.pcFilter.value || "all"; render(); });
 if (els.btnCsv) els.btnCsv.addEventListener("click", downloadCsv);
+if (els.btnRetry) els.btnRetry.addEventListener("click", () => load());
 if (els.btnPrint) els.btnPrint.addEventListener("click", () => window.print());
 /* H-D2: tombol Keluar — POST /logout dengan header CSRF, lalu ke /login. */
 const btnLogout = $("btnLogout");

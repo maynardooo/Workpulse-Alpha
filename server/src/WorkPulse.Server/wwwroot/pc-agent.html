@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WorkPulse — PC &amp; Agent</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="mobile-topbar">
+  <button id="menuBtn" class="menu-btn" aria-label="Buka menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6" /><line x1="4" y1="12" x2="20" y2="12" /><line x1="4" y1="18" x2="20" y2="18" /></svg></button>
+  <div class="logo-mini"><span class="logo-mark small">W</span>WorkPulse</div>
+  <span id="healthDot" class="health-dot">Server OK</span>
+</div>
+<nav class="topnav" aria-label="Navigasi utama">
+  <a class="topnav-link" href="index.html" data-nav="dashboard">Dashboard</a>
+  <a class="topnav-link" href="laporan.html" data-nav="laporan">Laporan</a>
+  <a class="topnav-link active" href="pc-agent.html" data-nav="pc-agent">PC &amp; Agent</a>
+</nav>
+<div class="backdrop" id="backdrop"></div>
+
+<!-- ============ SIDEBAR ============ -->
+<aside class="sidebar">
+  <div class="logo">
+    <div class="brand">Work<em>Pulse</em></div>
+    <div class="place">Endpoint Monitoring</div>
+  </div>
+
+  <nav class="menu">
+    <div class="menu-label">Menu</div>
+    <a class="menu-item" href="index.html" data-nav="dashboard">
+      <span class="menu-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></svg></span><span>Dashboard</span>
+    </a>
+    <a class="menu-item" href="index.html" data-nav="klien">
+      <span class="menu-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" /><line x1="8" y1="21" x2="16" y2="21" /><line x1="12" y1="17" x2="12" y2="21" /></svg></span><span>PC</span>
+    </a>
+    <a class="menu-item active" href="pc-agent.html" data-nav="pc-agent" aria-current="page">
+      <span class="menu-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12" /></svg></span><span>PC &amp; Agent</span>
+    </a>
+    <a class="menu-item" href="laporan.html" data-nav="laporan">
+      <span class="menu-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="20" x2="12" y2="10" /><line x1="18" y1="20" x2="18" y2="4" /><line x1="6" y1="20" x2="6" y2="16" /></svg></span><span>Laporan</span>
+    </a>
+    <a class="menu-item disabled" href="#" title="Segera hadir">
+      <span class="menu-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1" /></svg></span><span>Pengaturan</span><span class="soon">Segera</span>
+    </a>
+  </nav>
+  <svg class="contour-decor" viewBox="0 0 200 200" fill="none" stroke="#3d3226" stroke-width="1.2" aria-hidden="true">
+    <path d="M20 160 C60 90 90 150 120 80 S180 30 200 50"/><path d="M10 175 C55 105 95 165 130 95 S185 45 205 65"/>
+    <path d="M30 145 C65 80 85 135 112 68 S172 18 195 36"/><path d="M45 132 C72 72 82 122 105 58" stroke="#e07b2a"/>
+    <path d="M15 60 A95 95 0 0 1 150 15" stroke="#7aa7d9"/></svg>
+  <div class="sidebar-foot"><span class="copy">©</span> 2026 Adalbert Mayhard Tiwa<br>Kabupaten Kepulauan Sangihe</div>
+</aside>
+
+<!-- ============ MAIN ============ -->
+<main class="main">
+  <header class="topbar">
+    <div>
+      <div class="crumb">Pages&nbsp;&nbsp;/&nbsp;&nbsp;PC &amp; Agent</div>
+      <h1 class="page-title">PC &amp; Agent.</h1>
+      <p class="page-sub">Kesehatan endpoint dan versi agent di semua PC terdaftar</p>
+    </div>
+    <div class="top-actions">
+      <div class="seg" role="group" aria-label="Saringan">
+        <button type="button" class="on" data-filter="all" aria-pressed="true">Semua</button>
+        <button type="button" data-filter="issue" aria-pressed="false">Bermasalah</button>
+        <button type="button" data-filter="update" aria-pressed="false">Perlu update</button>
+      </div>
+      <span id="liveBadge" class="live-badge">Memuat…</span>
+      <button id="btnLogout" class="btn-export" type="button" title="Keluar dari dashboard (cabut sesi login)">Keluar</button>
+    </div>
+  </header>
+
+  <div id="errBanner" class="err-banner" hidden><span id="errText">Gagal memuat data PC &amp; Agent.</span><button type="button" id="btnRetry">Coba lagi</button></div>
+
+  <!-- KPI -->
+  <section class="pc-stats" aria-label="Ringkasan endpoint">
+    <div class="card stat">
+      <div class="stat-body">
+        <div class="stat-label">PC terdaftar</div>
+        <div class="stat-value" id="kpiRegistered">—</div>
+        <div class="stat-sub" id="kpiRegisteredSub">—</div>
+      </div>
+    </div>
+    <div class="card stat">
+      <div class="stat-body">
+        <div class="stat-label">Agent sehat</div>
+        <div class="stat-value" id="kpiHealthy">—</div>
+        <div class="stat-sub">service berjalan, data masuk</div>
+      </div>
+    </div>
+    <div class="card stat">
+      <div class="stat-body">
+        <div class="stat-label">Perlu update</div>
+        <div class="stat-value" id="kpiUpdate">—</div>
+        <div class="stat-sub" id="kpiUpdateSub">—</div>
+      </div>
+    </div>
+    <div class="card stat">
+      <div class="stat-body">
+        <div class="stat-label">Tidak melapor</div>
+        <div class="stat-value" id="kpiSilent">—</div>
+        <div class="stat-sub" id="kpiSilentSub">—</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Daftar endpoint -->
+  <section class="card" id="agentsCard">
+    <div class="card-head">
+      <div><div class="card-title">Daftar endpoint</div><div class="card-sub" id="agentsSub">Diperbarui tiap 2 detik</div></div>
+      <span class="chip" id="agentsCount">0 PC</span>
+    </div>
+    <div class="tbl-wrap"><table class="tbl">
+      <thead><tr><th>PC</th><th>Status</th><th>Terakhir melapor</th><th>Agent</th><th>Service</th><th>Data masuk</th><th>Sistem</th><th>Catatan</th></tr></thead>
+      <tbody id="agentsBody">
+        <tr><td colspan="8" class="empty skel">Memuat data endpoint…</td></tr>
+      </tbody>
+    </table></div>
+    <p class="stat-sub" style="margin-top:14px">PC baru yang ditemukan di jaringan muncul di sini untuk didaftarkan; belum terdaftar tidak dicatat aktivitasnya.</p>
+  </section>
+
+  <footer class="foot">WorkPulse — Monitoring PC kantor · Data dari server :5199 · <span id="footUpdated">—</span></footer>
+</main>
+
+<script src="csrf.js"></script>
+<script src="pc-agent.js"></script>
+</body>
+</html>

@@ -153,6 +153,35 @@ public sealed class LiveStateTests
     }
 
     [Fact]
+    public void BuildPayloadJson_IncludesAgentVersion()
+    {
+        var snapshot = new LiveStateSnapshot(ComputerState.ActiveApp, "chrome.exe", "Google Chrome", T0);
+
+        var json = LiveStateReporter.BuildPayloadJson(snapshot);
+
+        using var doc = JsonDocument.Parse(json);
+        Assert.False(string.IsNullOrWhiteSpace(LiveStateReporter.AgentVersion));
+        Assert.Equal(LiveStateReporter.AgentVersion, doc.RootElement.GetProperty("agent_version").GetString());
+    }
+
+    [Fact]
+    public async Task SendLive_PostsAgentVersion()
+    {
+        var clock = new FakeClock(T0);
+        var machine = CreateMachine(clock);
+        machine.OnUserLogon(T0);
+        machine.ApplyAgentEvent(T0.AddSeconds(2), ComputerState.ActiveApp, "chrome.exe", "Google Chrome");
+        var handler = new FakeHandler();
+        var reporter = CreateReporter(machine, clock, handler, new FakeTokenStore());
+
+        var ok = await reporter.SendLiveAsync();
+
+        Assert.True(ok);
+        using var doc = JsonDocument.Parse(handler.RequestBodies[0]);
+        Assert.Equal(LiveStateReporter.AgentVersion, doc.RootElement.GetProperty("agent_version").GetString());
+    }
+
+    [Fact]
     public async Task SendLive_PostsSnapshot_WithBearer()
     {
         var clock = new FakeClock(T0);

@@ -96,6 +96,18 @@ public sealed class SqliteStorage : IDisposable
                 live_interval_ms INTEGER NOT NULL
             );
 
+            -- Versi agent per client, dilaporkan lewat POST /live
+            -- (field opsional agent_version). Tabel BARU — CREATE TABLE IF
+            -- NOT EXISTS aman untuk DB yang sudah ada (tidak ada data lama
+            -- yang dihapus, tidak ada kolom yang diubah). TIDAK pernah
+            -- dibersihkan oleh RebuildFromJsonl, seperti live_config:
+            -- versi bertahan lewat restart server/container.
+            CREATE TABLE IF NOT EXISTS client_agent_versions (
+                client_id TEXT PRIMARY KEY,
+                agent_version TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
             -- Nama tampilan (alias) client, diatur admin dari dashboard
             -- (POST /clients/{id}/rename). TIDAK pernah dibersihkan oleh
             -- RebuildFromJsonl — alias bertahan lewat restart container,
@@ -560,6 +572,69 @@ public sealed class SqliteStorage : IDisposable
             cmd.Parameters.AddWithValue("@ms", liveIntervalMs);
             cmd.ExecuteNonQuery();
         }
+    }
+
+    // ================= Versi agent per client =================
+    // Dilaporkan client lewat POST /live (agent_version opsional).
+    // Disimpan di SQLite (bukan hanya memori) supaya versi tetap tampil
+    // setelah restart server. Tabel TIDAK pernah dibersihkan RebuildFromJsonl.
+
+    /// <summary>
+    /// Simpan/ubah versi agent (upsert). Pemanggil menjamin agentVersion
+    /// sudah bersih (LiveEndpoints.SanitizeAgentVersion): tidak kosong,
+    /// maksimal 32 karakter, karakter aman.
+    /// </summary>
+    public void SetAgentVersion(string clientId, string agentVersion, DateTimeOffset updatedAt)
+    {
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"
+                INSERT INTO client_agent_versions (client_id, agent_version, updated_at)
+                VALUES (@client_id, @agent_version, @updated_at)
+                ON CONFLICT(client_id) DO UPDATE SET
+                    agent_version = @agent_version,
+                    updated_at = @updated_at";
+            cmd.Parameters.AddWithValue("@client_id", clientId);
+            cmd.Parameters.AddWithValue("@agent_version", agentVersion);
+            cmd.Parameters.AddWithValue("@updated_at", updatedAt.ToString("O"));
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>Versi agent tersimpan + kapan dilaporkan; null bila belum pernah ada.</summary>
+    public (string Version, string UpdatedAt)? GetAgentVersion(string clientId)
+    {
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT agent_version, updated_at FROM client_agent_versions WHERE client_id = @client_id";
+            cmd.Parameters.AddWithValue("@client_id", clientId);
+            using var reader = cmd.ExecuteReader();
+            if (!reader.Read())
+            {
+                return null;
+            }
+
+            return (reader.GetString(0), reader.GetString(1));
+        }
+    }
+
+    /// <summary>Semua versi agent tersimpan (client_id -> versi + updated_at), satu query.</summary>
+    public Dictionary<string, (string Version, string UpdatedAt)> GetAgentVersions()
+    {
+        var result = new Dictionary<string, (string, string)>(StringComparer.Ordinal);
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT client_id, agent_version, updated_at FROM client_agent_versions";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                result[reader.GetString(0)] = (reader.GetString(1), reader.GetString(2));
+            }
+        }
+        return result;
     }
 
     // ================= Nama tampilan client (alias) =================

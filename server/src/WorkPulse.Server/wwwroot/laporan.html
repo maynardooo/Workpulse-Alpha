@@ -9,7 +9,7 @@
 /* Gaya khusus halaman Laporan (tidak mengubah styles.css yang dipakai index.html) */
 .range-group { display: inline-flex; background: var(--card); border: 1px solid var(--hairline); border-radius: 8px; padding: 4px; gap: 4px; }
 .range-btn { border: none; background: transparent; color: var(--body); font: inherit; font-size: 13px; font-weight: 500; padding: 8px 12px; border-radius: 4px; cursor: pointer; }
-.range-btn.active { background: var(--accent); color: #141415; }
+.range-btn.active { background: var(--accent); color: var(--on-primary); }
 .pc-select { height: 40px; background: var(--card); border: 1px solid var(--hairline); border-radius: 8px; color: var(--text); font-size: 13px; padding: 0 12px; outline: none; }
 .pc-select option { background: var(--raised); }
 .rules-line { font-size: 12px; color: var(--body); margin-bottom: 20px; }
@@ -21,21 +21,38 @@
 .score-bar i { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
 .score-note { font-size: 12px; color: var(--body); }
 .mini-note { font-size: 12px; color: var(--label); margin-top: 4px; }
-/* Kategori sebagai teks tenang + titik, bukan pil berwarna. */
+/* Kategori sebagai teks tenang + bentuk berbeda per kategori, bukan pil
+   berwarna. Warna mengikuti token DESIGN (var() dengan fallback nilai
+   token Sangihe; styles.css yang akan menyediakan var --status-*/
+   --chart-* — fallback dihapus koordinator bila var sudah ada). */
 .cat-chip { font-size: 12px; font-weight: 500; color: var(--body); white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
 .cat-chip::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: 0 0 8px; }
-.cat-kerja { color: #01b574; }
-.cat-rapat { color: #6aa9d8; }
-.cat-pelatihan { color: #01b574; }
-.cat-media { color: #a67fb5; }
-.cat-non-kerja { color: #d86a6a; }
-.cat-netral { color: #85858b; }
-.cat-belum-dikategorikan { color: #d89a5e; }
-.cat-idle { color: #7d8db0; }
-.cat-terkunci { color: #d8b25e; }
-.cat-tidur { color: #a67fb5; }
-.cat-boot { color: #6aa9d8; }
-.cat-shutdown { color: #d86a6a; }
+/* Bentuk berbeda per kategori (aksesibilitas: warna tidak berdiri sendiri). */
+.cat-chip::before { width: auto; height: auto; border-radius: 0; background: transparent; font-size: 11px; line-height: 1; }
+.cat-kerja { color: var(--status-active, #2c8c66); }
+.cat-kerja::before { content: "●"; }
+.cat-rapat { color: var(--chart-4, #2c84e0); }
+.cat-rapat::before { content: "◐"; }
+.cat-pelatihan { color: var(--status-locked, #7c44a6); }
+.cat-pelatihan::before { content: "◆"; }
+.cat-media { color: var(--status-idle, #d9a514); }
+.cat-media::before { content: "▶"; }
+.cat-non-kerja { color: var(--status-shutdown, #cd4239); }
+.cat-non-kerja::before { content: "■"; }
+.cat-netral { color: var(--chart-8, #b3a284); }
+.cat-netral::before { content: "○"; }
+.cat-belum-dikategorikan { color: var(--primary, #e07b2a); }
+.cat-belum-dikategorikan::before { content: "?"; }
+.cat-idle { color: var(--status-idle, #d9a514); }
+.cat-idle::before { content: "◑"; }
+.cat-terkunci { color: var(--status-locked, #7c44a6); }
+.cat-terkunci::before { content: "▣"; }
+.cat-tidur { color: var(--status-sleep, #2c84e0); }
+.cat-tidur::before { content: "◒"; }
+.cat-boot { color: var(--status-boot, #1078a3); }
+.cat-boot::before { content: "△"; }
+.cat-shutdown { color: var(--status-shutdown, #cd4239); }
+.cat-shutdown::before { content: "✕"; }
 .admin-card { margin-bottom: 24px; }
 .topapps-card, .detail-card { margin-bottom: 24px; }
 .admin-sub { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--hairline); }
@@ -48,14 +65,17 @@
 .domain-form { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 .cat-select { height: 40px; background: var(--card); border: 1px solid var(--hairline); border-radius: 8px; color: var(--text); font-size: 13px; padding: 0 12px; outline: none; }
 .cat-select option { background: var(--raised); }
-.legend .dot.green { background: #01b574; }
-.legend .dot.blue { background: #6aa9d8; }
-.legend .dot.purple { background: #a67fb5; }
-.legend .dot.red { background: #d86a6a; }
-.legend .dot.grey { background: #85858b; }
-.legend .dot.slate { background: #7d8db0; }
-.legend .dot.yellow { background: #d8b25e; }
-.legend .dot.orange { background: #d89a5e; }
+/* Legenda grafik: warna mengikuti urutan seri chart-1..8 DESIGN
+   (Kerja, Rapat, Media, Non-kerja, Netral, Tidak aktif, Terkunci,
+   Belum dikategorikan). Kelas s1..s8 = urutan seri, bukan nama warna. */
+.legend .dot.s1 { background: var(--chart-1, #e07b2a); }
+.legend .dot.s2 { background: var(--chart-2, #2c8c66); }
+.legend .dot.s3 { background: var(--chart-3, #d9a514); }
+.legend .dot.s4 { background: var(--chart-4, #2c84e0); }
+.legend .dot.s5 { background: var(--chart-5, #7c44a6); }
+.legend .dot.s6 { background: var(--chart-6, #cd4239); }
+.legend .dot.s7 { background: var(--chart-7, #1078a3); }
+.legend .dot.s8 { background: var(--chart-8, #b3a284); }
 .status-line { font-size: 13px; color: var(--body); margin-bottom: 16px; }
 .status-line.err { color: var(--red); }
 /* Tren kosong: teks tenang di tengah kartu, bukan di atas. */
@@ -80,21 +100,67 @@
 }
 /* Baris grid berisi satu kartu saja (Kinerja Karyawan): tanpa kolom kosong. */
 .grid-row.single { grid-template-columns: 1fr; }
+
+/* --- Sangihe Contour (khusus Laporan; warna hanya lewat var() token) --- */
+/* Judul halaman serif seperti prototipe; sub-judul tenang. */
+.page-title-serif { font-family: Georgia, "Times New Roman", serif; font-size: 34px; font-weight: 600; line-height: 1.25; letter-spacing: -0.3px; color: var(--text); margin: 0; }
+.page-sub { font-size: 13px; color: var(--body); margin: 6px 0 0; }
+/* Kaki sidebar: brand + tempat, mengikuti prototipe. */
+.sidebar-foot { margin-top: auto; padding: 16px 12px 0; font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--label); line-height: 1.9; }
+.sidebar-foot .copy { font-size: 14px; color: var(--text); letter-spacing: 0; }
+/* Indikator Live / polling gagal (DESIGN §7 butir 5). */
+.live-badge { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 500; color: var(--body); white-space: nowrap; }
+.live-badge::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--status-active, #2c8c66); flex: 0 0 8px; }
+.live-badge.warn { color: var(--status-idle, #d9a514); }
+.live-badge.warn::before { background: var(--status-idle, #d9a514); border-radius: 0; }
+/* Perubahan skor vs periode sebelumnya (kolom "Perubahan"). */
+.chg-up { color: var(--status-active, #2c8c66); font-weight: 500; white-space: nowrap; }
+.chg-down { color: var(--status-shutdown, #cd4239); font-weight: 500; white-space: nowrap; }
+.chg-flat { color: var(--body); white-space: nowrap; }
+/* Bar skor per PC + angka % tertulis (aksesibilitas, bukan hanya lebar bar). */
+.pc-score { display: flex; align-items: center; gap: 8px; min-width: 120px; }
+.pc-score .bar { flex: 1; min-width: 72px; }
+.pc-score .bar i { background: var(--accent); }
+.pc-score .pct-num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pc-status { font-size: 12px; color: var(--body); margin-top: 4px; display: flex; align-items: center; gap: 6px; }
+.pc-status .st-shape { font-size: 11px; }
+.pc-status.stale { color: var(--label); }
+.pc-status .st-off { color: var(--status-off, #8a7a5f); }
+/* Skeleton saat memuat (DESIGN §7 butir 1): permukaan, bukan spinner. */
+.skeleton { border-radius: 4px; background: var(--raised); color: transparent; min-height: 16px; animation: sk-pulse 1.2s ease-in-out infinite alternate; }
+@keyframes sk-pulse { from { opacity: .55; } to { opacity: 1; } }
+/* Padanan tabel/teks untuk chart (DESIGN §6). */
+.chart-alt { margin-top: 12px; font-size: 13px; }
+.chart-alt summary { cursor: pointer; color: var(--body); font-size: 12px; }
+.chart-alt summary:hover { color: var(--text); }
+/* Tombol coba lagi (DESIGN §7 butir 3): error tidak boleh jadi kosong. */
+.btn-retry { height: 32px; background: var(--raised); border: 1px solid var(--hairline); border-radius: 8px; color: var(--text); font-size: 13px; font-weight: 500; padding: 0 16px; cursor: pointer; font-family: inherit; margin-top: 12px; }
+/* Fokus keyboard terlihat: ring biru busur 2px (DESIGN §5). */
+:focus-visible { outline: 2px solid var(--primary-focus, #7aa7d9); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .skeleton { animation: none; }
+  * { transition-duration: 0.01ms !important; }
+}
 </style>
 </head>
 <body>
 <div class="mobile-topbar">
   <button id="menuBtn" class="menu-btn" aria-label="Buka menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6" /><line x1="4" y1="12" x2="20" y2="12" /><line x1="4" y1="18" x2="20" y2="18" /></svg></button>
-  <div class="logo-mini"><span class="logo-mark small">W</span>WorkPulse&nbsp;<span>v2</span></div>
+  <div class="logo-mini"><span class="logo-mark small">W</span>WorkPulse</div>
   <span id="healthDot" class="health-dot">Server OK</span>
 </div>
+<nav class="topnav" aria-label="Navigasi utama">
+  <a class="topnav-link" href="index.html" data-nav="dashboard">Dashboard</a>
+  <a class="topnav-link active" href="laporan.html" data-nav="laporan">Laporan</a>
+  <a class="topnav-link" href="pc-agent.html" data-nav="pc-agent">PC &amp; Agent</a>
+</nav>
 <div class="backdrop" id="backdrop"></div>
 
 <!-- ============ SIDEBAR ============ -->
 <aside class="sidebar">
   <div class="logo">
-    <div class="logo-mark">W</div>
-    <div class="logo-text">WorkPulse <span>v2</span></div>
+    <div class="brand">Work<em>Pulse</em></div>
+    <div class="place">Endpoint Monitoring</div>
   </div>
 
   <nav class="menu">
@@ -105,6 +171,9 @@
     <a class="menu-item" href="index.html" data-nav="klien">
       <span class="menu-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" /><line x1="8" y1="21" x2="16" y2="21" /><line x1="12" y1="17" x2="12" y2="21" /></svg></span><span>PC</span>
     </a>
+    <a class="menu-item" href="pc-agent.html" data-nav="pc-agent">
+      <span class="menu-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12" /></svg></span><span>PC &amp; Agent</span>
+    </a>
     <a class="menu-item active" href="laporan.html" data-nav="laporan">
       <span class="menu-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="20" x2="12" y2="10" /><line x1="18" y1="20" x2="18" y2="4" /><line x1="6" y1="20" x2="6" y2="16" /></svg></span><span>Laporan</span>
     </a>
@@ -112,17 +181,23 @@
       <span class="menu-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1" /></svg></span><span>Pengaturan</span><span class="soon">Segera</span>
     </a>
   </nav>
+  <svg class="contour-decor" viewBox="0 0 200 200" fill="none" stroke="#3d3226" stroke-width="1.2" aria-hidden="true">
+    <path d="M20 160 C60 90 90 150 120 80 S180 30 200 50"/><path d="M10 175 C55 105 95 165 130 95 S185 45 205 65"/>
+    <path d="M30 145 C65 80 85 135 112 68 S172 18 195 36"/><path d="M45 132 C72 72 82 122 105 58" stroke="#e07b2a"/>
+    <path d="M15 60 A95 95 0 0 1 150 15" stroke="#7aa7d9"/></svg>
+  <div class="sidebar-foot"><span class="copy">©</span> 2026 Adalbert Mayhard Tiwa<br>Kabupaten Kepulauan Sangihe</div>
 </aside>
 
 <!-- ============ MAIN ============ -->
 <main class="main">
   <header class="topbar">
-    <div class="crumb"><b>Laporan</b></div>
+    <div class="crumb"><h1 class="page-title-serif">Laporan produktivitas.</h1><p class="page-sub">Ringkasan aktivitas semua PC · definisi skor sama dengan Dashboard</p></div>
     <div class="top-actions">
-      <div class="range-group" role="group" aria-label="Rentang laporan">
-        <button class="range-btn active" id="rangeHari" data-range="hari">Hari</button>
-        <button class="range-btn" id="rangeMinggu" data-range="minggu">Minggu</button>
-        <button class="range-btn" id="rangeBulan" data-range="bulan">Bulan</button>
+      <span id="liveBadge" class="live-badge" role="status">Memuat…</span>
+      <div class="range-group" role="group" aria-label="Periode">
+        <button class="range-btn active" id="rangeHari" data-range="hari">Hari ini</button>
+        <button class="range-btn" id="rangeMinggu" data-range="minggu">7 hari</button>
+        <button class="range-btn" id="rangeBulan" data-range="bulan">30 hari</button>
       </div>
       <input id="dateInput" type="date" class="date-input" title="Tanggal laporan">
       <select id="pcSelect" class="pc-select" title="Pilih PC / karyawan">
@@ -135,6 +210,7 @@
 
   <div class="rules-line" id="rulesLine">Memuat aturan produktivitas…</div>
   <div class="status-line" id="statusLine" hidden></div>
+  <button id="btnRetry" class="btn-retry" type="button" hidden>Coba lagi</button>
 
   <!-- BARIS 1 — skor + rincian -->
   <section class="score-row">
@@ -190,6 +266,13 @@
         <div class="stat-sub">jam kerja tanpa catatan (PC mati / Agent mati)</div>
       </div>
     </div>
+    <div class="card stat">
+      <div class="stat-body">
+        <div class="stat-label">Hari tersibuk</div>
+        <div class="stat-value" id="statHariTersibuk">—</div>
+        <div class="stat-sub" id="statHariTersibukSub">—</div>
+      </div>
+    </div>
   </section>
 
   <!-- BARIS 2 — grafik -->
@@ -198,18 +281,33 @@
       <div class="card-head"><div><div class="card-title">Aktivitas per Jam</div><div class="card-sub" id="hourlySub">Menit per kategori, jam kerja 08:00–17:00 WIB</div></div></div>
       <div id="hourlyChart" class="area-chart"></div>
       <div class="legend">
-        <span><i class="dot green"></i>Kerja</span><span><i class="dot blue"></i>Rapat</span>
-        <span><i class="dot purple"></i>Media</span><span><i class="dot red"></i>Non-kerja</span>
-        <span><i class="dot grey"></i>Netral</span><span><i class="dot slate"></i>Tidak aktif</span>
-        <span><i class="dot yellow"></i>Terkunci</span><span><i class="dot orange"></i>Belum dikategorikan</span>
+        <span><i class="dot s1"></i>Kerja</span><span><i class="dot s2"></i>Rapat</span>
+        <span><i class="dot s3"></i>Media</span><span><i class="dot s4"></i>Non-kerja</span>
+        <span><i class="dot s5"></i>Netral</span><span><i class="dot s6"></i>Tidak aktif</span>
+        <span><i class="dot s7"></i>Terkunci</span><span><i class="dot s8"></i>Belum dikategorikan</span>
       </div>
       <div class="swipe-hint" id="hourlyNote"></div>
+      <details class="chart-alt" id="hourlyAlt">
+        <summary>Lihat data sebagai tabel</summary>
+        <div class="tbl-wrap"><table class="tbl">
+          <thead><tr><th>Jam</th><th>Kerja</th><th>Rapat</th><th>Media</th><th>Non-kerja</th><th>Netral</th><th>Tidak aktif</th><th>Terkunci</th><th>Belum dikategorikan</th></tr></thead>
+          <tbody id="hourlyAltBody"><tr><td colspan="9"><div class="empty">Memuat…</div></td></tr></tbody>
+        </table></div>
+      </details>
     </div>
 
     <div class="card chart-card">
       <div class="card-head"><div><div class="card-title">Tren Skor</div><div class="card-sub">7 hari terakhir · skor harian (— = tidak ada data)</div></div></div>
       <div id="trendChart" class="area-chart"></div>
       <div class="empty" id="trendEmpty" hidden>Belum ada data tren pada rentang ini.</div>
+      <div class="swipe-hint" id="trendNote"></div>
+      <details class="chart-alt" id="trendAlt">
+        <summary>Lihat data sebagai tabel</summary>
+        <div class="tbl-wrap"><table class="tbl">
+          <thead><tr><th>Tanggal</th><th>Skor</th></tr></thead>
+          <tbody id="trendAltBody"><tr><td colspan="2"><div class="empty">Memuat…</div></td></tr></tbody>
+        </table></div>
+      </details>
     </div>
   </section>
 
@@ -220,9 +318,13 @@
         <div><div class="card-title">Kinerja Karyawan</div><div class="card-sub">Klik baris untuk melihat detail PC tersebut</div></div>
         <span class="chip neutral" id="pcCount">0 PC</span>
       </div>
+      <div class="top-actions" style="margin-bottom:12px">
+        <button id="btnCsv" class="btn-export" type="button" title="Unduh tabel per-PC sebagai CSV">Unduh CSV</button>
+        <button id="btnPrint" class="btn-export" type="button" title="Cetak laporan / simpan sebagai PDF">Cetak laporan</button>
+      </div>
       <div class="tbl-wrap"><table class="tbl">
-        <thead><tr><th>Karyawan / PC</th><th>Skor</th><th>Kerja</th><th>Rapat</th><th>Media</th><th>Non-kerja</th><th>Tidak aktif</th><th>Tidak tercatat</th></tr></thead>
-        <tbody id="pcTableBody"></tbody>
+        <thead><tr><th>Karyawan / PC</th><th>Skor</th><th>Perubahan</th><th>Kerja</th><th>Rapat</th><th>Media</th><th>Non-kerja</th><th>Tidak aktif</th><th>Tidak tercatat</th></tr></thead>
+        <tbody id="pcTableBody"><tr><td colspan="9"><div class="skeleton">Memuat data PC…</div></td></tr></tbody>
       </table></div>
     </div>
   </section>
@@ -268,7 +370,7 @@
   <!-- BARIS 4 — aplikasi teratas -->
   <section class="card topapps-card">
     <div class="card-head"><div><div class="card-title">Aplikasi Teratas</div><div class="card-sub">Berdasarkan durasi aktif, dengan label kategori</div></div></div>
-    <div id="topApps" class="top-apps"></div>
+    <div id="topApps" class="top-apps"><div class="skeleton">Memuat aplikasi teratas…</div></div>
   </section>
 
   <!-- BARIS 5 — rincian interval -->
@@ -283,7 +385,7 @@
     </table></div>
   </section>
 
-  <footer class="foot">WorkPulse v2 — Laporan Produktivitas · Aturan dari server · Kategori dihitung saat halaman dibuka · <span id="footUpdated">—</span></footer>
+  <footer class="foot">© 2026 Adalbert Mayhard Tiwa / Kabupaten Kepulauan Sangihe · WorkPulse — Laporan Produktivitas · Aturan dari server · Kategori dihitung saat halaman dibuka · <span id="footUpdated">—</span></footer>
 </main>
 
 <script src="apexcharts.min.js"></script>

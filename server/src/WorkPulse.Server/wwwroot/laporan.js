@@ -5,7 +5,16 @@
    dari rules.json — TIDAK pernah ditebak, TIDAK pernah disimpan.
    Kontrak login (subagent lain): respons 401 -> redirect ke /login.
    Media/Rapat: tampil 0 sampai flag media/rapat tersedia (Fase 2/3) —
-   JANGAN pura-pura ada. */
+   JANGAN pura-pura ada.
+   Sangihe Contour: token warna dibaca dari CSS variables styles.css
+   (cssVar di bawah, fallback nilai token DESIGN); tanpa CDN, tanpa mock.
+   Polling 2 detik: load({full:false}) hanya mengambil ulang timeline
+   periode berjalan + /health; timeline periode sebelumnya (untuk kolom
+   "Perubahan") diambil ulang hanya saat rentang/tanggal berubah.
+   Rumus skor (sama dengan Dashboard, category.js computeMetrics):
+   skor = min(100, round((kerja + rapat + pelatihan) / detikJamKerja * 100));
+   detikJamKerja = workMinutesPerDay x jumlah hari x jumlah PC terpilih;
+   skor null ("—") bila tidak ada interval sama sekali. */
 "use strict";
 
 const TZ = "Asia/Jakarta";
@@ -22,8 +31,11 @@ const els = {
   statNonKerja: $("statNonKerja"), statNonKerjaSub: $("statNonKerjaSub"),
   statIdle: $("statIdle"),
   statTidakTerekam: $("statTidakTerekam"),
+  statHariTersibuk: $("statHariTersibuk"), statHariTersibukSub: $("statHariTersibukSub"),
   hourlyChart: $("hourlyChart"), hourlySub: $("hourlySub"), hourlyNote: $("hourlyNote"),
+  hourlyAltBody: $("hourlyAltBody"),
   trendChart: $("trendChart"), trendEmpty: $("trendEmpty"),
+  trendNote: $("trendNote"), trendAltBody: $("trendAltBody"),
   pcTableBody: $("pcTableBody"), pcCount: $("pcCount"),
   topApps: $("topApps"), detailBody: $("detailBody"),
   detailSub: $("detailSub"), detailCount: $("detailCount"),
@@ -31,13 +43,17 @@ const els = {
   domainList: $("domainList"), domainInput: $("domainInput"), domainCategory: $("domainCategory"),
   domainAddBtn: $("domainAddBtn"), titleList: $("titleList"),
   healthPill: $("healthPill"), footUpdated: $("footUpdated"),
+  liveBadge: $("liveBadge"), btnRetry: $("btnRetry"),
+  btnCsv: $("btnCsv"), btnPrint: $("btnPrint"),
 };
 
 let state = {
   rules: null, clients: [], discovered: [], inventory: null,
   range: "hari", date: "", pc: "semua",
-  days: [], timelines: {}, // timelines[clientId][date] = [interval]
+  days: [], prevDays: [], timelines: {}, prevTimelines: {},
   hourlyChart: null, trendChart: null,
+  renaming: null, loading: false, loadError: null, loadedOnce: false,
+  lastPollOk: null, lastUpdatedAt: null,
 };
 
 /* ---------- util ---------- */
@@ -58,6 +74,108 @@ function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 function fmtScore(score) { return score === null ? "—" : score + "%"; }
+/* Baca token warna dari CSS variables styles.css (yang di-re-token
+   subagen Dashboard ke Sangihe). Fallback = nilai token DESIGN — hanya
+   dipakai bila variabel belum tersedia; bukan warna baru. */
+function cssVar(name, fallback) {
+  try {
+    const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    if (v) return v;
+  } catch (e) { /* pakai fallback */ }
+  return fallback;
+}
+/* Palet seri chart kategorikal DESIGN §2, urutan chart-1..8 tetap. */
+function chartPalette() {
+  return [
+    cssVar("--chart-1", "#e07b2a"), cssVar("--chart-2", "#2c8c66"),
+    cssVar("--chart-3", "#d9a514"), cssVar("--chart-4", "#2c84e0"),
+    cssVar("--chart-5", "#7c44a6"), cssVar("--chart-6", "#cd4239"),
+    cssVar("--chart-7", "#1078a3"), cssVar("--chart-8", "#b3a284"),
+  ];
+}
+function chartTheme() {
+  return {
+    grid: cssVar("--hairline", "#3d3226"),
+    label: cssVar("--ink-subtle", "#b3a284"),
+    tooltipBg: cssVar("--surface-3", "#33281f"),
+    tooltipBorder: cssVar("--hairline-strong", "#57493a"),
+  };
+}
+/* Geser tanggal YYYY-MM-DD sejauh n hari (n negatif = mundur), WIB. */
+function shiftDays(dateStr, n) {
+  const d = new Date(dateStr + "T12:00:00+07:00");
+  d.setDate(d.getDate() + n);
+  return wibDate(d);
+}
+/* Periode sebelumnya: panjang SAMA dengan periode berjalan, tepat
+   sebelumnya (untuk "7 hari": 7 hari berjalan vs 7 hari sebelumnya). */
+function prevDaysFor(days) {
+  const n = days.length;
+  if (!n) return [];
+  const start = days[0];
+  const out = [];
+  for (let i = n; i >= 1; i--) out.push(shiftDays(start, -i));
+  return out;
+}
+/* Perubahan skor (poin persentase): skor berjalan − skor periode lalu.
+   null bila salah satu skor null (tidak ada interval) — tampil "—",
+   bukan 0 dan bukan tebakan. Murni; bisa diuji dengan node. */
+function computeChange(currScore, prevScore) {
+  if (currScore === null || currScore === undefined || prevScore === null || prevScore === undefined) return null;
+  return currScore - prevScore;
+}
+function formatChange(delta) {
+  if (delta === null || delta === undefined) return '<span class="chg-flat">—</span>';
+  if (delta > 0) return '<span class="chg-up">▲ ' + delta + "%</span>";
+  if (delta < 0) return '<span class="chg-down">▼ ' + Math.abs(delta) + "%</span>";
+  return '<span class="chg-flat">— 0%</span>';
+}
+function fmtClock(date) {
+  return new Intl.DateTimeFormat("id-ID", { timeZone: TZ, hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(date);
+}
+function csvEscape(v) {
+  const s = String(v ?? "");
+  return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+/* Bentuk berbeda per status PC (DESIGN §2: warna tidak berdiri sendiri).
+   Bentuk dipakai bersama label teks, bukan sebagai pengganti teks. */
+const STATUS_SHAPE = {
+  active: "●", idle: "◐", locked: "■", sleep: "◆",
+  shutdown: "✕", off: "○", boot: "△",
+};
+const STATUS_LABEL = {
+  active: "Aktif", idle: "Idle", locked: "Terkunci", sleep: "Tidur",
+  shutdown: "Shutdown", off: "Tidak melapor", boot: "Boot/Login",
+};
+const STATUS_CLASS = {
+  active: "chg-up", idle: "chg-flat", locked: "chg-flat", sleep: "chg-flat",
+  shutdown: "chg-down", off: "chg-flat", boot: "chg-flat",
+};
+/* Status PC dari interval terakhirnya: state interval terakhir (atau
+   "off" bila tidak ada interval pada rentang ini). */
+function pcStatusOf(intervals) {
+  if (!intervals || !intervals.length) return "off";
+  const last = [...intervals].sort((a, b) => new Date(a.end || a.start) - new Date(b.end || b.start)).pop();
+  // State bisa angka (0–5, dari /timeline) atau string ("active_app", dst).
+  const strState = { "active_app": 2, "active": 2, "desktop_idle": 1, "idle": 1, "locked": 3, "sleep_hibernate": 4, "sleep": 4, "shutdown": 5, "boot_login_screen": 0, "boot": 0 };
+  const st = typeof last.state === "string" ? (strState[last.state.trim().toLowerCase()] ?? NaN) : Number(last.state);
+  if (st === 2) return "active";
+  if (st === 1) return "idle";
+  if (st === 3) return "locked";
+  if (st === 4) return "sleep";
+  if (st === 5) return "shutdown";
+  if (st === 0) return "boot";
+  return "off";
+}
+function lastSeenOf(intervals) {
+  if (!intervals || !intervals.length) return null;
+  let latest = null;
+  for (const r of intervals) {
+    const t = new Date(r.end || r.start).getTime();
+    if (!isNaN(t) && (latest === null || t > latest)) latest = t;
+  }
+  return latest === null ? null : new Date(latest);
+}
 /* Nama tampilan client (alias) — mesin nama di category.js (satu tempat,
    dipakai Dashboard dan Laporan). Fallback lokal sama persis bila
    WorkPulseCategory belum ada: alias > hostname > client_id. */
@@ -111,26 +229,39 @@ function daysInRange(range, dateStr) {
     }
     return days;
   }
-  // bulan: semua tanggal dalam bulan itu sampai hari ini
-  const y = base.getFullYear(), mo = base.getMonth();
-  const dim = new Date(y, mo + 1, 0).getDate();
-  for (let d = 1; d <= dim; d++) {
-    const s = wibDate(new Date(y, mo, d, 12, 0, 0));
+  // bulan: 30 hari terakhir berakhir pada tanggal yang dipilih
+  // (label segmen prototipe: "30 hari").
+  for (let i = 29; i >= 0; i--) {
+    const d = new Date(base); d.setDate(d.getDate() - i);
+    const s = wibDate(d);
     if (s <= today) days.push(s);
   }
   return days;
 }
 
 /* ---------- load ---------- */
-async function load() {
+/* full=true (awal / ganti rentang / ganti tanggal / sesudah simpan aturan):
+   ambil juga timeline periode sebelumnya untuk kolom "Perubahan".
+   full=false (polling 2 detik): hanya periode berjalan + /health, supaya
+   polling ringan; "Perubahan" memakai prevTimelines yang sudah ada.
+   Gagal polling TIDAK menghapus data lama: tampilkan peringatan kuning
+   (liveBadge) + tombol coba lagi, data terakhir tetap terlihat sebagai
+   data basi, bukan layar kosong. */
+async function load(opts) {
+  const full = !opts || opts.full !== false;
+  if (state.loading) return;
+  // Saat rename sedang diketik, polling tidak boleh membangun ulang tabel.
+  if (state.renaming && !full) return;
+  state.loading = true;
   const date = els.dateInput.value || wibDate();
   state.date = date;
   state.days = daysInRange(state.range, date);
+  state.prevDays = prevDaysFor(state.days);
   // H-D2: ambil token CSRF sedini mungkin (bila 401 → alur login seperti
   // biasa, diurus fetchToken; gagal jaringan dibiarkan — POST nanti
   // mencoba mengambilnya lagi).
   if (window.WorkPulseCsrf) window.WorkPulseCsrf.ensureToken().catch(() => {});
-  setStatus("Memuat…");
+  if (!state.loadedOnce) setStatus("Memuat…");
   try {
     await getJSON("/health");
     setHealth(true);
@@ -149,16 +280,52 @@ async function load() {
       }));
     }));
     state.timelines = timelines;
+    if (full) {
+      const prevTimelines = {};
+      await Promise.all(clients.map(async (c) => {
+        prevTimelines[c.client_id] = {};
+        await Promise.all(state.prevDays.map(async (day) => {
+          try { prevTimelines[c.client_id][day] = await getJSON("/clients/" + encodeURIComponent(c.client_id) + "/timeline?date=" + day); }
+          catch (e) { prevTimelines[c.client_id][day] = []; }
+        }));
+      }));
+      state.prevTimelines = prevTimelines;
+    }
+    state.loadError = null;
+    state.loadedOnce = true;
+    state.lastPollOk = true;
+    state.lastUpdatedAt = new Date();
     setStatus("");
+    els.btnRetry.hidden = true;
   } catch (e) {
     setHealth(false);
-    setStatus("Server tidak terjangkau atau aturan belum tersedia (" + e.message + "). Halaman ini tidak menampilkan data contoh — skor produktivitas tidak boleh ditebak.", true);
-    state.rules = null; state.timelines = {};
+    state.loadError = e;
+    state.lastPollOk = false;
+    // Data lama dipertahankan (bila sudah pernah dimuat): polling gagal
+    // = peringatan kuning, bukan layar kosong.
+    setStatus("Server tidak terjangkau atau aturan belum tersedia (" + e.message + "). " +
+      (state.loadedOnce ? "Menampilkan data terakhir — mungkin basi." : "Halaman ini tidak menampilkan data contoh — skor produktivitas tidak boleh ditebak."), true);
+    els.btnRetry.hidden = false;
+    if (!state.rules) { state.timelines = {}; if (full) state.prevTimelines = {}; }
+  } finally {
+    state.loading = false;
   }
+  setLiveBadge();
   fillPcSelect();
   render();
-  const now = new Date().toLocaleTimeString("id-ID", { timeZone: TZ, hour: "2-digit", minute: "2-digit", second: "2-digit" });
-  els.footUpdated.textContent = "diperbarui " + now + " WIB";
+  els.footUpdated.textContent = "diperbarui " + fmtClock(state.lastUpdatedAt || new Date()) + " WIB";
+}
+function setLiveBadge() {
+  if (!els.liveBadge) return;
+  if (state.lastPollOk === false) {
+    els.liveBadge.textContent = "Polling gagal" + (state.lastUpdatedAt ? " · data terakhir " + fmtClock(state.lastUpdatedAt) : "") + " — mungkin basi";
+    els.liveBadge.classList.add("warn");
+    return;
+  }
+  els.liveBadge.classList.remove("warn");
+  els.liveBadge.textContent = state.lastUpdatedAt
+    ? "● Live · " + fmtClock(state.lastUpdatedAt) + " WIB"
+    : "● Live";
 }
 
 function mergedClients() {
@@ -188,11 +355,12 @@ function selectedClients() {
   if (state.pc === "semua") return all;
   return all.filter((c) => c.client_id === state.pc);
 }
-function intervalsFor(clientIds, days) {
+function intervalsFor(clientIds, days, timelines) {
+  const src = timelines || state.timelines;
   const out = [];
   for (const cid of clientIds) {
     for (const day of days) {
-      for (const r of ((state.timelines[cid] || {})[day] || [])) out.push({ ...r, client_id: cid, day });
+      for (const r of ((src[cid] || {})[day] || [])) out.push({ ...r, client_id: cid, day });
     }
   }
   return out;
@@ -229,13 +397,21 @@ function render() {
     els.scoreValue.innerHTML = "—";
     els.scoreBarFill.style.width = "0%";
     els.scoreNote.textContent = "—";
-    ["statKerja", "statRapat", "statMedia", "statNonKerja", "statIdle", "statTidakTerekam"].forEach((id) => { els[id].textContent = "—"; });
+    ["statKerja", "statRapat", "statMedia", "statNonKerja", "statIdle", "statTidakTerekam", "statHariTersibuk"].forEach((id) => { els[id].textContent = "—"; });
+    els.statHariTersibukSub.textContent = "—";
     // Tanpa aturan, Rapat/Media tidak bisa dihitung → sembunyikan keduanya.
     els.cardRapat.style.display = "none";
     els.cardMedia.style.display = "none";
-    els.pcTableBody.innerHTML = '<tr><td colspan="8"><div class="empty">Tidak ada data — server atau aturan belum tersedia.</div></td></tr>';
+    // Error (bukan kosong): sebutkan apa yang gagal + tombol coba lagi.
+    els.pcTableBody.innerHTML = '<tr><td colspan="9"><div class="empty">' +
+      (state.loadError
+        ? "Gagal memuat data laporan: " + esc(state.loadError.message || state.loadError) + '. Tekan "Coba lagi" di atas.'
+        : "Tidak ada data — server atau aturan belum tersedia.") +
+      '</div></td></tr>';
     els.detailBody.innerHTML = '<tr><td colspan="6"><div class="empty">Tidak ada data.</div></td></tr>';
-    els.topApps.innerHTML = '<div class="empty">Tidak ada data.</div>';
+    els.topApps.innerHTML = '<div class="empty">' +
+      (state.loadError ? "Gagal memuat aplikasi teratas: " + esc(state.loadError.message || state.loadError) + '. <button class="btn-retry" type="button" data-retry="1">Coba lagi</button>' : "Tidak ada data.") +
+      "</div>";
     renderAdmin();
     return;
   }
@@ -256,9 +432,20 @@ function render() {
   // H-D1: lebar bar dijepit ke 100% — skor di atas 100% (mis. interval
   // tumpang-tindih) tidak boleh meluber keluar kartu.
   els.scoreBarFill.style.width = (m.score === null ? 0 : Math.min(100, m.score)) + "%";
+  // Perubahan skor keseluruhan vs periode sebelumnya (panjang sama).
+  let overallDelta = null;
+  if (m.score !== null && state.prevDays.length) {
+    const prevIvs = intervalsFor(cids, state.prevDays, state.prevTimelines);
+    const prevM = CAT.computeMetrics(prevIvs, state.rules, { workMinutes: perDayMinutes * state.prevDays.length * cids.length });
+    overallDelta = computeChange(m.score, prevM.score);
+  }
+  const deltaText = overallDelta === null ? ""
+    : overallDelta > 0 ? "▲ " + overallDelta + "% dari periode sebelumnya · "
+    : overallDelta < 0 ? "▼ " + Math.abs(overallDelta) + "% dari periode sebelumnya · "
+    : "— 0% dari periode sebelumnya · ";
   els.scoreNote.textContent = m.intervals === 0
     ? "Tidak ada interval pada rentang ini — skor tidak dihitung (bukan 0%)."
-    : "dari " + fmtDur(m.totalTerekam) + " tercatat · " + fmtDur(s.kerja + s.pelatihan) + " kerja + " + fmtDur(s.rapat) +
+    : deltaText + "dari " + fmtDur(m.totalTerekam) + " tercatat · " + fmtDur(s.kerja + s.pelatihan) + " kerja + " + fmtDur(s.rapat) +
       " rapat dari " + fmtDur(m.workSeconds) + " jam kerja (" + state.days.length + " hari)";
   els.statKerja.textContent = fmtDur(s.kerja + s.pelatihan);
   els.statKerjaSub.textContent = s.pelatihan ? "termasuk pelatihan " + fmtDur(s.pelatihan) : "tidak ada pelatihan";
@@ -284,6 +471,22 @@ function render() {
     }
   }
   els.statTidakTerekam.textContent = unrec === null ? "—" : fmtDur(unrec);
+
+  // Hari tersibuk: hari dengan detik kerja+rapat+pelatihan terbesar
+  // pada rentang ini (PC terpilih). Bukan tebakan — dari interval yang ada.
+  let busiest = null;
+  for (const day of state.days) {
+    const dayM = CAT.computeMetrics(intervalsFor(cids, [day]), state.rules, { workMinutes: perDayMinutes * cids.length });
+    const activeSec = dayM.seconds.kerja + dayM.seconds.rapat + dayM.seconds.pelatihan;
+    if (dayM.intervals > 0 && (!busiest || activeSec > busiest.sec)) busiest = { day, sec: activeSec };
+  }
+  if (busiest) {
+    els.statHariTersibuk.textContent = new Intl.DateTimeFormat("id-ID", { timeZone: TZ, weekday: "long" }).format(new Date(busiest.day + "T12:00:00+07:00"));
+    els.statHariTersibukSub.textContent = busiest.day + " · " + fmtDur(busiest.sec) + " kerja";
+  } else {
+    els.statHariTersibuk.textContent = "—";
+    els.statHariTersibukSub.textContent = "belum ada interval pada rentang ini";
+  }
 
   // --- grafik per jam (tumpuk, jam kerja 08:00-17:00) ---
   safeRender("grafik per jam", () => renderHourly(m, intervals));
@@ -323,22 +526,30 @@ function renderHourly(m, intervals) {
     : "";
   els.hourlyNote.style.display = outsideSec > 0 ? "block" : "none";
   if (typeof ApexCharts === "undefined") {
-    els.hourlyChart.innerHTML = '<div class="empty">Grafik tidak dapat dimuat — apexcharts.min.js tidak ditemukan.</div>';
+    els.hourlyChart.innerHTML = '<div class="empty">Grafik tidak dapat dimuat — apexcharts.min.js tidak ditemukan. <button class="btn-retry" type="button" data-retry="1">Coba lagi</button></div>';
     return;
   }
+  // Padanan tabel/teks untuk chart (DESIGN §6): menit per kategori per jam.
+  const minsOf = (key) => hours.map((h) => Math.round(((m.perHour[h] && m.perHour[h][key]) || 0) / 60 * 10) / 10);
+  const altKeys = ["kerja", "rapat", "media", "nonKerja", "netral", "idle", "terkunci", "belum-dikategorikan"];
+  els.hourlyAltBody.innerHTML = hours.map((h, i) =>
+    "<tr><td><b>" + String(h).padStart(2, "0") + ":00</b></td>" +
+    altKeys.map((k) => "<td>" + (k === "kerja" ? minsOf("kerja")[i] + minsOf("pelatihan")[i] : minsOf(k)[i]) + "</td>").join("") + "</tr>"
+  ).join("");
+  const theme = chartTheme();
   const options = {
-    chart: { type: "bar", height: 280, stacked: true, background: "transparent", toolbar: { show: false }, fontFamily: "inherit" },
+    chart: { type: "bar", height: 280, stacked: true, background: "transparent", toolbar: { show: false }, fontFamily: "inherit", animations: { enabled: false } },
     theme: { mode: "dark" },
-    colors: ["#01b574", "#6aa9d8", "#a67fb5", "#d86a6a", "#85858b", "#7d8db0", "#d8b25e", "#d89a5e"],
+    colors: chartPalette(),
     series,
     plotOptions: { bar: { horizontal: false, columnWidth: "62%" } },
     dataLabels: { enabled: false },
     legend: { show: false },
-    grid: { borderColor: "rgba(255,255,255,.07)", strokeDashArray: 4, padding: { top: 4, right: 10, bottom: 0, left: 6 } },
-    xaxis: { categories: hours.map((h) => String(h).padStart(2, "0")), labels: { style: { colors: "#85858b", fontSize: "11px" } }, axisBorder: { show: false }, axisTicks: { show: false } },
-    yaxis: { min: 0, labels: { style: { colors: "#85858b", fontSize: "11px" }, formatter: (v) => String(Math.round(v)) }, title: { text: "menit", style: { color: "#85858b", fontSize: "11px" } } },
+    grid: { borderColor: theme.grid, strokeDashArray: 4, padding: { top: 4, right: 10, bottom: 0, left: 6 } },
+    xaxis: { categories: hours.map((h) => String(h).padStart(2, "0")), labels: { style: { colors: theme.label, fontSize: "11px" } }, axisBorder: { show: false }, axisTicks: { show: false } },
+    yaxis: { min: 0, labels: { style: { colors: theme.label, fontSize: "11px" }, formatter: (v) => String(Math.round(v)) }, title: { text: "menit", style: { color: theme.label, fontSize: "11px" } } },
     tooltip: { theme: "dark", shared: true, intersect: false, y: { formatter: (v) => Math.round(v) + " menit" } },
-    noData: { text: "Belum ada data pada rentang ini", style: { color: "#85858b", fontSize: "13px" } },
+    noData: { text: "Belum ada data pada rentang ini", style: { color: theme.label, fontSize: "13px" } },
   };
   if (!state.hourlyChart) { state.hourlyChart = new ApexCharts(els.hourlyChart, options); state.hourlyChart.render(); }
   else state.hourlyChart.updateOptions(options, true, true, false);
@@ -370,46 +581,60 @@ function renderTrend() {
     els.trendChart.hidden = true;
     els.trendEmpty.hidden = false;
     els.trendEmpty.textContent = "Belum ada data tren — coba rentang Minggu atau Bulan.";
+    els.trendNote.textContent = "";
     return;
   }
   els.trendChart.hidden = false;
   els.trendEmpty.hidden = true;
+  // Padanan tabel/teks untuk chart (DESIGN §6) + ringkasan tren.
+  els.trendAltBody.innerHTML = points.map((p, i) =>
+    "<tr><td><b>" + esc(days[i]) + "</b></td><td>" + (p.y === null ? "—" : p.y + "%") + "</td></tr>"
+  ).join("");
+  const filledSorted = filled.slice().sort((a, b) => a.y - b.y);
+  els.trendNote.textContent = "Skor tertinggi " + filledSorted[filledSorted.length - 1].y + "% pada " +
+    new Intl.DateTimeFormat("id-ID", { timeZone: TZ, day: "2-digit", month: "short" }).format(new Date(filledSorted[filledSorted.length - 1].x)) +
+    " · terendah " + filledSorted[0].y + "% pada " +
+    new Intl.DateTimeFormat("id-ID", { timeZone: TZ, day: "2-digit", month: "short" }).format(new Date(filledSorted[0].x)) + ".";
+  els.trendNote.style.display = "block";
   if (typeof ApexCharts === "undefined") {
-    els.trendChart.innerHTML = '<div class="empty">Grafik tidak dapat dimuat — apexcharts.min.js tidak ditemukan.</div>';
+    els.trendChart.innerHTML = '<div class="empty">Grafik tidak dapat dimuat — apexcharts.min.js tidak ditemukan. <button class="btn-retry" type="button" data-retry="1">Coba lagi</button></div>';
     return;
   }
+  const theme = chartTheme();
   const options = {
-    chart: { type: "line", height: 280, background: "transparent", toolbar: { show: false }, fontFamily: "inherit" },
+    chart: { type: "line", height: 280, background: "transparent", toolbar: { show: false }, fontFamily: "inherit", animations: { enabled: false } },
     theme: { mode: "dark" },
-    colors: ["#01b574"],
+    colors: [chartPalette()[0]],
     series: [{ name: "Skor", data: points }],
     stroke: { curve: "smooth", width: 2.5 },
     markers: { size: 4, hover: { size: 6 } },
     dataLabels: { enabled: false },
-    grid: { borderColor: "rgba(255,255,255,.07)", strokeDashArray: 4, padding: { top: 4, right: 10, bottom: 0, left: 6 } },
+    grid: { borderColor: theme.grid, strokeDashArray: 4, padding: { top: 4, right: 10, bottom: 0, left: 6 } },
     xaxis: {
       type: "datetime",
-      labels: { style: { colors: "#85858b", fontSize: "11px" }, datetimeFormatter: { day: "dd MMM" }, datetimeUTC: false },
+      labels: { style: { colors: theme.label, fontSize: "11px" }, datetimeFormatter: { day: "dd MMM" }, datetimeUTC: false },
       axisBorder: { show: false }, axisTicks: { show: false },
     },
-    yaxis: { min: 0, max: 100, tickAmount: 4, labels: { style: { colors: "#85858b", fontSize: "11px" }, formatter: (v) => v + "%" } },
+    yaxis: { min: 0, max: 100, tickAmount: 4, labels: { style: { colors: theme.label, fontSize: "11px" }, formatter: (v) => v + "%" } },
     tooltip: { theme: "dark", intersect: false, x: { format: "dd MMM yyyy" }, y: { formatter: (v) => (v === null || v === undefined ? "tidak ada data" : v + "%") } },
-    noData: { text: "Belum ada data", style: { color: "#85858b", fontSize: "13px" } },
+    noData: { text: "Belum ada data", style: { color: theme.label, fontSize: "13px" } },
   };
   if (!state.trendChart) { state.trendChart = new ApexCharts(els.trendChart, options); state.trendChart.render(); }
   else state.trendChart.updateOptions(options, true, true, false);
 }
 
-function renderPcTable() {
+/* Satu sumber baris per-PC untuk tabel + CSV: skor berjalan, skor
+   periode sebelumnya (panjang sama), delta, detik per kategori,
+   status + terakhir melapor. */
+function computePcRows() {
   const all = mergedClients();
-  els.pcCount.textContent = all.length + " PC";
-  if (!all.length) {
-    els.pcTableBody.innerHTML = '<tr><td colspan="8"><div class="empty">Belum ada PC terdaftar.</div></td></tr>';
-    return;
-  }
-  els.pcTableBody.innerHTML = all.map((c) => {
+  const perDayMinutes = ((state.rules.workHours && state.rules.workHours.workMinutesPerDay) || 480);
+  return all.map((c) => {
     const ivs = intervalsFor([c.client_id], state.days);
-    const dm = CAT.computeMetrics(ivs, state.rules, { workMinutes: ((state.rules.workHours && state.rules.workHours.workMinutesPerDay) || 480) * state.days.length });
+    const dm = CAT.computeMetrics(ivs, state.rules, { workMinutes: perDayMinutes * state.days.length });
+    const prevIvs = intervalsFor([c.client_id], state.prevDays, state.prevTimelines);
+    const prevM = CAT.computeMetrics(prevIvs, state.rules, { workMinutes: perDayMinutes * state.prevDays.length });
+    const delta = computeChange(dm.score, prevM.score);
     let unrec = null;
     if (ivs.length > 0) {
       unrec = 0;
@@ -418,23 +643,147 @@ function renderPcTable() {
         if (dayM.tidakTerekam !== null) unrec += dayM.tidakTerekam;
       }
     }
-    const s = dm.seconds;
+    return {
+      client: c, score: dm.score, prevScore: prevM.score, delta,
+      seconds: dm.seconds, unrec, hasData: ivs.length > 0,
+      status: pcStatusOf(ivs), lastSeen: lastSeenOf(ivs),
+    };
+  });
+}
+
+function renderPcTable() {
+  const rows = computePcRows();
+  els.pcCount.textContent = rows.length + " PC";
+  if (!rows.length) {
+    els.pcTableBody.innerHTML = '<tr><td colspan="9"><div class="empty">Belum ada PC terdaftar.</div></td></tr>';
+    return;
+  }
+  els.pcTableBody.innerHTML = rows.map((r) => {
+    const c = r.client;
+    const s = r.seconds;
+    const status = r.status;
+    // Baris status/basi (DESIGN §7 butir 4): "terakhir melapor HH:MM:SS"
+    // abu bila PC diam; PC tanpa interval = "tidak melapor".
+    const statusLine = r.hasData
+      ? '<div class="pc-status' + (status === "off" ? " stale" : "") + '"><span class="st-shape ' + STATUS_CLASS[status] + '" aria-hidden="true">' + STATUS_SHAPE[status] + '</span><span>' + esc(STATUS_LABEL[status]) + (r.lastSeen ? " · terakhir melapor " + fmtClock(r.lastSeen) + " WIB" : "") + "</span></div>"
+      : '<div class="pc-status stale"><span class="st-shape st-off" aria-hidden="true">○</span><span>Tidak melapor pada rentang ini</span></div>';
+    const nameCell = state.renaming === c.client_id
+      ? '<input class="rename-input" type="text" value="' + esc((c.display_name && c.display_name.trim() !== "") ? c.display_name : (c.hostname || "")) + '" maxlength="64" title="Nama tampilan (kosongkan untuk kembali ke hostname)">' +
+        '<div class="rename-actions"><button class="rename-save" type="button">Simpan</button>' +
+        '<button class="rename-cancel" type="button">Batal</button></div>' +
+        '<div class="rename-err" hidden></div>'
+      : "<b>" + esc(effName(c)) + '</b> <button class="rename-btn" type="button" data-cid="' + esc(c.client_id) + '" title="Ganti nama PC" aria-label="Ganti nama ' + esc(effName(c)) + '"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" /></svg></button>' +
+        (hasAlias(c) ? '<div class="host-sub">' + esc(c.hostname) + "</div>" : "") + statusLine;
+    // Skor: bar + angka % tertulis (bukan hanya lebar bar).
+    const scoreCell = r.hasData
+      ? '<div class="pc-score"><div class="bar"><i style="width:' + (r.score === null ? 0 : Math.min(100, r.score)) + '%"></i></div><span class="pct-num">' + fmtScore(r.score) + "</span></div>"
+      : '<span class="pill">Periksa agent</span>';
     return '<tr class="clickable' + (state.pc === c.client_id ? " selected" : "") + '" data-cid="' + esc(c.client_id) + '">' +
-      "<td><b>" + esc(effName(c)) + "</b>" + (hasAlias(c) ? '<div class="host-sub">' + esc(c.hostname) + "</div>" : "") + "</td>" +
-      "<td><b>" + fmtScore(dm.score) + "</b></td>" +
+      "<td>" + nameCell + "</td>" +
+      "<td>" + scoreCell + "</td>" +
+      "<td>" + formatChange(r.delta) + "</td>" +
       "<td>" + fmtDur(s.kerja + s.pelatihan) + "</td>" +
       "<td>" + fmtDur(s.rapat) + "</td>" +
       "<td>" + fmtDur(s.media) + "</td>" +
       "<td>" + fmtDur(s.nonKerja) + "</td>" +
       "<td>" + fmtDur(s.idle) + "</td>" +
-      "<td>" + (unrec === null ? "—" : fmtDur(unrec)) + "</td></tr>";
+      "<td>" + (r.unrec === null ? "—" : fmtDur(r.unrec)) + "</td></tr>";
   }).join("");
   els.pcTableBody.querySelectorAll("tr.clickable").forEach((tr) =>
     tr.addEventListener("click", () => {
+      if (state.renaming) return;
       state.pc = state.pc === tr.dataset.cid ? "semua" : tr.dataset.cid;
       els.pcSelect.value = state.pc;
       render();
     }));
+  wireRenameControls();
+}
+
+/* ---------- ganti nama client (alias) ---------- */
+/* Sama seperti Dashboard (app.js): alias HANYA nama tampilan
+   (POST /clients/{id}/rename + CSRF via postJSON); string kosong =
+   hapus alias. Tabel TIDAK dibangun ulang selama mengedit. */
+function wireRenameControls() {
+  els.pcTableBody.querySelectorAll(".rename-btn").forEach((btn) =>
+    btn.addEventListener("click", (e) => { e.stopPropagation(); state.renaming = btn.dataset.cid; render(); }));
+  const input = els.pcTableBody.querySelector(".rename-input");
+  if (!input) return;
+  input.addEventListener("click", (e) => e.stopPropagation());
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); saveRename(state.renaming); }
+    else if (e.key === "Escape") { e.preventDefault(); state.renaming = null; render(); }
+  });
+  els.pcTableBody.querySelectorAll(".rename-save").forEach((b) =>
+    b.addEventListener("click", (e) => { e.stopPropagation(); saveRename(state.renaming); }));
+  els.pcTableBody.querySelectorAll(".rename-cancel").forEach((b) =>
+    b.addEventListener("click", (e) => { e.stopPropagation(); state.renaming = null; render(); }));
+  if (typeof input.focus === "function") input.focus();
+  if (typeof input.select === "function") input.select();
+}
+function renameError(msg) {
+  const el = els.pcTableBody.querySelector(".rename-err");
+  if (el) { el.textContent = msg; el.hidden = !msg; }
+}
+async function saveRename(cid) {
+  if (!cid) return;
+  const input = els.pcTableBody.querySelector(".rename-input");
+  if (!input) { state.renaming = null; render(); return; }
+  const c = mergedClients().find((x) => x.client_id === cid);
+  const value = input.value.trim();
+  const currentAlias = (c && c.display_name && c.display_name.trim() !== "") ? c.display_name.trim() : null;
+  if (value === (currentAlias || (c ? (c.hostname || "") : ""))) { state.renaming = null; render(); return; }
+  if (value.length > 64) { renameError("Nama tampilan maksimal 64 karakter."); return; }
+  renameError("");
+  input.disabled = true;
+  try {
+    await postJSON("/clients/" + encodeURIComponent(cid) + "/rename", { display_name: value });
+    state.renaming = null;
+    await load();
+  } catch (e) {
+    if (e && e.status === 403) {
+      input.disabled = false;
+      renameError(e.message);
+      setTimeout(() => { window.location.href = "/login"; }, 2000);
+      return;
+    }
+    if (e && e.status === 401) return; // postJSON sudah mengarahkan ke /login
+    input.disabled = false;
+    renameError("Gagal menyimpan: " + e.message);
+  }
+}
+
+/* ---------- CSV laporan per-PC + cetak ---------- */
+/* CSV tabel per-PC (seperti tombol prototipe): pc, hostname, skor,
+   perubahan vs periode sebelumnya, kerja, rapat, media, non-kerja,
+   tidak aktif, tidak tercatat. */
+function buildReportCsv() {
+  const rows = computePcRows();
+  const lines = [["periode", state.days.length ? state.days[0] + " s/d " + state.days[state.days.length - 1] : state.date, "pc_terpilih", state.pc].map(csvEscape).join(",")];
+  lines.push(["pc", "hostname", "skor", "perubahan", "kerja", "rapat", "media", "non-kerja", "tidak aktif", "tidak tercatat"].map(csvEscape).join(","));
+  for (const r of rows) {
+    const s = r.seconds;
+    lines.push([
+      effName(r.client), r.client.hostname || r.client.client_id,
+      r.score === null ? "" : r.score,
+      r.delta === null ? "" : (r.delta > 0 ? "+" + r.delta : String(r.delta)),
+      Math.round(s.kerja + s.pelatihan), Math.round(s.rapat), Math.round(s.media),
+      Math.round(s.nonKerja), Math.round(s.idle),
+      r.unrec === null ? "" : Math.round(r.unrec),
+    ].map(csvEscape).join(","));
+  }
+  return lines.join("\n") + "\n";
+}
+function downloadReportCsv() {
+  const csv = buildReportCsv();
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "workpulse-laporan-" + (state.days.length ? state.days[state.days.length - 1] : state.date) + ".csv";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function renderTopApps(m) {
@@ -454,7 +803,9 @@ function renderTopApps(m) {
     .sort((a, b) => b.activeSec - a.activeSec)
     .slice(0, 5);
   if (!entries.length) {
-    els.topApps.innerHTML = '<div class="empty">Belum ada aplikasi aktif pada rentang ini.</div>';
+    els.topApps.innerHTML = '<div class="empty">' +
+      (state.loadError ? "Gagal memuat aplikasi teratas: " + esc(state.loadError.message || state.loadError) + '. <button class="btn-retry" type="button" data-retry="1">Coba lagi</button>' : "Belum ada aplikasi aktif pada rentang ini.") +
+      "</div>";
     return;
   }
   const max = entries[0].activeSec;
@@ -500,9 +851,9 @@ function fmtDateTime(iso) {
   if (!iso) return "—";
   return new Intl.DateTimeFormat("id-ID", { timeZone: TZ, day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 }
-/* H-D2: satu-satunya POST state-changing di halaman ini (POST /rules).
-   Token CSRF diambil dari GET /csrf via WorkPulseCsrf (csrf.js, memori
-   saja); 403 = token ditolak server → token dibuang, error status 403
+/* H-D2: POST state-changing di halaman ini (POST /rules dan
+   POST /clients/{id}/rename). Token CSRF diambil dari GET /csrf via
+   WorkPulseCsrf (csrf.js, memori saja); 403 = token ditolak server →
    dengan pesan yang jelas. */
 async function postJSON(path, body) {
   const headers = { "Content-Type": "application/json" };
@@ -630,11 +981,18 @@ function setRange(range) {
 els.rangeHari.addEventListener("click", () => setRange("hari"));
 els.rangeMinggu.addEventListener("click", () => setRange("minggu"));
 els.rangeBulan.addEventListener("click", () => setRange("bulan"));
-els.dateInput.addEventListener("change", load);
+els.dateInput.addEventListener("change", () => load());
 els.pcSelect.addEventListener("change", () => { state.pc = els.pcSelect.value; render(); });
 /* H-D2: tombol Keluar — POST /logout dengan header CSRF, lalu ke /login. */
 const btnLogout = $("btnLogout");
 if (btnLogout && window.WorkPulseCsrf) btnLogout.addEventListener("click", () => window.WorkPulseCsrf.logout());
+if (els.btnRetry) els.btnRetry.addEventListener("click", () => load());
+if (els.btnCsv) els.btnCsv.addEventListener("click", downloadReportCsv);
+if (els.btnPrint) els.btnPrint.addEventListener("click", () => window.print());
+/* Tombol coba lagi di dalam bagian (error chart / aplikasi teratas). */
+document.addEventListener("click", (e) => {
+  if (e.target && e.target.dataset && e.target.dataset.retry) load();
+});
 els.domainAddBtn.addEventListener("click", () => {
   let domain = els.domainInput.value.trim().toLowerCase();
   // Normalisasi: buang skema dan path bila ikut tertempel.
@@ -649,3 +1007,7 @@ els.domainAddBtn.addEventListener("click", () => {
 
 els.dateInput.value = wibDate();
 load();
+/* Polling 2 detik (DESIGN §1): muat ulang ringan (periode berjalan saja);
+   dilewati bila tab tersembunyi atau load sebelumnya masih berjalan
+   (guard di load()), dan tidak mengganggu rename yang sedang diketik. */
+setInterval(() => { if (!document.hidden) load({ full: false }); }, 2000);
