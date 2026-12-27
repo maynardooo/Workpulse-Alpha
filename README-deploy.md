@@ -398,7 +398,7 @@ restore"). Simulasi rollback server adalah gerbang Fase 4.6.
 | Data client: `C:\ProgramData\WorkPulse\Data\` | JSONL harian per PC |
 | Antrean offline Agent: `C:\ProgramData\WorkPulse\Queue\agent-queue.jsonl` | Transisi yang belum terkirim ke Service |
 | Data server: `./data/` | JSONL per client + `workpulse.db` (SQLite read-model) |
-| Token server: `./tokens.json` | Peta client_id → hash token (di-mount `:ro`) |
+| Token server: `./tokens.json` | Peta client_id → hash token (di-mount read-write sejak Fase 2.4; rotasi butuh tulis) |
 
 Batasan yang diketahui: log Service/Agent dibatasi jumlah file (30),
 bukan ukuran — satu file log bisa membengkak (Fase 2.6 menambahkan
