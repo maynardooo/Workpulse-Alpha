@@ -28,7 +28,10 @@ const els = {
   statTopApp: $("statTopApp"), statTopAppSub: $("statTopAppSub"),
   liveNow: $("liveNow"), liveNowBadge: $("liveNowBadge"),
   clientsBody: $("clientsBody"), clientsCount: $("clientsCount"),
-  feed: $("feed"), feedSub: $("feedSub"),
+  feed: $("feed"), feedSub: $("feedSub"), feedToggle: $("feedToggle"),
+  hourlyChart: $("hourlyChart"), hourlyEmpty: $("hourlyEmpty"),
+  hourlyNote: $("hourlyNote"), hourlyAlt: $("hourlyAlt"),
+  hourlyAltBody: $("hourlyAltBody"), hourlySub: $("hourlySub"),
   detailCard: $("detailCard"), detailTitle: $("detailTitle"), detailSub: $("detailSub"),
   detailChips: $("detailChips"), detailBody: $("detailBody"),
   healthPill: $("healthPill"), footUpdated: $("footUpdated"), liveUpdated: $("liveUpdated"),
@@ -38,7 +41,7 @@ const els = {
   pcFilter: $("pcFilter"), btnCsv: $("btnCsv"), btnPrint: $("btnPrint"),
 };
 
-let state = { clients: [], discovered: [], timelines: {}, live: {}, rules: null, rulesAt: 0, date: "", selected: null, timer: null, seenFeed: new Set(), feedPrimed: false, filterPc: "all", pcFilterSig: "", renaming: null, pollFailed: false };
+let state = { clients: [], discovered: [], timelines: {}, live: {}, rules: null, rulesAt: 0, date: "", selected: null, timer: null, seenFeed: new Set(), feedPrimed: false, feedExpanded: false, hourlyChart: null, filterPc: "all", pcFilterSig: "", renaming: null, pollFailed: false };
 
 /* ---------- util ---------- */
 function wibDate(d = new Date()) {
@@ -503,10 +506,23 @@ function render() {
   // --- feed ---
   // Pencarian hanya memfilter tabel PC di atas — feed selalu menampilkan
   // interval terbaru apa pun kata kunci pencariannya.
-  const feed = rows.slice().sort((a, b) => new Date(b.end) - new Date(a.end)).slice(0, 12);
+  // Batas tampil default 8 (tengah dari 6–8 yang diminta); "Lihat semua"
+  // membuka sampai semua interval yang sudah dimuat (12), tanpa halaman
+  // baru; klik lagi kembali ke 8.
+  const FEED_DEFAULT_LIMIT = 8;
+  const FEED_LOADED_LIMIT = 12;
+  const allFeed = rows.slice().sort((a, b) => new Date(b.end) - new Date(a.end));
+  const feed = allFeed.slice(0, state.feedExpanded ? FEED_LOADED_LIMIT : FEED_DEFAULT_LIMIT);
   els.feedSub.textContent = feed.length
     ? "Interval terbaru" + (state.filterPc === "all" ? " dari semua PC" : " dari PC terpilih")
     : "—";
+  if (els.feedToggle) {
+    els.feedToggle.hidden = allFeed.length <= FEED_DEFAULT_LIMIT;
+    els.feedToggle.setAttribute("aria-expanded", state.feedExpanded ? "true" : "false");
+    els.feedToggle.textContent = state.feedExpanded
+      ? "Tampilkan lebih sedikit"
+      : "Lihat semua (" + allFeed.length + ")";
+  }
   els.feed.innerHTML = feed.length ? feed.map((r) => {
     // Live: item yang baru muncul sejak refresh sebelumnya berkilat sekali,
     // supaya data yang baru masuk langsung terlihat (pola dashboard live).
@@ -529,7 +545,97 @@ function render() {
   }).join("") : '<div class="empty">Belum ada data hari ini. PC akan muncul setelah agen pertama kali melapor.</div>';
   state.feedPrimed = true;
 
+  renderHourly(rows);
+
   if (state.selected) renderDetail();
+}
+
+/* ---------- grafik aktivitas per jam 00–24 ---------- */
+/* Agregasi menit per state per jam (WIB) dari interval tanggal yang dipilih.
+   WIB tetap UTC+7 (tanpa DST), jadi batas jam dihitung dari aritmetika
+   milidetik: jam WIB ke-h dimulai saat (t + 7j) habis dibagi 1 jam.
+   Interval yang melewati tengah malam / batas jam dipotong per jam; hanya
+   menit yang tanggal WIB-nya sama dengan tanggal yang dipilih yang
+   dihitung — tidak ada angka yang dikarang. State di luar 0–5 dilewati. */
+function hourlyMinutes(rows, dateStr) {
+  const HOUR_MS = 3600000, WIB_MS = 7 * HOUR_MS;
+  const perHour = Array.from({ length: 24 }, () => [0, 0, 0, 0, 0, 0]);
+  for (const r of rows) {
+    const st = [0, 1, 2, 3, 4, 5].includes(r.state) ? r.state : null;
+    if (st === null) continue;
+    let t = new Date(r.start).getTime();
+    const t1 = new Date(r.end).getTime();
+    if (isNaN(t) || isNaN(t1) || t1 <= t) continue;
+    while (t < t1) {
+      const hourStart = t - ((t + WIB_MS) % HOUR_MS);
+      const segEnd = Math.min(hourStart + HOUR_MS, t1);
+      if (wibDate(new Date(t)) === dateStr) {
+        const h = Math.floor((t + WIB_MS) / HOUR_MS) % 24;
+        perHour[h][st] += (segEnd - t) / 60000;
+      }
+      t = segEnd;
+    }
+  }
+  return perHour;
+}
+/* Grafik stacked bar per jam (pola yang sama dengan Laporan: ApexCharts
+   lokal, animations mati supaya polling 2 detik tidak menganimasikan ulang
+   grafik — DESIGN.md §6/§8 + prefers-reduced-motion). Bila tidak ada
+   interval sama sekali: keadaan kosong yang jujur, bukan grafik nol-nol.
+   Bila ApexCharts tidak termuat: pesan error, bukan grafik kosong. */
+function renderHourly(rows) {
+  if (!els.hourlyChart) return;
+  const perHour = hourlyMinutes(rows, state.date);
+  const totalMin = perHour.reduce((a, h) => a + h.reduce((x, m) => x + m, 0), 0);
+  const hasData = rows.length > 0 && totalMin > 0;
+  els.hourlyChart.hidden = !hasData;
+  if (els.hourlyEmpty) els.hourlyEmpty.hidden = hasData;
+  if (els.hourlyAlt) els.hourlyAlt.hidden = !hasData;
+  if (!hasData) {
+    if (els.hourlyNote) els.hourlyNote.textContent = "";
+    return;
+  }
+  if (els.hourlySub) els.hourlySub.textContent = "Menit tercatat per status, 00–24 WIB · " + fmtDateID(state.date);
+  // Jam tersibuk = jam dengan menit tercatat terbanyak (seri pertama bila seri).
+  let busyH = 0, busyMin = -1;
+  perHour.forEach((h, i) => {
+    const m = h.reduce((x, v) => x + v, 0);
+    if (m > busyMin) { busyMin = m; busyH = i; }
+  });
+  if (els.hourlyNote) els.hourlyNote.textContent = "Total tercatat " + fmtDur(Math.round(totalMin * 60)) +
+    " · jam tersibuk " + String(busyH).padStart(2, "0") + ":00 (" + Math.round(busyMin) + " menit)";
+  // Padanan tabel/teks untuk chart (DESIGN.md §6): menit per state per jam.
+  if (els.hourlyAltBody) {
+    els.hourlyAltBody.innerHTML = perHour.map((h, i) =>
+      "<tr><td><b>" + String(i).padStart(2, "0") + ":00</b></td>" +
+      h.map((m) => "<td>" + (Math.round(m * 10) / 10) + "</td>").join("") + "</tr>"
+    ).join("");
+  }
+  if (typeof ApexCharts === "undefined") {
+    els.hourlyChart.hidden = true;
+    if (els.hourlyEmpty) {
+      els.hourlyEmpty.hidden = false;
+      els.hourlyEmpty.textContent = "Grafik tidak dapat dimuat — apexcharts.min.js tidak ditemukan.";
+    }
+    return;
+  }
+  const minsOf = (s) => perHour.map((h) => Math.round(h[s] * 10) / 10);
+  const options = {
+    chart: { type: "bar", height: 180, stacked: true, background: "transparent", toolbar: { show: false }, fontFamily: "inherit", animations: { enabled: false } },
+    theme: { mode: "dark" },
+    colors: STATE_COLORS,
+    series: STATE_NAMES.map((n, i) => ({ name: n, data: minsOf(i) })),
+    plotOptions: { bar: { horizontal: false, columnWidth: "62%" } },
+    dataLabels: { enabled: false },
+    legend: { show: false },
+    grid: { borderColor: "#3d3226", strokeDashArray: 4, padding: { top: 4, right: 10, bottom: 0, left: 6 } },
+    xaxis: { categories: perHour.map((_, i) => String(i).padStart(2, "0")), labels: { style: { colors: "#b3a284", fontSize: "11px" } }, axisBorder: { show: false }, axisTicks: { show: false } },
+    yaxis: { min: 0, labels: { style: { colors: "#b3a284", fontSize: "11px" }, formatter: (v) => String(Math.round(v)) }, title: { text: "menit", style: { color: "#b3a284", fontSize: "11px" } } },
+    tooltip: { theme: "dark", shared: true, intersect: false, y: { formatter: (v) => Math.round(v) + " menit" } },
+    noData: { text: "Belum ada data", style: { color: "#b3a284", fontSize: "13px" } },
+  };
+  if (!state.hourlyChart) { state.hourlyChart = new ApexCharts(els.hourlyChart, options); state.hourlyChart.render(); }
+  else state.hourlyChart.updateOptions(options, true, true, false);
 }
 
 /* ---------- detail ---------- */
@@ -720,6 +826,7 @@ if (viewToggle) viewToggle.addEventListener("click", () => {
 els.refreshSelect.addEventListener("change", armTimer);
 els.dateInput.addEventListener("change", load);
 if (els.pcFilter) els.pcFilter.addEventListener("change", () => { state.filterPc = els.pcFilter.value || "all"; render(); });
+if (els.feedToggle) els.feedToggle.addEventListener("click", () => { state.feedExpanded = !state.feedExpanded; render(); });
 if (els.btnCsv) els.btnCsv.addEventListener("click", downloadCsv);
 if (els.btnRetry) els.btnRetry.addEventListener("click", () => load());
 if (els.btnPrint) els.btnPrint.addEventListener("click", () => window.print());
@@ -737,6 +844,10 @@ document.querySelectorAll("[data-nav]").forEach((a) => a.addEventListener("click
     e.preventDefault();
     document.querySelectorAll(".menu-item").forEach((m) => m.classList.remove("active"));
     a.classList.add("active");
+    /* CATATAN 4a: penanda menu aktif ikut meluncur ke item yang baru aktif
+       (transisi transform .4s di .menu-pill). */
+    const pill = document.querySelector(".menu-pill");
+    if (pill) pill.style.transform = "translateY(" + a.offsetTop + "px)";
     if (a.dataset.nav === "klien") document.querySelector(".clients-card").scrollIntoView({ behavior: "smooth" });
     else window.scrollTo({ top: 0, behavior: "smooth" });
   }

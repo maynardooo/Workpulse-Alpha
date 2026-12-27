@@ -77,7 +77,13 @@
   --shadow-out: none;
   --shadow-in: none;
 }
-html, body { height: 100%; }
+/* Hanya html yang diberi height: 100%. Body SENGAJA tanpa height pasti
+   (hanya min-height: 100vh di bawah): bila body setinggi viewport persis,
+   sidebar sticky tidak punya ruang gerak — containing block-nya (body)
+   habis tepat saat viewport habis, jadi sidebar ikut ter-scroll pergi
+   (Catatan 1a, 2026-12-27). Body harus tumbuh mengikuti konten supaya
+   sticky punya jarak scroll penuh. */
+html { height: 100%; }
 body {
   font-family: var(--font-sans);
   background: var(--bg);
@@ -92,9 +98,44 @@ body {
 a { color: inherit; text-decoration: none; }
 button, select, input { -webkit-tap-highlight-color: transparent; }
 
+/* ---------- Kontur Sangihe samar di belakang kartu (CATATAN 4b) ---------- */
+/* Varian "penuh" dari contoh animasi-perpindahan.html Ziko: gambar yang sama
+   dengan login (assets/login-sangihe-topografi-gelap-1600.webp), 1100px,
+   pojok kanan atas, opacity .18, ditepikan oleh mask radial supaya garis
+   tidak pernah berada di bawah teks: mask closest-side membuat kontur hanya
+   terlihat di elips tengah halaman — judul (kiri atas), kaki halaman
+   (bawah), dan teks sidebar berada di luar elips itu, di atas kanvas bersih.
+   Kartu/panel sendiri berlatar surface-1 pekat, jadi teks dan angka di
+   dalamnya tidak pernah menyentuh garis. Sidebar berlatar surface-1 pekat
+   (z-index 2) sehingga copyright/teks kecilnya tetap di permukaan bersih.
+   Layar sempit (<=900px): gambar 1100px hampir seluruhnya di luar layar,
+   jadi dipakai cover tengah — tetap .18, tetap bermask. */
+body::before {
+  content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  background-image: url("assets/login-sangihe-topografi-gelap-1600.webp");
+  background-repeat: no-repeat;
+  background-size: 1100px auto;
+  background-position: right -300px top -200px;
+  opacity: .18;
+  -webkit-mask-image: radial-gradient(closest-side, #000 55%, transparent 98%);
+  mask-image: radial-gradient(closest-side, #000 55%, transparent 98%);
+}
+@media (max-width: 900px) {
+  body::before { background-size: cover; background-position: center; }
+}
+
 /* ---------- Sidebar ---------- */
+/* Sticky full-height yang benar-benar menempel (Catatan 1a, 2026-12-27).
+   Dua syarat yang dulu dilanggar: (1) tinggi sidebar harus PASTI satu
+   viewport — min-height saja tidak cukup karena flex stretch di body
+   (display: flex) menariknya setinggi container; (2) containing block
+   sticky (body) harus lebih tinggi dari sidebar, karena itu body tidak
+   boleh punya height: 100% (lihat catatan di atas). align-self:
+   flex-start mematikan stretch sebagai pengaman kedua; height 100dvh
+   (fallback 100vh) mengikuti tinggi viewport dinamis. Aturan drawer
+   mobile (<=900px, position: fixed + translateX) tidak disentuh. */
 .sidebar {
-  width: 218px; flex: 0 0 218px; min-height: 100vh; position: sticky; top: 0; z-index: 2;
+  width: 218px; flex: 0 0 218px; height: 100vh; height: 100dvh; align-self: flex-start; position: sticky; top: 0; z-index: 2;
   background: var(--surface-1);
   padding: 24px 16px; display: flex; flex-direction: column; gap: 24px;
   border-right: 1px solid var(--hairline);
@@ -103,7 +144,16 @@ button, select, input { -webkit-tap-highlight-color: transparent; }
 .brand { font-family: Georgia, "Times New Roman", serif; font-size: 24px; font-weight: 700; line-height: 1.1; color: var(--ink); }
 .brand em { font-style: normal; color: var(--primary); }
 .place { font-family: var(--mono); font-size: 10px; letter-spacing: .18em; text-transform: uppercase; color: var(--ink-subtle); }
-.contour-decor { position: absolute; right: -70px; bottom: -40px; width: 260px; opacity: .5; pointer-events: none; }
+/* Kontur sidebar: SELURUHNYA di dalam kotak sidebar (Catatan 1b,
+   2026-12-27). Dulu right: -70px + bottom: -40px + width 260px di sidebar
+   218px: gambar keluar 70px ke kanan menimpa .main dan 40px ke bawah
+   melewati latar sidebar, sementara garis paling kiri baru mulai ~40px
+   dari tepi kiri (SVG mulai 28px di dalam + path pertama x=10/200) —
+   terbaca sebagai terpotong di tepi kiri; dan satu path (ujung x=205)
+   memang terpotong viewport SVG 200. Kini left: 0 + bottom: 0 +
+   width: 100%: tidak ada sisi yang menyeberang tepi, ujung path
+   diperbaiki ke x=198 di ketiga file HTML. */
+.contour-decor { position: absolute; left: 0; bottom: 0; width: 100%; opacity: .5; pointer-events: none; }
 /* Kaki sidebar — 2 baris rapi, bukan 4 baris acak (perbaikan 2026-12-27).
    Hitungan lebar: sidebar 218px − padding 2×16px = 186px tersedia. Mono
    10px = 6px/karakter: baris 1 "© 2026 ADALBERT MAYHARD TIWA" = © 14px
@@ -126,15 +176,29 @@ button, select, input { -webkit-tap-highlight-color: transparent; }
   display: flex; align-items: center; justify-content: center;
   font-weight: 500; font-size: 16px; color: var(--text);
 }
-.menu { display: flex; flex-direction: column; gap: 4px; }
+.menu { display: flex; flex-direction: column; gap: 4px; position: relative; }
+/* Penanda menu aktif yang meluncur (CATATAN 4a, contoh animasi-perpindahan.html):
+   satu latar di belakang item aktif; posisinya diatur inline per halaman
+   (translateY = indeks item × 40px: tinggi item 36px + gap 4px). Di browser
+   dengan View Transitions lintas-dokumen, penanda ini bermorfosis dari
+   posisi lama ke posisi baru (view-transition-name: nav-pill, lihat blok
+   transisi di bawah); di browser lama ia langsung tampil di posisi benar.
+   Item aktif dibuat transparan supaya latarnya berasal dari penanda ini
+   (aksen oranye kiri tetap milik item). */
+.menu-pill {
+  position: absolute; left: 0; right: 0; top: 0; height: 36px; z-index: 0;
+  background: var(--surface-2); border: 1px solid var(--hairline); border-radius: 6px;
+  transition: transform .4s cubic-bezier(.4, 0, .2, 1);
+}
 .menu-item {
   display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 12px;
   border-radius: 0 6px 6px 0; border-left: 2px solid transparent;
   color: var(--body); font-size: 14px; font-weight: 400;
   transition: background-color 150ms var(--ease), color 150ms var(--ease);
+  position: relative; z-index: 1;
 }
 .menu-item:hover { background: var(--surface-2); color: var(--text); }
-.menu-item.active { background: var(--surface-2); color: var(--text); font-weight: 500; border-left-color: var(--primary); }
+.menu-item.active { background: transparent; color: var(--text); font-weight: 500; border-left-color: var(--primary); }
 .menu-icon {
   width: 32px; height: 32px; flex: 0 0 32px;
   display: flex; align-items: center; justify-content: center; color: var(--label);
@@ -235,6 +299,9 @@ button, select, input { -webkit-tap-highlight-color: transparent; }
 .stat-sub a { color: var(--primary); }
 /* Grids */
 .grid-row { display: grid; grid-template-columns: 1.9fr 1fr; gap: 16px; margin-bottom: 24px; }
+/* Kolom kiri Dashboard: kartu PC/Klien di atas, grafik per jam di bawah
+   (ruang bebas di bawah PC dipakai grafik, bukan dibiarkan kosong). */
+.dash-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; min-height: 0; }
 .area-chart { width: 100%; min-height: 280px; }
 .area-chart .apexcharts-canvas { margin: 0 auto; }
 /* ApexCharts: tema gelap mengikuti token Sangihe (DESIGN.md §6). */
@@ -330,6 +397,28 @@ button, select, input { -webkit-tap-highlight-color: transparent; }
 .feed-body b { font-weight: 500; }
 .feed-body .ft { color: var(--body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .feed-time { margin-left: auto; color: var(--label); font-family: var(--mono); font-size: 12px; white-space: nowrap; text-align: right; }
+/* "Lihat semua" feed: toggle di dalam panel (bukan halaman baru) —
+   menampilkan 12 interval yang sudah dimuat, klik lagi kembali ke 8.
+   Tersembunyi bila total interval <= 8 (tidak ada yang perlu dibuka). */
+.feed-toggle {
+  display: block; width: 100%; margin-top: 12px; padding: 8px 12px;
+  background: var(--raised); border: 1px solid var(--hairline); border-radius: 6px;
+  color: var(--text); font-size: 13px; font-weight: 500; cursor: pointer; font-family: inherit;
+  transition: background-color 150ms var(--ease);
+}
+.feed-toggle:hover { background: var(--hover); }
+.feed-toggle[hidden] { display: none; }
+
+/* Grafik aktivitas per jam (Dashboard): stacked bar 00–24, tinggi 180px
+   supaya muat satu layar bersama kartu PC di atasnya. */
+.hourly-chart { width: 100%; min-height: 180px; }
+.hourly-note { font-size: 12px; color: var(--body); margin-top: 8px; }
+.hourly-note:empty { display: none; }
+/* Padanan tabel/teks untuk chart (DESIGN.md §6). */
+.chart-alt { margin-top: 12px; font-size: 13px; }
+.chart-alt summary { cursor: pointer; color: var(--body); font-size: 12px; }
+.chart-alt summary:hover { color: var(--text); }
+.chart-alt .tbl-wrap { margin-top: 8px; }
 
 /* Detail */
 .detail-card { margin-bottom: 24px; }
@@ -362,6 +451,31 @@ html, body { overscroll-behavior-y: none; }
 .tbl-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 0 -8px; padding: 0 8px; }
 .tbl-wrap .tbl { min-width: 620px; }
 .detail-card .tbl-wrap .tbl { min-width: 720px; }
+
+/* ---------- Satu layar (desktop ≥1201px, 1 PC, tanpa scroll halaman) ----------
+   Target 1440×900: .main setinggi viewport (flex column), baris grid
+   mengambil sisa ruang; bila PC banyak, tabel PC dan feed men-scroll DI
+   DALAM panelnya masing-masing, bukan halaman. Kartu detail yang dibuka
+   (klik baris PC) membatalkan cangkang ini — halaman boleh memanjang
+   saat detail terbuka. Bila isi ternyata lebih tinggi dari hitungan
+   (mis. nama aplikasi sangat panjang), .main men-scroll sendiri sebagai
+   pengaman — halaman (window) tetap tidak men-scroll. Aturan sidebar
+   TIDAK diubah di sini (urusan worker A). */
+@media (min-width: 1201px) {
+  .main { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow-y: auto; padding-top: 16px; padding-bottom: 8px; }
+  .main:has(#detailCard:not([hidden])) { display: block; height: auto; overflow: visible; }
+  .topbar { flex: 0 0 auto; margin-bottom: 16px; }
+  .stats { flex: 0 0 auto; margin-bottom: 16px; }
+  .live-now-card { flex: 0 0 auto; margin-bottom: 16px; }
+  .grid-row { flex: 1 1 auto; min-height: 0; margin-bottom: 16px; }
+  .clients-card { display: flex; flex-direction: column; min-height: 0; }
+  .clients-card .tbl-wrap { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+  .feed-card { display: flex; flex-direction: column; min-height: 0; }
+  .feed { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+  .hourly-card { flex: 0 0 auto; }
+  .feed-item { padding: 10px 0; }
+  .foot { flex: 0 0 auto; }
+}
 
 /* Responsive */
 @media (max-width: 1200px) {
@@ -482,7 +596,8 @@ html, body { overscroll-behavior-y: none; }
   body { display: block; background: #fff; color: #000; }
   .sidebar, .mobile-topbar, .topnav, .backdrop, .top-actions, .view-toggle,
   .btn-close, .swipe-hint, .ptr, .mock-banner, .search, .rename-btn, .rename-actions { display: none !important; }
-  .main { padding: 0; }
+  body::before { display: none; }
+  .main { padding: 0; height: auto !important; overflow: visible !important; display: block !important; }
   .crumb { color: #555; }
   .crumb h1 { color: #000; }
   .card { background: #fff; border: 1px solid #bbb; color: #000; box-shadow: none; break-inside: avoid; margin-bottom: 12px; }
@@ -512,34 +627,71 @@ html, body { overscroll-behavior-y: none; }
 .rename-cancel:hover { background: var(--hover); color: var(--text); }
 .rename-err { font-size: 12px; color: var(--danger); margin-top: 8px; }
 
-/* ---------- transisi pindah halaman (menu) ---------- */
-/* Halaman baru bergeser masuk dari kanan (pageIn, juga jalan saat pertama masuk
-   setelah login). Untuk pindah antar halaman, browser memakai View Transitions
-   native: halaman lama ditahan sampai halaman baru siap, lalu digeser — tanpa
-   jeda kosong antar halaman. Jeda kosong itulah yang membuat transisi manual
-   kemarin masih terasa belum mulus.
-   Perlu Firefox 162+/Chrome 126+/Safari 18.2+; browser lama tetap navigasi
-   biasa + pageIn. Sidebar diberi nama supaya tetap diam sementara konten bergeser.
+/* ---------- transisi pindah halaman (menu) — CATATAN 4a "Naik halus" ---------- */
+/* Menggantikan slide 180ms (deploy 31/32) dengan "Naik halus" dari contoh
+   animasi-perpindahan.html Ziko: isi lama memudar keluar 220ms, isi baru
+   memudar masuk sambil naik 10px selama 420ms (cubic-bezier(.2,.7,.3,1)).
+   Mekanisme tetap View Transitions bawaan browser lintas-dokumen
+   (navigation: auto) — halaman terpisah, tanpa SPA/framework; polling
+   2 detik tidak disentuh (navigasi tetap muat-ulang halaman penuh seperti
+   sebelumnya). Sidebar + header diam: sidebar bernama (view-transition-name)
+   sehingga snapshot-nya tidak ikut bergerak, dan penanda menu aktif
+   (.menu-pill) bernama sendiri sehingga meluncur dari posisi lama ke baru.
+   Browser lama (tanpa @view-transition lintas-dokumen — Firefox sebelum 162,
+   Chrome sebelum 126, Safari sebelum 18.2): navigasi biasa + pageIn, animasi masuk yang sama.
    Hormati prefers-reduced-motion: tanpa animasi, langsung pindah. */
-.main { animation: pageIn 180ms var(--ease) both; }
-@keyframes pageIn { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: translateX(0); } }
+.main { animation: pageIn 420ms cubic-bezier(.2, .7, .3, 1) both; }
+@keyframes pageIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 @media (prefers-reduced-motion: reduce) {
   .main { animation: none; }
   .skeleton { animation: none; }
   .feed-item.fresh { animation: none; }
+  .menu-pill { transition: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
   @view-transition { navigation: auto; }
   aside { view-transition-name: sidebar; }
-  ::view-transition-old(root) { animation: vt-slide-out 180ms var(--ease) both; }
-  ::view-transition-new(root) { animation: vt-slide-in 180ms var(--ease) both; }
+  .menu-pill { view-transition-name: nav-pill; }
+  ::view-transition-old(root) { animation: vt-fade-out 220ms ease-in both; }
+  ::view-transition-new(root) { animation: vt-naik 420ms cubic-bezier(.2, .7, .3, 1) both; }
 }
 /* Saat view transition berjalan, matikan animasi masuk .main: snapshot halaman
    baru harus bersih, kalau tidak konten ikut bergeser dua kali dan muncul
    tiba-tiba di akhir transisi. */
 :root:active-view-transition .main { animation: none; }
-@keyframes vt-slide-out { to { transform: translateX(-24px); opacity: 0; } }
-@keyframes vt-slide-in { from { transform: translateX(24px); opacity: 0; } }
+@keyframes vt-fade-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes vt-naik { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+/* ---------- masuk dari login (CATATAN 4c) ---------- */
+/* Dipasang oleh skrip inline di index.html hanya bila kedatangan berasal
+   dari login yang sukses (sessionStorage wp-from-login). Urutan naik
+   bertahap mengikuti contoh transisi-login-dashboard.html: judul dulu,
+   lalu KPI, lalu kartu live, lalu sisanya (.5s, jeda .08/.16/.24).
+   #ptr dan #mockBanner sengaja tidak dianimasikan (tinggi 0 / tersembunyi).
+   Tanpa flag ini, halaman memakai pageIn biasa di atas. */
+html[data-enter="login"] .main { animation: none; }
+html[data-enter="login"] .main > .topbar,
+html[data-enter="login"] .main > .stats,
+html[data-enter="login"] .main > .live-now-card,
+html[data-enter="login"] .main > .grid-row,
+html[data-enter="login"] .main > .detail-card,
+html[data-enter="login"] .main > .foot { animation: login-naik .5s cubic-bezier(.2, .7, .3, 1) both; }
+html[data-enter="login"] .main > .stats { animation-delay: .08s; }
+html[data-enter="login"] .main > .live-now-card { animation-delay: .16s; }
+html[data-enter="login"] .main > .grid-row,
+html[data-enter="login"] .main > .detail-card,
+html[data-enter="login"] .main > .foot { animation-delay: .24s; }
+@keyframes login-naik { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) {
+  /* Daftar selektor yang sama persis dengan aturan dasar di atas (spesifisitas
+     sama, posisi lebih akhir) supaya matinya animasi benar-benar menang. */
+  html[data-enter="login"] .main > .topbar,
+  html[data-enter="login"] .main > .stats,
+  html[data-enter="login"] .main > .live-now-card,
+  html[data-enter="login"] .main > .grid-row,
+  html[data-enter="login"] .main > .detail-card,
+  html[data-enter="login"] .main > .foot { animation: none; }
+}
 
 /* ============ PC & Agent (dipindah dari blok <style> pc-agent.html) ============ */
 /* Judul halaman ala prototipe (serif) + subjudul. */

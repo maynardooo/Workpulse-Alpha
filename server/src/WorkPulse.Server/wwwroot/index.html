@@ -5,8 +5,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>WorkPulse — Dashboard</title>
 <link rel="stylesheet" href="styles.css">
+<link rel="preload" as="image" href="assets/login-sangihe-topografi-gelap-1600.webp">
 </head>
 <body>
+<script>
+/* CATATAN 4c: bila kedatangan berasal dari login yang sukses, tandai <html>
+   supaya styles.css memainkan masuk-bertahap (judul → KPI → panel) sebagai
+   ganti pageIn biasa. Flag sekali pakai: langsung dihapus di sini, jadi
+   refresh/muat-ulang berikutnya masuk biasa. sessionStorage (bukan
+   localStorage) supaya flag tidak bertahan antar sesi/tab lain. */
+try {
+  if (sessionStorage.getItem("wp-from-login") === "1") {
+    sessionStorage.removeItem("wp-from-login");
+    document.documentElement.setAttribute("data-enter", "login");
+  }
+} catch (e) { /* penyimpanan tidak tersedia: masuk biasa */ }
+</script>
 <div class="mobile-topbar">
   <button id="menuBtn" class="menu-btn" aria-label="Buka menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6" /><line x1="4" y1="12" x2="20" y2="12" /><line x1="4" y1="18" x2="20" y2="18" /></svg></button>
   <div class="logo-mini"><span class="logo-mark small">W</span>WorkPulse</div>
@@ -27,6 +41,7 @@
   </div>
 
   <nav class="menu">
+    <span class="menu-pill" aria-hidden="true"></span>
     <a class="menu-item active" href="#" data-nav="dashboard">
       <span class="menu-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></svg></span><span>Dashboard</span>
     </a>
@@ -43,8 +58,20 @@
       <span class="menu-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1" /></svg></span><span>Pengaturan</span><span class="soon">Segera</span>
     </a>
   </nav>
+  <script>
+  /* CATATAN 4a: posisikan penanda menu aktif (.menu-pill) tepat di belakang
+     item aktif, dari offsetTop item itu — tepat berapa pun tinggi label
+     "Menu" (laporan/pc-agent) atau tidak adanya label (index). Berjalan
+     saat parse, sebelum paint pertama, jadi penanda tidak pernah berkedip
+     di posisi yang salah. */
+  (function () {
+    var pill = document.querySelector(".menu-pill");
+    var active = document.querySelector(".menu-item.active");
+    if (pill && active) pill.style.transform = "translateY(" + active.offsetTop + "px)";
+  })();
+  </script>
   <svg class="contour-decor" viewBox="0 0 200 200" fill="none" stroke="#3d3226" stroke-width="1.2" aria-hidden="true">
-    <path d="M20 160 C60 90 90 150 120 80 S180 30 200 50"/><path d="M10 175 C55 105 95 165 130 95 S185 45 205 65"/>
+    <path d="M20 160 C60 90 90 150 120 80 S180 30 200 50"/><path d="M10 175 C55 105 95 165 130 95 S185 45 198 65"/>
     <path d="M30 145 C65 80 85 135 112 68 S172 18 195 36"/><path d="M45 132 C72 72 82 122 105 58" stroke="#e07b2a"/>
     <path d="M15 60 A95 95 0 0 1 150 15" stroke="#7aa7d9"/></svg>
   <div class="sidebar-foot"><span class="copy">©</span> 2026 Adalbert Mayhard Tiwa<br>Kabupaten Kepulauan Sangihe</div>
@@ -115,8 +142,9 @@
     <div id="liveNow" class="live-now"><div class="skeleton skeleton-block"></div><div class="skeleton skeleton-line"></div><div class="skeleton skeleton-line"></div></div>
   </section>
 
-  <!-- Row 3 -->
+  <!-- Row 3: kolom kiri (PC/Klien + grafik per jam) dan kanan (feed). -->
   <section class="grid-row">
+    <div class="dash-col">
     <div class="card clients-card">
       <div class="card-head">
         <div><div class="card-title">PC / Klien</div><div class="card-sub">Klik baris untuk melihat timeline · skor sama dengan Laporan</div></div>
@@ -130,9 +158,29 @@
       </table></div>
     </div>
 
+    <!-- Grafik aktivitas per jam 00–24 (DESIGN.md §6: stacked bar, bukan
+         pie; warna = warna status §2; ada padanan tabel di bawah). -->
+    <div class="card hourly-card">
+      <div class="card-head">
+        <div><div class="card-title">Aktivitas per jam</div><div class="card-sub" id="hourlySub">Menit tercatat per status, 00–24 WIB</div></div>
+      </div>
+      <div id="hourlyChart" class="hourly-chart"></div>
+      <div id="hourlyEmpty" class="empty" hidden>Belum ada data hari ini. PC akan muncul setelah agen pertama kali melapor.</div>
+      <div class="hourly-note" id="hourlyNote"></div>
+      <details class="chart-alt" id="hourlyAlt">
+        <summary>Lihat tabel per jam</summary>
+        <div class="tbl-wrap"><table class="tbl">
+          <thead><tr><th>Jam</th><th>Boot</th><th>Idle</th><th>Aktif</th><th>Terkunci</th><th>Tidur</th><th>Shutdown</th></tr></thead>
+          <tbody id="hourlyAltBody"></tbody>
+        </table></div>
+      </details>
+    </div>
+    </div>
+
     <div class="card feed-card">
       <div class="card-head"><div><div class="card-title">Aktivitas Terakhir</div><div class="card-sub" id="feedSub">—</div></div></div>
       <div id="feed" class="feed"><div class="skeleton skeleton-block"></div><div class="skeleton skeleton-line"></div></div>
+      <button class="feed-toggle" id="feedToggle" type="button" aria-expanded="false">Lihat semua</button>
     </div>
   </section>
 
@@ -149,9 +197,10 @@
     </table></div>
   </section>
 
-  <footer class="foot">WorkPulse — Monitoring PC kantor · Data dari server :5199 · <span id="footUpdated">—</span></footer>
+  <footer class="foot">© 2026 Adalbert Mayhard Tiwa / Kabupaten Kepulauan Sangihe · WorkPulse — Dashboard · <span id="footUpdated">—</span></footer>
 </main>
 
+<script src="apexcharts.min.js"></script>
 <script src="category.js"></script>
 <script src="csrf.js"></script>
 <script src="app.js"></script>

@@ -331,17 +331,28 @@ async function load(opts) {
   render();
   els.footUpdated.textContent = "diperbarui " + fmtClock(state.lastUpdatedAt || new Date()) + " WIB";
 }
+/* Satu titik live saja: titik ::before di CSS (laporan.html); teks tanpa
+   karakter "●". Class "on" = titik hijau (polling berhasil),
+   "warn" = titik kuning (polling gagal, DESIGN.md §7 butir 5).
+   Sebelum poll pertama selesai (lastPollOk null): "Memuat…" tanpa warna. */
 function setLiveBadge() {
   if (!els.liveBadge) return;
   if (state.lastPollOk === false) {
     els.liveBadge.textContent = "Polling gagal" + (state.lastUpdatedAt ? " · data terakhir " + fmtClock(state.lastUpdatedAt) : "") + " — mungkin basi";
     els.liveBadge.classList.add("warn");
+    els.liveBadge.classList.remove("on");
     return;
   }
   els.liveBadge.classList.remove("warn");
-  els.liveBadge.textContent = state.lastUpdatedAt
-    ? "● Live · " + fmtClock(state.lastUpdatedAt) + " WIB"
-    : "● Live";
+  if (state.lastPollOk === true) {
+    els.liveBadge.classList.add("on");
+    els.liveBadge.textContent = state.lastUpdatedAt
+      ? "Live · " + fmtClock(state.lastUpdatedAt) + " WIB"
+      : "Live";
+  } else {
+    els.liveBadge.classList.remove("on");
+    els.liveBadge.textContent = "Memuat…";
+  }
 }
 
 function mergedClients() {
