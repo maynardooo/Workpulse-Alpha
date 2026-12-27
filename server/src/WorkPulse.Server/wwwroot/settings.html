@@ -6,6 +6,50 @@
 <meta name="color-scheme" content="dark">
 <title>WorkPulse — Settings</title>
 <link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/font-paksa-inter.css">
+<style id="settings-fix-ziko">
+/* Perbaikan Settings — putaran revisi Ziko (28 Des 2026, cek cepat + 6 keputusan).
+   DITARUH DI SINI, bukan di styles.css: styles.css milik pekerjaan revisi
+   paralel (agen revisi). Semua aturan memakai token yang sudah ada
+   (var(--...)) dan hanya berlaku untuk halaman Settings (body.page-settings
+   atau .panel-settings). */
+/* (Keputusan 1) Form tambah boleh membungkus ke baris berikut; min-width
+   170px supaya placeholder "Nama pengguna baru" (butuh ~169px) tidak
+   terpotong. Di 1920x1080 form tetap satu baris (panel ~486px muat:
+   170+170+110+16=466) sehingga panel Akun tidak scroll; di 1366x768/HP
+   membungkus 2 baris (scroll internal panel = overflow fallback yang
+   diterima; Data tetap terjangkau dengan menggulir panel ke bawah). */
+.panel-settings .form { flex-wrap: wrap; }
+.panel-settings .form input { min-width: 170px; }
+/* (Temuan a) Hemat ruang vertikal panel Akun supaya muat 480px di
+   1920x1080: sub 10->6px, Data h2 margin 24->8px, pesan status margin
+   10->4px. Terukur baseline 28 Des: scrollH 519 vs clientH 480 (lebih
+   39px); penghematan ~56px (termasuk 1 baris teks retensi yang dihapus,
+   Keputusan 4). */
+.panel-settings .sub { margin-bottom: 6px; }
+.panel-settings h2.settings-subhead { margin-top: 8px; }
+.settings-msg { margin-top: 4px; }
+@media (max-width: 900px) {
+  /* (Temuan c) Menu bawah HP harus opak (bukan rgba .92) supaya isi yang
+     bergulir di belakangnya tidak tembus. Warna sama persis: --sea
+     #0b1026. Padding bawah 84px di .main sudah ada (styles.css) — isi
+     terakhir sudah bisa bergulir di atas menu; hanya latar yang diperbaiki. */
+  body.page-settings .bottomnav { background: var(--sea); }
+  /* (Temuan d) Nama aplikasi panjang: ellipsis satu baris + nama penuh
+     lewat title (hover) dan ketuk untuk mengembang (JS: .app-name).
+     Hanya tabel aplikasi (rules + Belum diatur); tabel audit tidak diubah. */
+  .panel-settings table.app-table { table-layout: fixed; width: 100%; }
+  .panel-settings table.app-table th:nth-child(1),
+  .panel-settings table.app-table td:nth-child(1) { width: 44%; }
+  .panel-settings table.app-table th:nth-child(2),
+  .panel-settings table.app-table td:nth-child(2) { width: 36%; }
+  .panel-settings table.app-table th:nth-child(3),
+  .panel-settings table.app-table td:nth-child(3) { width: 20%; }
+  .panel-settings table.app-table td:first-child { overflow: hidden; }
+  .panel-settings .app-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .panel-settings .app-name.expanded { white-space: normal; overflow-wrap: anywhere; }
+}
+</style>
 <!--
   Settings WorkPulse — tema Banua Wuhu, diterapkan dari prototipe
   settings-baru-2f93f3ef.html + settings-hp.html (Ziko, paket lengkap
@@ -60,7 +104,7 @@
           <h2>Aturan kategori aplikasi</h2>
           <p class="sub">Menentukan skor produktif. Mengubah kategori mengubah skor hari ini dan seterusnya</p>
           <div class="panel-scroll">
-            <table>
+            <table class="app-table">
               <thead><tr><th>Aplikasi / situs</th><th>Kategori</th><th></th></tr></thead>
               <tbody id="rulesBody"><tr><td colspan="3"><div class="skeleton">Memuat…</div></td></tr></tbody>
             </table>
@@ -73,7 +117,12 @@
           </form>
           <div class="settings-msg" id="ruleAddMsg" role="status"></div>
         </div>
-        <div class="panel panel-settings">
+        <!-- panel-settings--scroll: mengaktifkan aturan di styles.css
+             (.panel-settings--scroll .panel-scroll { min-height: 96px }) —
+             tanpa kelas ini tabel akun menyusut ke 0px di 1366x768 (isi tetap
+             panel melebihi tinggi baris) dan akun tidak terlihat sama sekali.
+             Terukur ulang 28 Des 2026 ~04:2x WIB. -->
+        <div class="panel panel-settings panel-settings--scroll">
           <h2>Akun admin</h2>
           <p class="sub">Akun yang bisa membuka dashboard ini</p>
           <div id="legacyHint" class="settings-hint" hidden>Login masih memakai kata sandi lama. Ganti kata sandi untuk memakai akun ber-hash aman.</div>
@@ -91,7 +140,7 @@
           </form>
           <div class="settings-msg" id="accountAddMsg" role="status"></div>
           <h2 class="settings-subhead">Data</h2>
-          <p class="sub">Log aktivitas disimpan <b id="retentionDays">90 hari</b>, lalu dihapus otomatis. Ringkasan bulanan disimpan <span id="retentionMonths">12</span> bulan</p>
+          <p class="sub">Log aktivitas disimpan <b id="retentionDays">90 hari</b>, lalu dihapus otomatis.</p>
           <table>
             <tbody>
               <tr><td>Unduh data (CSV)<br><small class="settings-small">Unduhan dicatat: siapa dan kapan</small></td><td class="num"><button class="btn-link" type="button" id="btnDownloadCsv">Unduh</button></td></tr>
@@ -106,7 +155,7 @@
           <h2>Belum diatur</h2>
           <p class="sub">Sering muncul tapi belum punya kategori — atur supaya skornya benar</p>
           <div class="panel-scroll">
-            <table>
+            <table class="app-table">
               <thead><tr><th>Aplikasi / situs</th><th style="text-align:right">Muncul</th><th></th></tr></thead>
               <tbody id="uncategorizedBody"><tr><td colspan="3"><div class="skeleton">Memuat…</div></td></tr></tbody>
             </table>

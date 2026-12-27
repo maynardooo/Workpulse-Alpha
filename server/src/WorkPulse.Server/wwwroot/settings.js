@@ -161,12 +161,12 @@ function renderRules() {
   let html = "";
   rows.forEach((r) => {
     const info = categoryInfo(r.category);
-    html += "<tr><td><b>" + esc(r.pattern) + "</b></td>"
+    html += "<tr><td><b class=\"app-name\" title=\"" + esc(r.pattern) + "\">" + esc(r.pattern) + "</b></td>"
       + '<td><span class="dot ' + info.dot + '"></span>' + esc(info.label) + "</td>"
       + '<td class="num"><button class="btn-link" type="button" data-edit-kind="' + esc(r.kind) + '" data-edit-pattern="' + esc(r.pattern) + '">Ubah</button></td></tr>';
   });
   unruled.forEach((a) => {
-    html += "<tr><td><b>" + esc(a.app) + "</b></td>"
+    html += "<tr><td><b class=\"app-name\" title=\"" + esc(a.app) + "\">" + esc(a.app) + "</b></td>"
       + '<td><span class="dot mati"></span>Belum diatur</td>'
       + '<td class="num"><button class="btn-link" type="button" data-set-app="' + esc(a.app) + '">Atur</button></td></tr>';
   });
@@ -181,7 +181,7 @@ function renderUncategorized() {
     return;
   }
   body.innerHTML = list.map((a) =>
-    "<tr><td><b>" + esc(a.app) + "</b></td>"
+    "<tr><td><b class=\"app-name\" title=\"" + esc(a.app) + "\">" + esc(a.app) + "</b></td>"
     + '<td class="num">' + a.intervals + " kali</td>"
     + '<td class="num"><button class="btn-link" type="button" data-set-app="' + esc(a.app) + '">Atur</button></td></tr>'
   ).join("");
@@ -259,7 +259,10 @@ async function loadAll() {
     state.meta = meta;
     if (meta) {
       $("retentionDays").textContent = meta.activity_retention_days + " hari";
-      $("retentionMonths").textContent = meta.monthly_retention_months;
+      /* Keputusan 4 (Ziko, 28 Des 2026): tulisan "Ringkasan bulanan
+         disimpan 12 bulan" TIDAK ditampilkan sampai mekanisme rollup
+         bulanan benar ada — span retentionMonths dihapus dari HTML,
+         jadi baris ini (dulu menulis nilainya) ikut dihapus. */
     }
     renderAll();
     hideBanner();
@@ -489,6 +492,13 @@ document.addEventListener("click", (e) => {
   else if (t.dataset.editKind) openRuleEditor(t.dataset.editKind, t.dataset.editPattern);
   else if (t.dataset.pwUser) openPasswordEditor(t.dataset.pwUser, t.dataset.pwMode);
   else if (t.dataset.delUser) deleteAccount(t.dataset.delUser);
+});
+
+/* Nama aplikasi panjang di HP: ketuk untuk melihat nama penuh (ellipsis).
+   Di desktop nama tidak terpotong, jadi ketukan tidak mengubah tampilan. */
+document.addEventListener("click", (e) => {
+  const t = e.target.closest(".app-name");
+  if (t) t.classList.toggle("expanded");
 });
 
 /* ---------- drawer sidebar di HP + tombol Keluar ---------- */
