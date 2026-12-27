@@ -759,16 +759,16 @@ a.pc-link:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
    (styles.css:518, sama persis: ember, teks gelap, tinggi 40px,
    radius 999px, padding 0 20px); .form dicakup body.page-detail,
    body.page-laporan, body.page-pc-agent supaya tidak menyentuh halaman
-   lain (slot Laporan + PC & Agent memakai .form yang sama persis dari
-   prototipe slot-laporan.html / slot-pc-agent.html). .cols detail 1fr
+   lain (filter Laporan + PC & Agent memakai .form yang sama persis dari
+   prototipe laporan-ringkasan-77b9691c.html / pc-agent-detail-d370e040.html). .cols detail 1fr
    1fr (prototipe) bukan 2fr/1fr (responsive-1920), dan flex:none supaya
    panel Riwayat di bawah mendapat sisa ruang. Panel Riwayat flex:1
    seperti .pc-panel (Dashboard) — tabelnya scroll di dalam
-   .panel-scroll. Panel slot (Filter) flex:none — panel kontrol dengan
+   .panel-scroll. Panel filter flex:none — panel kontrol dengan
    tinggi tetap, tidak ikut membesar/mengecil. */
 body.page-detail .cols { grid-template-columns: 1fr 1fr; flex: none; }
 body.page-detail .history-panel { flex: 1; min-height: 160px; }
-.slot-panel { flex: none; }
+.filter-panel { flex: none; }
 body.page-detail .form, body.page-laporan .form, body.page-pc-agent .form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 body.page-detail .form input, body.page-laporan .form input, body.page-pc-agent .form input,
 body.page-detail .form select, body.page-laporan .form select, body.page-pc-agent .form select { height: 40px; font: inherit; font-size: 14px; background: rgba(232, 236, 255, .06); border: 1px solid var(--hairline); border-radius: 12px; color: var(--ink); padding: 0 12px; }
@@ -778,7 +778,7 @@ body.page-detail .form select option:checked, body.page-laporan .form select opt
 body.page-detail .form-msg, body.page-laporan .form-msg { font-size: 13px; margin: 0; min-height: 18px; color: var(--ink-3); flex: none; }
 /* Cetak (tombol Cetak): hanya isi halaman yang tercetak — sidebar,
    menu bawah, topbar HP, dan form filter/tombol disembunyikan. Di
-   Laporan, panel slot "Filter dan unduhan" disembunyikan utuh (panel
+   Laporan, panel panel "Filter dan unduhan" disembunyikan utuh (panel
    kontrol, bukan isi laporan). */
 @media print {
   body.page-detail .side, body.page-detail .bottomnav,
@@ -790,7 +790,7 @@ body.page-detail .form-msg, body.page-laporan .form-msg { font-size: 13px; margi
   body.page-detail .kontur { display: none; }
   body.page-detail .panel { break-inside: avoid; }
   body.page-laporan .side, body.page-laporan .bottomnav,
-  body.page-laporan .mobile-topbar, body.page-laporan .slot-panel,
+  body.page-laporan .mobile-topbar, body.page-laporan .filter-panel,
   body.page-laporan .backdrop { display: none !important; }
   body.page-laporan .dash { display: block; position: static; padding: 0; }
   body.page-laporan .main { overflow: visible; padding: 0; }
@@ -849,3 +849,48 @@ html,body{scrollbar-width:none} ::-webkit-scrollbar{width:0;height:0}
    halaman lain. Pola yang sama seperti overflow-fallback yang sudah
    di-scope ke Settings di putaran lalu. */
 body.page-settings .cols { flex: 1 1 auto !important; min-height: 0 !important; }
+
+/* ---------- perbaikan-ziko (prototipe final2 Ziko/Hoshino 2026-12-28) ----------
+   Blok <style id="perbaikan-ziko"> disalin VERBATIM dari delapan HTML
+   final2 (dashboard / login-dfa3a4d9 / laporan-52190735 / pc-agent-1058b6c4 /
+   settings-d7c11743 / detail-pc-e3ae0d1d / laporan-ringkasan-77b9691c /
+   pc-agent-detail-d370e040 — isinya IDENTIK di kedelapan berkas,
+   md5 21f3c4208c3c).
+   Isi: (1) html,body 100dvh + overflow hidden (satu layar, tanpa scroll
+   halaman); (2) main/.main 100dvh + overflow hidden; (3) .panel
+   min-height:0 (panel boleh menyusut — Daftar PC tidak terpotong) +
+   .scroll/table scroll internal; (4) padding panel/KPI 16px di viewport
+   pendek (max-height:900px — panel jam tidak kosong besar);
+   (5) footer static di max-width:1400px (footer login 1366).
+   CATATAN (deviasi yang didokumentasikan, bukan improvisasi visual):
+   - Aturan `footer,.footer` TIDAK cocok dengan markup mana pun (login
+     memakai <div class="kaki">; di prototipe sendiri pun tidak ada
+     <footer>/.footer) — sama seperti .story/.brand/.source/.palette di
+     final-fix. Footer login 1366 sudah terlihat penuh sebelum putaran
+     ini (diukur CDP 28 Des 2026: .kaki bottom 730 < 768; yang meluap
+     10px hanya padding bawah .kiri yang tak terlihat); overflow:hidden
+     di blok ini membuat docScrollH terbaca 768.
+   - dashboard.html final2 ternyata BYTE-IDENTIK dengan login-dfa3a4d9.html
+     (md5 249a9f10ce4f) — berisi markup login, bukan dashboard. Tidak ada
+     markup dashboard baru; perbaikan Dashboard putaran ini hanya dari
+     blok ini (stylesheet bersama). Dilaporkan ke agen utama/Ziko.
+   Blok ini PALING AKHIR supaya menang atas aturan sebelumnya. */
+html,body{height:100dvh;overflow:hidden}
+main,.main{height:100dvh;min-height:0;overflow:hidden}
+.panel{min-height:0}.scroll,table{overflow-y:auto}
+@media(max-height:900px){.panel{padding:16px}.kpi{padding:16px}}
+@media(max-width:1400px){footer,.footer{position:static;margin-top:16px}}
+
+/* ---------- HP: kembalikan scroll (adaptasi live, SETELAH perbaikan-ziko) ----------
+   perbaikan-ziko di atas memberi `main,.main{height:100dvh;overflow:hidden}`
+   + `html,body{overflow:hidden}` tanpa media query — benar untuk desktop
+   satu layar, tapi di HP (<=900px) halaman HARUS bisa scroll (.main
+   overflow-y:auto + padding bawah 84px di blok UI HP situs-wide).
+   Tanpa override ini .main HP terkunci 100dvh + overflow hidden dan isi
+   di bawah lipatan tidak terjangkau. Override ini HANYA untuk <=900px;
+   perbaikan-ziko tetap verbatim dan tetap berlaku untuk desktop.
+   Pola yang sama seperti override .cols Settings setelah final-fix. */
+@media (max-width: 900px) {
+  html, body { height: auto; overflow: visible; }
+  main, .main { height: auto; overflow-y: auto; }
+}

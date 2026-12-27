@@ -32,7 +32,7 @@ let pollTimer = null;
 let lastOkAt = null;
 let latestVersion = null;
 let pollInFlight = false;
-/* Slot "Filter PC" (prototipe slot-pc-agent.html, Fase 2): teks cari
+/* Panel "Filter PC" (prototipe pc-agent-detail-d370e040.html, Fase 2): teks cari
    nama PC + filter status ("all"/"active"/"idle"/"off"). Hanya
    memengaruhi tabel Daftar PC; hitungan KPI tetap seluruh PC. */
 let searchText = "";
@@ -63,7 +63,7 @@ const timeFmt = new Intl.DateTimeFormat("id-ID", {
 const dateFmt = new Intl.DateTimeFormat("id-ID", {
   timeZone: TZ, day: "2-digit", month: "2-digit", year: "numeric",
 });
-/* Bulan + tahun LIVE di bawah judul (prototipe slot-pc-agent.html,
+/* Bulan + tahun LIVE di bawah judul (prototipe pc-agent-detail-d370e040.html,
    "Desember 2026") — dari tanggal sekarang, berubah otomatis tiap
    ganti bulan, bukan hardcode. */
 const MONTH_LONG = new Intl.DateTimeFormat("id-ID", {
@@ -303,7 +303,7 @@ function renderTable() {
     return;
   }
 
-  /* Filter slot (cari nama + status), digabung (AND). Status memakai
+  /* Filter (cari nama + status), digabung (AND). Status memakai
      kunci pcStatusOf: "Mati" = off (Mati/terkunci); "Belum terdaftar"
      (not_enrolled) hanya tampil pada "Semua status". Pencarian:
      sebagian, tidak peka huruf besar/kecil, pada nama efektif atau ID. */
@@ -463,7 +463,7 @@ function startPolling() {
 
 $("btnRetry").addEventListener("click", () => { refresh(); });
 
-/* Slot "Filter PC": cari nama (input) + pilih status (select).
+/* Panel "Filter PC": cari nama (input) + pilih status (select).
    Hanya memfilter ulang tabel (renderTable); tidak mengambil ulang
    data dari server. */
 const searchPcEl = $("searchPc");

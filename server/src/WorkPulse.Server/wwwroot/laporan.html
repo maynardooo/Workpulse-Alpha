@@ -23,9 +23,9 @@
   seluruh admin aturan (inventaris aplikasi, aturan domain, aturan
   judul) — tidak ada UI di desain baru untuk mengkategorikan aplikasi.
   (Pilihan rentang, filter PC, ekspor CSV + cetak TIDAK lagi dihapus:
-  ditambahkan kembali lewat slot "Filter dan unduhan", lihat bawah.)
+  ditambahkan kembali lewat panel "Filter dan unduhan", lihat bawah.)
   Tanpa ApexCharts.
-  Slot "Filter dan unduhan" (prototipe slot-laporan.html, Ziko/Hoshino
+  Panel "Filter dan unduhan" (prototipe laporan-ringkasan-77b9691c.html, Ziko/Hoshino
   2026-12-28, "lanjut"): panel di bawah Daftar PC — pilih rentang
   (Bulan ini / 7 hari), cari PC, Unduh CSV, Cetak. Rentang mengubah
   seluruh laporan (KPI, mingguan, harian, Daftar PC); pembanding "7
@@ -92,11 +92,11 @@
           </table>
         </div>
       </div>
-      <!-- Slot "Filter dan unduhan" (prototipe slot-laporan.html): panel
+      <!-- Panel "Filter dan unduhan" (prototipe laporan-ringkasan-77b9691c.html): panel
            terakhir, urutan kontrol persis prototipe — pilih rentang,
            cari PC, Unduh CSV, Cetak. Tombol kapsul bara (.btn-ember);
            select/input gelap tema Banua Wuhu (.form, styles.css). -->
-      <div class="panel slot-panel">
+      <div class="panel filter-panel">
         <h2>Filter dan unduhan</h2>
         <p class="sub">Rentang tanggal, pilih PC, CSV dan cetak</p>
         <div class="form">
@@ -108,7 +108,7 @@
           <button id="btnCsv" class="btn btn-ember" type="button">Unduh CSV</button>
           <button id="btnPrint" class="btn btn-ember" type="button">Cetak</button>
         </div>
-        <p class="form-msg" id="slotMsg"></p>
+        <p class="form-msg" id="filterMsg"></p>
       </div>
     </div>
   </div>

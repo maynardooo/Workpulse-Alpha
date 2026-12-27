@@ -45,14 +45,14 @@ const els = {
   menuBtn: $("menuBtn"), backdrop: $("backdrop"), sidebar: $("sidebar"),
   kpiMonthScoreLabel: $("kpiMonthScoreLabel"),
   rangeSelect: $("rangeSelect"), searchPc: $("searchPc"),
-  btnCsv: $("btnCsv"), btnPrint: $("btnPrint"), slotMsg: $("slotMsg"),
+  btnCsv: $("btnCsv"), btnPrint: $("btnPrint"), filterMsg: $("filterMsg"),
 };
 
 let state = {
   rules: null, rulesAt: 0, clients: [], discovered: [], live: {},
   date: "", monthKey: "", rangeData: {}, prevRangeData: {},
   loading: false, pollFailed: false, lastOkAt: null,
-  /* Slot "Filter dan unduhan" (prototipe slot-laporan.html, Fase 2):
+  /* Panel "Filter dan unduhan" (prototipe laporan-ringkasan-77b9691c.html, Fase 2):
      range "month" (Bulan ini, bawaan) atau "7d" (7 hari); loadedRange =
      rentang yang datanya sedang dimuat (ganti rentang -> loadFull).
      search = teks filter nama PC pada tabel Daftar PC. */
@@ -485,7 +485,7 @@ function render() {
   }).join("");
 
   // --- Daftar PC (skor rentang ini + perubahan vs rentang pembanding).
-  /* Filter "Cari PC" (slot): hanya memengaruhi tabel Daftar PC
+  /* Filter "Cari PC": hanya memengaruhi tabel Daftar PC
      (pencocokan sebagian, tidak peka huruf besar/kecil, pada nama efektif
      atau ID klien); KPI + panel mingguan/harian tetap laporan seluruh PC.
      Kosong = tampil semua. */
@@ -518,7 +518,7 @@ function render() {
     : '<tr><td colspan="5"><div class="empty">Belum ada data ' + rangeName + '. PC akan muncul setelah agen pertama kali melapor.</div></td></tr>');
 }
 
-/* ---------- Slot "Filter dan unduhan" (prototipe slot-laporan.html) ----------
+/* ---------- Panel "Filter dan unduhan" (prototipe laporan-ringkasan-77b9691c.html) ----------
    Unduh CSV: dibuat di sisi klien dari interval rentang terpilih (semua
    PC), kolom SAMA seperti /admin/export.csv
    (client_id,start,end,dur_seconds,state,app,title) — TIDAK tercatat di
@@ -527,27 +527,27 @@ function render() {
    Cetak: catat dulu lewat POST /admin/record-print (audit "mencetak
    laporan", pola settings.js/detail-pc.js), window.print() HANYA bila
    pencatatan berhasil. */
-const SLOT_STATE_STR = ["boot_login_screen", "desktop_idle", "active_app", "locked", "sleep_hibernate", "shutdown"];
-function slotCsvCell(v) {
+const LAPORAN_STATE_STR = ["boot_login_screen", "desktop_idle", "active_app", "locked", "sleep_hibernate", "shutdown"];
+function laporanCsvCell(v) {
   const s = v === null || v === undefined ? "" : String(v);
   return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 }
-function slotStateStr(st) {
+function laporanStateStr(st) {
   const n = Number(st);
-  return Number.isInteger(n) && n >= 0 && n < SLOT_STATE_STR.length ? SLOT_STATE_STR[n] : String(st ?? "");
+  return Number.isInteger(n) && n >= 0 && n < LAPORAN_STATE_STR.length ? LAPORAN_STATE_STR[n] : String(st ?? "");
 }
 function downloadCsv() {
-  if (!els.slotMsg) return;
+  if (!els.filterMsg) return;
   const rows = intervalsFor(state.rangeData, rangeDays());
   if (!rows.length) {
-    els.slotMsg.textContent = "Tidak ada data untuk diunduh pada rentang ini.";
+    els.filterMsg.textContent = "Tidak ada data untuk diunduh pada rentang ini.";
     return;
   }
   const head = "client_id,start,end,dur_seconds,state,app,title";
   const lines = rows
     .slice()
     .sort((a, b) => String(a.start || "").localeCompare(String(b.start || "")) || String(a.client_id || "").localeCompare(String(b.client_id || "")))
-    .map((r) => [r.client_id, r.start, r.end, r.dur, slotStateStr(r.state), r.app, r.title].map(slotCsvCell).join(","));
+    .map((r) => [r.client_id, r.start, r.end, r.dur, laporanStateStr(r.state), r.app, r.title].map(laporanCsvCell).join(","));
   const blob = new Blob([[head].concat(lines).join("\r\n")], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -556,19 +556,19 @@ function downloadCsv() {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  els.slotMsg.textContent = "CSV diunduh (" + rows.length + " baris, " + (state.range === "7d" ? "7 hari terakhir" : "bulan ini") + ").";
+  els.filterMsg.textContent = "CSV diunduh (" + rows.length + " baris, " + (state.range === "7d" ? "7 hari terakhir" : "bulan ini") + ").";
 }
 async function printReport() {
-  if (!els.slotMsg) return;
-  els.slotMsg.textContent = "Mencatat pencetakan…";
+  if (!els.filterMsg) return;
+  els.filterMsg.textContent = "Mencatat pencetakan…";
   try {
     const r = await apiFetch("/admin/record-print", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
     if (!r.ok) throw new Error("/admin/record-print -> " + r.status);
   } catch (e) {
-    els.slotMsg.textContent = "Gagal mencatat pencetakan — laporan tidak dicetak.";
+    els.filterMsg.textContent = "Gagal mencatat pencetakan — laporan tidak dicetak.";
     return;
   }
-  els.slotMsg.textContent = "";
+  els.filterMsg.textContent = "";
   window.print();
 }
 if (els.rangeSelect) els.rangeSelect.addEventListener("change", () => {

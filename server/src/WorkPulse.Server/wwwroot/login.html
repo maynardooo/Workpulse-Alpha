@@ -39,7 +39,7 @@
   - "Ingat saya" / "Lupa kata sandi?" DITAMBAHKAN lagi (prototipe final
     login-be1b2bf9.html, 2026-12-28 — putaran lalu dihapus karena live
     tidak punya fitur itu; prototipe final menampilkannya lagi).
-    "Ingat saya" = mengingat NAMA PENGGUNA saja (disimpan di localStorage,
+    "Ingat nama pengguna" = mengingat NAMA PENGGUNA saja (disimpan di localStorage,
     bukan kata sandi/token — sesi sendiri sudah bertahan 7 hari via
     cookie HttpOnly, jadi tidak ada yang perlu diperpanjang); bila
     dicentang, nama pengguna terisi otomatis saat kembali. "Lupa kata
@@ -171,8 +171,8 @@ input:focus { outline: none; border-color: #5b7fff; box-shadow: 0 0 0 4px rgba(9
 .error { display: none; margin: 12px 0 0; font-size: 13px; color: #b3261e; }
 .error.show { display: block; }
 .note { color: #8b95c4; font-size: 12px; line-height: 18px; letter-spacing: -.006em; text-align: center; margin: 20px 0 0; }
-/* ---------- Ingat saya / Lupa kata sandi? (prototipe final
-   login-be1b2bf9.html) ---------- */
+/* ---------- Ingat nama pengguna / Lupa kata sandi? (prototipe final2
+   login-dfa3a4d9.html) ---------- */
 .ingat { display: flex; align-items: center; gap: 8px; font-size: 12px; line-height: 18px; letter-spacing: -.006em; color: #5a648f; margin: 0 0 20px; }
 .ingat-label { position: relative; display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .ingat-label input { position: absolute; opacity: 0; width: 18px; height: 18px; margin: 0; }
@@ -254,7 +254,7 @@ try {
           <button class="mata" type="button" id="toggle-password" aria-pressed="false">Lihat</button>
         </div>
         <div class="ingat">
-          <label class="ingat-label" for="remember"><input type="checkbox" id="remember" name="remember"><i aria-hidden="true"></i>Ingat saya</label>
+          <label class="ingat-label" for="remember"><input type="checkbox" id="remember" name="remember"><i aria-hidden="true"></i>Ingat nama pengguna</label>
           <button type="button" class="lupa" id="forgot-btn">Lupa kata sandi?</button>
         </div>
         <button class="btn" type="submit" id="submit-btn">Masuk</button>
@@ -280,7 +280,7 @@ toggle.addEventListener("click", function () {
   passwordInput.focus();
 });
 
-/* "Ingat saya" (prototipe final login-be1b2bf9.html): mengingat NAMA
+/* "Ingat nama pengguna" (prototipe final2 login-dfa3a4d9.html): mengingat NAMA
    PENGGUNA saja di localStorage ("wp-remember-username") — bukan kata
    sandi, bukan token sesi (token tidak pernah disimpan, lihat komentar
    submit di bawah). Sesi sendiri sudah bertahan 7 hari via cookie

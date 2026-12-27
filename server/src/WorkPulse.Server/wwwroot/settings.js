@@ -259,16 +259,13 @@ async function loadAll() {
     state.meta = meta;
     if (meta) {
       $("retentionDays").textContent = meta.activity_retention_days + " hari";
-      /* Revisi layout final (prototipe settings.html 21:27, 28 Des 2026):
-         tulisan "Ringkasan bulanan disimpan 12 bulan" DITAMPILKAN lagi
-         sesuai prototipe final — nilai dari GET /admin/settings-meta
-         (MonthlyRetentionMonths = 12, nilai kebijakan; BUKAN mekanisme
-         rollup). KONFLIK dengan Keputusan 4 (Ziko, 28 Des 2026) yang
-         meminta tulisan ini disembunyikan sampai rollup benar ada:
-         prototipe final (terbaru, disetujui Hoshino) menampilkan lagi
-         teksnya, jadi diterapkan persis prototipe dan ditandai untuk
-         konfirmasi Ziko — lihat Fase-7-Log.md. */
-      $("retentionMonths").textContent = meta.monthly_retention_months + " bulan";
+      /* Perbaikan final2 (prototipe settings-d7c11743.html, 28 Des 2026):
+         tulisan "Ringkasan bulanan disimpan 12 bulan" DISEMBUNYIKAN lagi
+         sesuai Keputusan 4 (Ziko, dikonfirmasi 28 Des 2026) — rollup
+         bulanan belum ada, jadi teksnya tidak ditampilkan; nilai
+         monthly_retention dari GET /admin/settings-meta tidak dipakai
+         di UI. Putaran lalu (42dd547) menampilkannya lagi sesuai
+         prototipe final; konflik itu kini diputuskan: sembunyikan. */
     }
     renderAll();
     hideBanner();

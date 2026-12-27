@@ -18,11 +18,11 @@
   Yang dihapus karena tidak ada tempatnya di prototipe (dilaporkan ke
   agen utama untuk diputuskan bersama Ziko — lihat Fase-7-Log.md):
   kolom Service/Data/Sistem/Catatan/Terakhir, dan catatan discovery.
-  (Filter TIDAK lagi dihapus: ditambahkan kembali lewat slot "Filter
+  (Filter TIDAK lagi dihapus: ditambahkan kembali lewat panel "Filter
   PC", lihat bawah — cari nama + pilih status, bukan filter lama
   Semua/Bermasalah/Perlu update.) Aplikasi terdepan + skor diambil
   dari timeline hari ini + /live, seperti Dashboard.
-  Slot "Filter PC" (prototipe slot-pc-agent.html, Ziko/Hoshino
+  Panel "Filter PC" (prototipe pc-agent-detail-d370e040.html, Ziko/Hoshino
   2026-12-28, "lanjut"): panel di atas Daftar PC. Judul bulan/tahun
   di bawah judul adalah tanggal LIVE (pc-agent.js, dari tanggal
   sekarang — berubah otomatis tiap ganti bulan, bukan hardcode).
@@ -66,12 +66,12 @@
         <div class="kpi"><p>Mati / terkunci</p><b id="kpiOff">—</b><span id="kpiOffSub">—</span></div>
         <div class="kpi"><p>Perlu pembaruan</p><b id="kpiUpdate">—</b><span id="kpiUpdateSub">—</span></div>
       </div>
-      <!-- Slot "Filter PC" (prototipe slot-pc-agent.html): panel di atas
+      <!-- Panel "Filter PC" (prototipe pc-agent-detail-d370e040.html): panel di atas
            Daftar PC, urutan kontrol persis prototipe — cari PC, pilih
            status. Select/input gelap tema Banua Wuhu (.form, styles.css).
            "Mati" = status Mati/terkunci; PC "Belum terdaftar" hanya
            tampil pada "Semua status" (prototipe tidak punya pilihan itu). -->
-      <div class="panel slot-panel">
+      <div class="panel filter-panel">
         <h2>Filter PC</h2>
         <p class="sub">Cari nama, status, dan versi agent</p>
         <div class="form">
