@@ -87,25 +87,29 @@ try {
         <div class="kpi"><p>PC mati / terkunci</p><b id="kpiOff">—</b><span id="kpiOffSub">—</span></div>
       </div>
       <div class="cols">
-        <div class="panel hourly-panel">
-          <div class="panel-head"><div><h2>Produktif per jam</h2><p class="sub" id="hourlySub">—</p></div></div>
-          <div class="bar-pct" id="hourlyPct"></div>
-          <div class="bars" id="hourlyBars" aria-hidden="true"></div>
-          <div class="bar-lab" id="hourlyHours"></div>
+        <div class="stack">
+          <div class="panel hourly-panel">
+            <div class="panel-head"><div><h2>Produktif per jam</h2><p class="sub" id="hourlySub">—</p></div></div>
+            <div class="bar-pct" id="hourlyPct"></div>
+            <div class="bars" id="hourlyBars" aria-hidden="true"></div>
+            <div class="bar-lab" id="hourlyHours"></div>
+          </div>
+          <div class="panel pc-panel">
+            <div class="panel-head"><div><h2>Daftar PC</h2><p class="sub" id="pcSub">—</p></div></div>
+            <div class="panel-scroll">
+              <table>
+                <thead><tr><th>PC</th><th>Status</th><th class="col-app">Aplikasi terdepan</th><th>Skor</th></tr></thead>
+                <tbody id="pcTableBody"><tr><td colspan="4"><div class="skeleton">Memuat…</div></td></tr></tbody>
+              </table>
+            </div>
+          </div>
         </div>
-        <div class="panel feed-panel">
-          <h2>Aktivitas terakhir</h2>
-          <p class="sub">Aktivitas terbaru dari seluruh PC</p>
-          <div class="panel-scroll" id="feedList"><div class="skeleton">Memuat…</div></div>
-        </div>
-      </div>
-      <div class="panel pc-panel">
-        <div class="panel-head"><div><h2>Daftar PC</h2><p class="sub" id="pcSub">—</p></div></div>
-        <div class="panel-scroll">
-          <table>
-            <thead><tr><th>PC</th><th>Status</th><th class="col-app">Aplikasi terdepan</th><th>Skor</th></tr></thead>
-            <tbody id="pcTableBody"><tr><td colspan="4"><div class="skeleton">Memuat…</div></td></tr></tbody>
-          </table>
+        <div class="stack">
+          <div class="panel feed-panel">
+            <h2>Aktivitas terakhir</h2>
+            <p class="sub">Aktivitas terbaru dari seluruh PC</p>
+            <div class="panel-scroll" id="feedList"><div class="skeleton">Memuat…</div></div>
+          </div>
         </div>
       </div>
     </div>
