@@ -321,7 +321,7 @@ function renderTable() {
   if (shown.length === 0) {
     const tr = el("tr");
     const td = el("td", "empty", "Tidak ada PC yang cocok dengan filter.");
-    td.colSpan = 5;
+    td.colSpan = 6;
     tr.appendChild(td);
     bodyEl.appendChild(tr);
     return;
@@ -378,6 +378,14 @@ function renderTable() {
 
     const sc = row.enrolled ? scoreOf(row.client_id) : null;
     tr.appendChild(el("td", "num", sc === null ? "—" : sc + "%"));
+
+    const delTd = el("td");
+    const delBtn = el("button", "btn-del", "Hapus koneksi");
+    delBtn.type = "button";
+    delBtn.setAttribute("data-client-id", row.client_id);
+    delBtn.setAttribute("data-pc-name", displayName(row));
+    delTd.appendChild(delBtn);
+    tr.appendChild(delTd);
 
     bodyEl.appendChild(tr);
   }
@@ -479,6 +487,11 @@ if (statusSelectEl) statusSelectEl.addEventListener("change", () => {
   statusFilter = ["all", "active", "idle", "off"].includes(statusSelectEl.value) ? statusSelectEl.value : "all";
   renderTable();
 });
+
+/* Hapus koneksi PC (Hoshino, 2026-12-28): tombol di tiap baris Daftar PC
+   + modal konfirmasi (hapus-pc.js); refresh daftar lewat refresh() sesudah
+   hapus berhasil. */
+if (window.WorkPulseHapusPc) window.WorkPulseHapusPc.init({ tableBodyId: "agentsBody", msgId: "paFormMsg", refresh: refresh });
 
 refresh();
 startPolling();

@@ -88,9 +88,10 @@
         <div class="panel-head"><div><h2>Daftar PC</h2><p class="sub" id="paSub">—</p></div></div>
         <div class="panel-scroll">
           <table>
-            <thead><tr><th>PC</th><th>Status</th><th class="col-app">Aplikasi terdepan</th><th class="col-agent">Agent</th><th>Skor</th></tr></thead>
-            <tbody id="agentsBody"><tr><td colspan="5"><div class="skeleton">Memuat…</div></td></tr></tbody>
+            <thead><tr><th>PC</th><th>Status</th><th class="col-app">Aplikasi terdepan</th><th class="col-agent">Agent</th><th>Skor</th><th>Aksi</th></tr></thead>
+            <tbody id="agentsBody"><tr><td colspan="6"><div class="skeleton">Memuat…</div></td></tr></tbody>
           </table>
+          <p class="form-msg" id="paFormMsg" role="status" hidden></p>
         </div>
       </div>
     </div>
@@ -103,7 +104,17 @@
   </nav>
 </section>
 <div class="backdrop" id="backdrop"></div>
+<dialog id="dlgHapus" aria-labelledby="dtlHapus">
+  <h2 id="dtlHapus">Hapus koneksi <span id="namaPc">PC</span>?</h2>
+  <p>Koneksi PC ini dihapus dari server. PC harus didaftarkan ulang untuk terhubung lagi. Riwayat aktivitas PC ini ikut terhapus.</p>
+  <label for="inpHapus">Ketik nama PC persis, huruf besar kecil berpengaruh</label>
+  <input id="inpHapus" autocomplete="off" placeholder="">
+  <p class="dlg-msg" id="dlgHapusMsg" role="alert" hidden></p>
+  <div class="actions"><button class="btn-cancel" id="batalHapus" type="button">Batal</button>
+  <button class="btn-danger" id="delHapus" type="button" disabled>Hapus koneksi</button></div>
+</dialog>
 <script src="/csrf.js"></script>
+<script src="/hapus-pc.js"></script>
 <script src="/category.js"></script>
 <script src="/pc-agent.js"></script>
 <script src="/panels.js"></script>

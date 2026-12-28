@@ -29,10 +29,16 @@ namespace WorkPulse.Server.Endpoints;
 ///   sekali), token lama langsung dicabut (M-O7).
 /// - POST /admin/tokens/revoke {client_id} — cabut token (M-O7).
 /// - POST /admin/tokens/reload — baca ulang tokens.json (WP-UPL-018).
+/// - POST /admin/clients/delete {clientId, name} — hapus koneksi/
+///   registrasi satu PC (Hoshino, 2026-12-28); name wajib sama persis
+///   dengan yang tampil di Daftar PC (case sensitive), kalau tidak 400;
+///   client tidak dikenal → 404. Menghapus token, alias, data aktivitas
+///   + JSONL, dan registrasi nama pairing; dicatat di audit_log.
 ///
 /// Semua galat validasi memakai kode WP-AUTH-011 (akun) / WP-UPL-019
-/// (token); kata sandi dan token TIDAK PERNAH masuk log maupun respons
-/// (kecuali token baru hasil rotasi, yang memang harus ditampilkan sekali).
+/// (token) / WP-CLT-001 (hapus PC); kata sandi dan token TIDAK PERNAH
+/// masuk log maupun respons (kecuali token baru hasil rotasi, yang memang
+/// harus ditampilkan sekali).
 /// </summary>
 public sealed class AdminEndpoints
 {
@@ -41,6 +47,7 @@ public sealed class AdminEndpoints
     private readonly SqliteStorage _sqlite;
     private readonly TokenStore _tokenStore;
     private readonly PairingNameStore _names;
+    private readonly JsonlStorage _jsonl;
     private readonly ILogger<AdminEndpoints> _logger;
 
     public AdminEndpoints(
@@ -49,6 +56,7 @@ public sealed class AdminEndpoints
         SqliteStorage sqlite,
         TokenStore tokenStore,
         PairingNameStore names,
+        JsonlStorage jsonl,
         ILogger<AdminEndpoints> logger)
     {
         _auth = auth ?? throw new ArgumentNullException(nameof(auth));
@@ -56,6 +64,7 @@ public sealed class AdminEndpoints
         _sqlite = sqlite ?? throw new ArgumentNullException(nameof(sqlite));
         _tokenStore = tokenStore ?? throw new ArgumentNullException(nameof(tokenStore));
         _names = names ?? throw new ArgumentNullException(nameof(names));
+        _jsonl = jsonl ?? throw new ArgumentNullException(nameof(jsonl));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
@@ -448,11 +457,141 @@ public sealed class AdminEndpoints
         return Results.Ok(new { ok = true, clients = count });
     }
 
+    // ================= Hapus koneksi PC (Hoshino, 2026-12-28) =================
+
+    /// <summary>
+    /// Hapus koneksi/registrasi satu PC — POST /admin/clients/delete
+    /// {clientId, name}. Name wajib sama persis dengan nama yang tampil di
+    /// Daftar PC (case sensitive, lihat EffectivePcName); tidak cocok → 400
+    /// dan TIDAK ADA yang dihapus. Client tidak dikenal → 404.
+    /// Bila lolos: token dicabut, alias + baris aktivitas + last_seen +
+    /// discovered + live_config + versi agent + JSONL + nama pairing
+    /// dihapus, lalu dicatat di audit_log. Tidak menyentuh akun admin,
+    /// app_rules, productivity_settings, audit_log, atau data PC lain.
+    /// Penghapusan tidak atomik antar-store (SQLite + berkas): token
+    /// dicabut dulu supaya PC langsung tidak bisa ingest lagi, audit
+    /// dicatat terakhir hanya bila semua langkah berhasil.
+    /// </summary>
+    public async Task<IResult> DeleteClientAsync(HttpRequest request, CancellationToken cancellationToken)
+    {
+        string? clientId;
+        string? name;
+        try
+        {
+            using var reader = new StreamReader(request.Body);
+            var body = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
+            using var doc = JsonDocument.Parse(body);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return BadClient("Body JSON harus berupa object.");
+            }
+
+            // clientId camelCase (spesifikasi) atau client_id snake_case
+            // (pola endpoint token) — keduanya diterima.
+            clientId = GetString(doc.RootElement, "clientId") ?? GetString(doc.RootElement, "client_id");
+            name = GetString(doc.RootElement, "name");
+        }
+        catch (JsonException)
+        {
+            return BadClient("Body JSON tidak valid.");
+        }
+
+        if (string.IsNullOrWhiteSpace(clientId))
+        {
+            return BadClient("Field 'clientId' wajib diisi.");
+        }
+        if (string.IsNullOrEmpty(name))
+        {
+            return BadClient("Field 'name' wajib diisi.");
+        }
+
+        if (!_sqlite.ClientExists(clientId))
+        {
+            return Results.Json(new { error = $"Client '{clientId}' tidak dikenal.", code = "WP-CLT-001" }, statusCode: 404);
+        }
+
+        var effectiveName = EffectivePcName(
+            clientId,
+            _sqlite.GetDisplayName(clientId),
+            _sqlite.GetDiscoveredHostname(clientId));
+        if (!string.Equals(name, effectiveName, StringComparison.Ordinal))
+        {
+            return BadClient("Nama PC tidak cocok. Ketik nama PC persis seperti yang tampil di Daftar PC.");
+        }
+
+        try
+        {
+            _tokenStore.Revoke(clientId);
+            _sqlite.DeleteDisplayName(clientId);
+            _sqlite.DeleteClientActivityLines(clientId);
+            _sqlite.DeleteClientLastSeen(clientId);
+            _sqlite.DeleteDiscoveredClient(clientId);
+            _sqlite.DeleteLiveConfig(clientId);
+            _sqlite.DeleteAgentVersion(clientId);
+            _jsonl.DeleteClientJsonl(clientId);
+            _names.UnregisterByClientId(clientId);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Token/pairing/JSONL gagal tulis — sebagian data mungkin sudah
+            // terhapus; jangan catat sebagai berhasil (WP-CLT-001).
+            _logger.LogError(ex, "Hapus PC '{ClientId}' gagal di tengah jalan", clientId);
+            return Results.Json(
+                new { error = "PC tidak bisa dihapus: penyimpanan server tidak bisa ditulis.", code = "WP-CLT-001" },
+                statusCode: 500);
+        }
+
+        var actor = AuditLog.Actor(_auth, request);
+        _sqlite.AddAuditEntry(actor, $"menghapus PC {effectiveName} ({clientId})");
+        _logger.LogInformation("PC '{Name}' ({ClientId}) dihapus oleh '{Actor}' (WP-CLT-001)", effectiveName, clientId, actor);
+        return Results.Ok(new { ok = true, client_id = clientId, name = effectiveName });
+    }
+
+    /// <summary>
+    /// Nama yang tampil di Daftar PC untuk client ini — SAMA dengan aturan
+    /// frontend (category.js displayNameOf, revisi layout 2026-12-28 butir 7):
+    /// alias (display_name, di-trim) bila ada; bila tidak, hostname discovery
+    /// bila ada dan bukan hostname sintetis (8 karakter pertama client_id);
+    /// bila tidak ada nama sama sekali, "PC belum bernama". Dipakai sebagai
+    /// pembanding konfirmasi hapus (case sensitive, tanpa normalisasi).
+    /// CATATAN: ini BUKAN aturan RenameEndpoints (yang masih memakai fallback
+    /// 8 karakter pertama client_id) — aturan itu mendahului revisi layout
+    /// dan belum diselaraskan; jangan pakai untuk pembanding hapus.
+    /// </summary>
+    internal static string EffectivePcName(string clientId, string? displayName, string? hostname)
+    {
+        if (!string.IsNullOrWhiteSpace(displayName))
+        {
+            return displayName.Trim();
+        }
+
+        if (!string.IsNullOrWhiteSpace(hostname)
+            && !IsSyntheticHostname(hostname, clientId))
+        {
+            return hostname;
+        }
+
+        return "PC belum bernama";
+    }
+
+    /// <summary>Hostname sintetis = 8 karakter pertama client_id (default
+    /// merge frontend saat PC belum ditemukan discovery) — bukan nama.</summary>
+    internal static bool IsSyntheticHostname(string hostname, string clientId)
+    {
+        return clientId.Length >= 8
+            && string.Equals(hostname, clientId[..8], StringComparison.Ordinal);
+    }
+
     // ================= Helper =================
 
     private static IResult BadAccount(string message)
     {
         return Results.Json(new { error = message, code = "WP-AUTH-011" }, statusCode: 400);
+    }
+
+    private static IResult BadClient(string message)
+    {
+        return Results.Json(new { error = message, code = "WP-CLT-001" }, statusCode: 400);
     }
 
     private static IResult BadToken(string message)

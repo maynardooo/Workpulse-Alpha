@@ -800,6 +800,70 @@ public sealed class SqliteStorage : IDisposable
         }
     }
 
+    // ================= Hapus satu PC (DELETE /admin/clients/delete) =================
+    // Semua tabel yang terkait satu client, kecuali audit_log, app_rules,
+    // productivity_settings, dan admin_accounts (tidak boleh disentuh).
+
+    /// <summary>Hapus semua baris activity_lines untuk satu client. Mengembalikan jumlah baris terhapus.</summary>
+    public int DeleteClientActivityLines(string clientId)
+    {
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "DELETE FROM activity_lines WHERE client_id = @client_id";
+            cmd.Parameters.AddWithValue("@client_id", clientId);
+            return cmd.ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>Hapus entri client_last_seen untuk satu client. True bila ada baris terhapus.</summary>
+    public bool DeleteClientLastSeen(string clientId)
+    {
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "DELETE FROM client_last_seen WHERE client_id = @client_id";
+            cmd.Parameters.AddWithValue("@client_id", clientId);
+            return cmd.ExecuteNonQuery() > 0;
+        }
+    }
+
+    /// <summary>Hapus entri discovered_clients untuk satu client. True bila ada baris terhapus.</summary>
+    public bool DeleteDiscoveredClient(string clientId)
+    {
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "DELETE FROM discovered_clients WHERE client_id = @client_id";
+            cmd.Parameters.AddWithValue("@client_id", clientId);
+            return cmd.ExecuteNonQuery() > 0;
+        }
+    }
+
+    /// <summary>Hapus entri live_config untuk satu client. True bila ada baris terhapus.</summary>
+    public bool DeleteLiveConfig(string clientId)
+    {
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "DELETE FROM live_config WHERE client_id = @client_id";
+            cmd.Parameters.AddWithValue("@client_id", clientId);
+            return cmd.ExecuteNonQuery() > 0;
+        }
+    }
+
+    /// <summary>Hapus entri client_agent_versions untuk satu client. True bila ada baris terhapus.</summary>
+    public bool DeleteAgentVersion(string clientId)
+    {
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "DELETE FROM client_agent_versions WHERE client_id = @client_id";
+            cmd.Parameters.AddWithValue("@client_id", clientId);
+            return cmd.ExecuteNonQuery() > 0;
+        }
+    }
+
     /// <summary>
     /// Apakah client ini dikenal server: ada di discovered_clients (pernah
     /// terlihat di LAN) ATAU di client_last_seen (pernah upload). Dipakai

@@ -73,6 +73,47 @@ public sealed class PairingNameStore
         _logger.LogInformation("Nama PC '{NamaPc}' terdaftar untuk client '{ClientId}'", pcName, clientId);
     }
 
+    /// <summary>
+    /// Hapus entri nama pairing (pcName → client_id) untuk client ini.
+    /// Dipakai saat PC dihapus (POST /admin/clients/delete) supaya nama
+    /// pairing lama tidak tertinggal dan PC dengan nama sama bisa pairing
+    /// ulang sebagai PC baru.
+    /// True bila ada entri yang terhapus; false bila client tidak ditemukan
+    /// di peta nama. Melempar IOException bila tulis file gagal.
+    /// </summary>
+    public bool UnregisterByClientId(string clientId)
+    {
+        if (string.IsNullOrWhiteSpace(clientId))
+            return false;
+
+        var clientIdStr = clientId;
+
+        lock (_writeLock)
+        {
+            if (!_names.ContainsValue(clientIdStr))
+                return false;
+
+            var names = new Dictionary<string, string>(_names, StringComparer.Ordinal);
+            var keysToRemove = names
+                .Where(kv => string.Equals(kv.Value, clientIdStr, StringComparison.Ordinal))
+                .Select(kv => kv.Key)
+                .ToList();
+            if (keysToRemove.Count == 0)
+                return false;
+
+            foreach (var key in keysToRemove)
+            {
+                names.Remove(key);
+            }
+
+            Save(names);
+            _names = names;
+        }
+
+        _logger.LogInformation("Nama pairing untuk client '{ClientId}' dihapus dari PairingNameStore", clientId);
+        return true;
+    }
+
     private void Save(Dictionary<string, string> names)
     {
         var dir = Path.GetDirectoryName(Path.GetFullPath(_filePath))!;

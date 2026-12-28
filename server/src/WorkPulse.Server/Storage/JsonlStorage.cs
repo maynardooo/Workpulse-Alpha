@@ -126,6 +126,47 @@ public sealed class JsonlStorage : IDisposable
     }
 
     /// <summary>
+    /// Hapus semua berkas JSONL aktivitas untuk satu klien (semua tanggal),
+    /// lalu hapus direktori klien bila sudah kosong. Tidak sentuh berkas
+    /// klien lain. Mengembalikan jumlah berkas yang terhapus.
+    /// Dipakai oleh endpoint hapus PC (tidak oleh retensi — retensi memakai
+    /// PruneOlderThanAsync yang selektif per baris).
+    /// </summary>
+    public int DeleteClientJsonl(string clientId)
+    {
+        var clientDir = Path.Combine(_dataRoot, clientId);
+        if (!Directory.Exists(clientDir))
+            return 0;
+
+        var filesDeleted = 0;
+        foreach (var path in Directory.GetFiles(clientDir, "activity_*.jsonl"))
+        {
+            try
+            {
+                File.Delete(path);
+                filesDeleted++;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _logger.LogWarning(ex, "Hapus JSONL klien gagal dilewati: {Path}", path);
+            }
+        }
+
+        try
+        {
+            // Hapus direktori bila masih ada dan kosong (tidak ada berkas lain).
+            if (Directory.Exists(clientDir) && Directory.GetFiles(clientDir).Length == 0)
+                Directory.Delete(clientDir);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "Hapus direktori klien gagal dilewati: {Dir}", clientDir);
+        }
+
+        return filesDeleted;
+    }
+
+    /// <summary>
     /// Retensi (M-O4, Fase 1.4): hapus baris JSONL yang `start`-nya lebih tua
     /// dari cutoff, dari SEMUA berkas activity_*.jsonl di semua client.
     /// Baris diputuskan satu per satu dari `start`-nya sendiri — TIDAK dari

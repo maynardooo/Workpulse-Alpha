@@ -1158,7 +1158,7 @@ body.page-dashboard .feed-panel{grid-column:2;grid-row:3/5;min-height:0;align-se
 body.page-dashboard .pc-panel{grid-column:1;grid-row:4}
 body.page-dashboard .feed-panel .panel-scroll{flex:1;min-height:0;overflow-y:auto}
 body.page-settings .cols{align-items:stretch}
-body.page-settings .cols>*{display:flex;flex-direction:column;gap:16px;min-height:0}
+body.page-settings .cols>*{display:flex;flex-direction:column;gap:16px;min-height:0;align-items:stretch}
 body.page-settings .cols>*> .panel:last-child{flex:1 1 auto;min-height:0}
 }
 /* ---------- akhir equal-height Ziko ---------- */
@@ -1197,3 +1197,69 @@ body.page-settings .cols>*> .panel:last-child{flex:1 1 auto;min-height:0}
 .logo-mini:hover { background: transparent; color: inherit; text-decoration: none; }
 .logo-mini:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 /* ---------- akhir logo link ---------- */
+/* Ziko frontend langsung: Settings kolom penuh, tepi bawah simetris */
+@media(min-width:901px){
+body.page-settings .cols{grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px;align-items:stretch}
+body.page-settings .stack{display:flex;flex-direction:column;gap:16px;min-width:0;min-height:0}
+body.page-settings .stack>.panel{width:100%;min-width:0}
+body.page-settings .stack>.panel:last-child{flex:1 1 auto;min-height:0}
+}
+
+/* ---------- hapus koneksi PC (Ziko, 2026-12-28) ---------- */
+/* Tombol di tiap baris Daftar PC + modal konfirmasi <dialog>.
+   Nilai dari prototipe hapus-koneksi-pc.html (radius/padding/ukuran/
+   focus-visible/reduced-motion); warna memakai token live Banua Wuhu
+   (sama persis dengan nilai prototipe). Font tidak ditambah di sini —
+   font live sudah Inter (font-paksa-inter.css). */
+.btn-del {
+  font: inherit;
+  cursor: pointer;
+  border-radius: 8px;
+  min-height: 40px;
+  padding: 0 16px;
+  white-space: nowrap;
+  background: transparent;
+  color: var(--ember);
+  border: 1px solid var(--ember);
+}
+.btn-del:hover { background: rgba(255, 122, 69, .12); }
+#dlgHapus {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid rgba(232, 236, 255, .16);
+  border-radius: 16px;
+  padding: 24px;
+  width: min(440px, calc(100vw - 32px));
+}
+#dlgHapus::backdrop { background: rgba(7, 11, 29, .72); }
+#dlgHapus h2 { margin: 0 0 8px; font-size: 20px; letter-spacing: -.02em; }
+#dlgHapus p { color: var(--ink-2); font-size: 14px; line-height: 1.5; margin: 0; }
+#dlgHapus label { display: block; font-size: 12px; color: var(--ink-3); margin: 16px 0 8px; }
+#dlgHapus input {
+  width: 100%;
+  min-height: 44px;
+  border-radius: 8px;
+  border: 1px solid rgba(232, 236, 255, .2);
+  background: var(--sea);
+  color: var(--ink);
+  padding: 0 12px;
+  font: inherit;
+}
+#dlgHapus .dlg-msg { color: var(--danger); font-size: 13px; margin: 12px 0 0; }
+#dlgHapus .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 24px; }
+#dlgHapus button {
+  font: inherit;
+  cursor: pointer;
+  border-radius: 8px;
+  min-height: 40px;
+  padding: 0 16px;
+}
+#dlgHapus .btn-cancel { background: transparent; color: var(--ink); border: 1px solid rgba(232, 236, 255, .2); }
+#dlgHapus .btn-danger { background: var(--ember); color: #070b1d; border: 0; font-weight: 600; }
+#dlgHapus .btn-danger:disabled { opacity: .4; cursor: not-allowed; }
+.btn-del:focus-visible, #dlgHapus button:focus-visible, #dlgHapus input:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+body.page-dashboard .form-msg, body.page-pc-agent .form-msg { font-size: 13px; margin: 8px 0 0; min-height: 18px; color: var(--ink-3); }
+@media (prefers-reduced-motion: reduce) {
+  .btn-del, #dlgHapus, #dlgHapus button, #dlgHapus input { transition: none !important; animation: none !important; }
+}
+/* ---------- akhir hapus koneksi PC ---------- */

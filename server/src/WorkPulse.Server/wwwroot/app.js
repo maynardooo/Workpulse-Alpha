@@ -402,8 +402,9 @@ function render() {
     return '<tr><td><a class="pc-link" href="/detail-pc.html?id=' + encodeURIComponent(c.client_id) + '"><b>' + esc(effName(c)) + "</b></a>" + nameSub + "</td>" +
       "<td>" + statusCell(s) + "</td>" +
       '<td class="col-app">' + esc(top) + "</td>" +
-      '<td class="num">' + (sc === null ? "—" : sc + "%") + "</td></tr>";
-  }).join("") : '<tr><td colspan="4"><div class="empty">Belum ada data hari ini. PC akan muncul setelah agen pertama kali melapor.</div></td></tr>';
+      '<td class="num">' + (sc === null ? "—" : sc + "%") + "</td>" +
+      '<td><button type="button" class="btn-del" data-client-id="' + esc(c.client_id) + '" data-pc-name="' + esc(effName(c)) + '">Hapus koneksi</button></td></tr>';
+  }).join("") : '<tr><td colspan="5"><div class="empty">Belum ada data hari ini. PC akan muncul setelah agen pertama kali melapor.</div></td></tr>';
 }
 
 /* ---------- drawer sidebar di HP + tombol Keluar ---------- */
@@ -424,6 +425,11 @@ const btnLogout = $("btnLogout");
 if (btnLogout && window.WorkPulseCsrf) btnLogout.addEventListener("click", () => window.WorkPulseCsrf.logout());
 
 els.btnRetry.addEventListener("click", () => { load(); });
+
+/* Hapus koneksi PC (Hoshino, 2026-12-28): tombol di tiap baris Daftar PC
+   + modal konfirmasi (hapus-pc.js); refresh daftar lewat load() sesudah
+   hapus berhasil. */
+if (window.WorkPulseHapusPc) window.WorkPulseHapusPc.init({ tableBodyId: "pcTableBody", msgId: "pcFormMsg", refresh: load });
 
 load();
 setInterval(() => {

@@ -421,6 +421,14 @@ public static class AppBuilder
         app.MapPost("/admin/tokens/reload", () =>
             app.Services.GetRequiredService<AdminEndpoints>().ReloadTokens());
 
+        // Hapus koneksi/registrasi satu PC (Hoshino, 2026-12-28): nama wajib
+        // sama persis dengan yang tampil di Daftar PC (case sensitive).
+        // Di balik middleware sesi admin + CSRF (AdminAuthMiddleware).
+        app.MapPost("/admin/clients/delete", async (
+            HttpRequest request,
+            AdminEndpoints endpoints,
+            CancellationToken ct) => await endpoints.DeleteClientAsync(request, ct));
+
         // Enrollment PC kode pairing 6 digit (slice 2): issue/list/current/
         // close di balik sesi admin + CSRF (middleware); verify publik
         // (dibebaskan di AdminAuthMiddleware, tanpa sesi admin).
