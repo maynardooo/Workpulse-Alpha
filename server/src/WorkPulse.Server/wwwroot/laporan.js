@@ -601,4 +601,7 @@ if (btnLogout && window.WorkPulseCsrf) btnLogout.addEventListener("click", () =>
 els.btnRetry.addEventListener("click", () => { load(); });
 
 load();
-setInterval(() => { load(); }, POLL_MS);
+setInterval(() => {
+  if (typeof window.wpPollVisible === "function" && !window.wpPollVisible()) return;
+  load();
+}, POLL_MS);

@@ -556,5 +556,11 @@ els.btnCsv.addEventListener("click", downloadCsv);
 els.btnPrint.addEventListener("click", doPrint);
 
 load();
-setInterval(() => { pollLight(); }, POLL_MS);
-setInterval(() => { if (state.clientId && state.pc) loadRange().catch(() => { /* banner sudah ditangani loadRange */ }); }, HISTORY_REFRESH_MS);
+setInterval(() => {
+  if (typeof window.wpPollVisible === "function" && !window.wpPollVisible()) return;
+  pollLight();
+}, POLL_MS);
+setInterval(() => {
+  if (typeof window.wpPollVisible === "function" && !window.wpPollVisible()) return;
+  if (state.clientId && state.pc) loadRange().catch(() => { /* banner sudah ditangani loadRange */ });
+}, HISTORY_REFRESH_MS);
