@@ -40,6 +40,7 @@ public sealed class AdminEndpoints
     private readonly AdminAccountService _accounts;
     private readonly SqliteStorage _sqlite;
     private readonly TokenStore _tokenStore;
+    private readonly PairingNameStore _names;
     private readonly ILogger<AdminEndpoints> _logger;
 
     public AdminEndpoints(
@@ -47,12 +48,14 @@ public sealed class AdminEndpoints
         AdminAccountService accounts,
         SqliteStorage sqlite,
         TokenStore tokenStore,
+        PairingNameStore names,
         ILogger<AdminEndpoints> logger)
     {
         _auth = auth ?? throw new ArgumentNullException(nameof(auth));
         _accounts = accounts ?? throw new ArgumentNullException(nameof(accounts));
         _sqlite = sqlite ?? throw new ArgumentNullException(nameof(sqlite));
         _tokenStore = tokenStore ?? throw new ArgumentNullException(nameof(tokenStore));
+        _names = names ?? throw new ArgumentNullException(nameof(names));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
@@ -316,7 +319,14 @@ public sealed class AdminEndpoints
 
     public IResult ListTokens()
     {
-        return Results.Ok(new { clients = _tokenStore.ListClientIds() });
+        // Nama PC terdaftar (pairing berhasil) — hanya yang client-nya
+        // masih terdaftar; nama yang tokennya sudah dicabut hilang dari
+        // daftar ini. Dipakai panel Settings untuk menampilkan nama dan
+        // mengusulkan nama PC berikutnya yang belum dipakai.
+        var names = _names.ListNames()
+            .Where(kv => _tokenStore.IsKnownClient(kv.Value))
+            .Select(kv => new { pc_name = kv.Key, client_id = kv.Value });
+        return Results.Ok(new { clients = _tokenStore.ListClientIds(), names });
     }
 
     public async Task<IResult> RotateTokenAsync(HttpRequest request, CancellationToken cancellationToken)

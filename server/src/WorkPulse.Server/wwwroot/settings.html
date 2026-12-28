@@ -50,6 +50,19 @@
   .panel-settings .app-name.expanded { white-space: normal; overflow-wrap: anywhere; }
 }
 </style>
+<style id="pairing-panel-ziko">
+/* Panel token enrollment — dari prototipe Ziko
+   token-enrollment-54fb9bed.html (28 Des 2026), diterapkan apa adanya;
+   warna memakai token live (bukan hex mentah). */
+#tokenCard .pair-label { font-size: 12px; color: var(--label); }
+#tokenCard .pair-input { width: 100%; height: 40px; margin: 8px 0 16px; border-radius: 12px; border: 1px solid rgba(232, 236, 255, .16); background: var(--sea); color: #fff; padding: 0 12px; }
+#tokenCard .pair-input:disabled { opacity: .6; }
+#tokenCard .pair-code { font-size: 48px; font-weight: 800; letter-spacing: .18em; text-align: center; padding: 16px; border: 1px solid rgba(232, 236, 255, .16); border-radius: 16px; }
+#tokenCard .pair-meta { text-align: center; color: var(--ink-2); }
+#tokenCard .pair-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }
+#tokenCard .pair-primary { width: 100%; height: 44px; border-radius: 999px; border: 0; font-weight: 700; background: var(--ember); color: #1c130a; margin-top: 16px; cursor: pointer; }
+#tokenCard .pair-ghost { height: 44px; border-radius: 999px; border: 0; font-weight: 700; background: transparent; color: var(--text); border: 1px solid rgba(232, 236, 255, .2); cursor: pointer; }
+</style>
 <!--
   Settings WorkPulse — tema Banua Wuhu, diterapkan dari prototipe
   settings-baru-2f93f3ef.html + settings-hp.html (Ziko, paket lengkap
@@ -149,16 +162,27 @@
           </table>
           <div class="settings-msg" id="dataMsg" role="status"></div>
           <!-- Token enrollment PC — PINDAH dari Dashboard ke sini
-               (keputusan Ziko/Hoshino 28 Des 2026). Markup + ID elemen
-               dipertahankan persis dari Dashboard supaya akun.js tetap
-               jalan tanpa perubahan (penjaga awalnya: #akunCard atau
-               #tokenCard). Panel ini scroll internal, jadi seksi ini
-               terjangkau dengan menggulir panel ke bawah. -->
+               (keputusan Ziko/Hoshino 28 Des 2026). Panel pairing 6 digit
+               dari prototipe Ziko token-enrollment-54fb9bed.html:
+               nama PC + kode besar + hitung mundur + tiga tombol.
+               Token panjang lama tidak lagi diterbitkan dari UI ini —
+               enrollment baru hanya lewat kode pairing; rotasi token
+               panjang tetap ada di daftar client terdaftar di bawah.
+               Panel ini scroll internal, jadi seksi ini terjangkau
+               dengan menggulir panel ke bawah. -->
           <section class="card akun-card" id="tokenCard">
             <div class="card-head">
-              <div><div class="card-title">Token enrollment PC</div><div class="card-sub">Rotasi menghasilkan token baru (token lama langsung tidak berlaku); token baru hanya ditampilkan sekali — salin sebelum menutup.</div></div>
+              <div><div class="card-title">Token enrollment PC</div><div class="card-sub">Tulis nama PC, terbitkan kode 6 digit, ketik di PC tujuan. Kode ganti tiap 30 detik, sesi berlaku 5 menit.</div></div>
             </div>
-            <button class="btn-export btn-primary" id="akunIssueToken" type="button">Terbitkan token PC baru</button>
+            <label class="pair-label" for="pairPcName">Nama PC</label>
+            <input class="pair-input" id="pairPcName" value="PC-01" autocomplete="off">
+            <div class="pair-code" id="pairCode" hidden>000 000</div>
+            <p class="pair-meta" id="pairMeta" hidden>Berlaku <span id="pairCountdown">00:30</span> lagi. Ketik kode ini di <span id="pairPcNameText">PC-01</span>.</p>
+            <button class="pair-primary" id="pairIssue" type="button">Terbitkan token baru</button>
+            <div class="pair-actions">
+              <button class="pair-ghost" id="pairRotate" type="button">Rotasi token</button>
+              <button class="pair-ghost" id="pairRevoke" type="button">Cabut</button>
+            </div>
             <div id="akunTokenList" class="akun-list"><div class="empty">Memuat…</div></div>
             <div class="akun-token" id="akunNewToken" hidden>
               <div class="akun-token-label">Token baru untuk <b id="akunNewTokenClient"></b>:</div>

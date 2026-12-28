@@ -504,6 +504,15 @@ public sealed class AdminAuthMiddleware
             return true;
         }
 
+        // POST /pairing/verify — kode pairing 6 digit dari PC (tanpa sesi
+        // admin); dilindungi batas 3 percobaan + sesi 5 menit + sekali
+        // pakai di PairingStore, dan semua percobaan dicatat di audit.
+        if (path.Equals("/pairing/verify", StringComparison.OrdinalIgnoreCase)
+            && HttpMethods.IsPost(method))
+        {
+            return true;
+        }
+
         // GET /client/updates/manifest + GET /client/updates/package/{version}
         // — auth Bearer (TokenStore), dipakai Service untuk update Agent
         // (Fase 3.3). Prefix /client/updates/ eksak: /client/updates (tanpa

@@ -90,6 +90,10 @@ public static class AppBuilder
         builder.Services.AddSingleton<AdminAccountService>(sp =>
             new AdminAccountService(sp.GetRequiredService<SqliteStorage>()));
         builder.Services.AddSingleton<AdminEndpoints>();
+        builder.Services.AddSingleton<PairingStore>();
+        builder.Services.AddSingleton<PairingNameStore>(sp =>
+            new PairingNameStore(Path.Combine(dataRoot, "pairing-names.json"), sp.GetService<ILogger<PairingNameStore>>()));
+        builder.Services.AddSingleton<PairingEndpoints>();
         builder.Services.AddSingleton<UpdateManifestStore>(sp =>
             new UpdateManifestStore(Path.Combine(dataRoot, "updates"), sp.GetService<ILogger<UpdateManifestStore>>()));
         builder.Services.AddSingleton<UpdateEndpoints>();
@@ -411,6 +415,30 @@ public static class AppBuilder
 
         app.MapPost("/admin/tokens/reload", () =>
             app.Services.GetRequiredService<AdminEndpoints>().ReloadTokens());
+
+        // Enrollment PC kode pairing 6 digit (slice 2): issue/list/current/
+        // close di balik sesi admin + CSRF (middleware); verify publik
+        // (dibebaskan di AdminAuthMiddleware, tanpa sesi admin).
+        app.MapPost("/admin/pairing/issue", async (
+            HttpRequest request,
+            PairingEndpoints endpoints,
+            CancellationToken ct) => await endpoints.IssuePairingAsync(request, ct));
+
+        app.MapGet("/admin/pairing", () =>
+            app.Services.GetRequiredService<PairingEndpoints>().ListPairing());
+
+        app.MapGet("/admin/pairing/{pcName}", (string pcName) =>
+            app.Services.GetRequiredService<PairingEndpoints>().GetCurrentPairing(pcName));
+
+        app.MapPost("/admin/pairing/close", async (
+            HttpRequest request,
+            PairingEndpoints endpoints,
+            CancellationToken ct) => await endpoints.ClosePairingAsync(request, ct));
+
+        app.MapPost("/pairing/verify", async (
+            HttpRequest request,
+            PairingEndpoints endpoints,
+            CancellationToken ct) => await endpoints.VerifyPairingAsync(request, ct));
 
         // Update Agent dari server (Fase 3.3): manifest + paket di balik
         // Bearer client (dibebaskan dari cookie admin oleh

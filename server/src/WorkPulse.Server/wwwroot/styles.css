@@ -985,7 +985,13 @@ body.page-dashboard .err-banner { position: absolute; top: 0; left: 0; right: 0;
    1366x768) jauh lebih sempit dari kartu Dashboard dulu (1640px):
    UUID client 36 karakter + tombol Rotasi/Cabut tidak muat satu baris.
    UUID boleh patah baris (min-width:0 + overflow-wrap) supaya tombol
-   tetap muat. Hanya untuk daftar token (akun.js tidak lagi merender
+   tetap muat. Label nama + id dibungkus satu .akun-id (satu flex item)
+   supaya nama pendek tidak terjepit jadi satu kolom huruf saat panel
+   sempit — yang boleh menyusut dan patah hanya isi labelnya.
+   Hanya untuk daftar token (akun.js tidak lagi merender
    .akun-row untuk daftar akun — itu tugas settings.js). */
 #tokenCard .akun-row { gap: 8px; }
 #tokenCard .akun-row b { min-width: 0; overflow-wrap: anywhere; }
+#tokenCard .akun-row .akun-id { min-width: 0; }
+#tokenCard .akun-row .akun-id b,
+#tokenCard .akun-row .akun-id .akun-meta { display: block; overflow-wrap: anywhere; }

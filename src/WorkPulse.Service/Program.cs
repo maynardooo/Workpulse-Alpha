@@ -16,7 +16,9 @@ using WorkPulse.Core.Privacy;
 using WorkPulse.Core.Storage;
 
 
-// Verb enrollment: WorkPulseService.exe enroll --server-url <url> --client-id <id> --token <token>
+// Verb enrollment (dua mode):
+//   WorkPulseService.exe enroll --server-url <url> --client-id <id> --token <token>
+//   WorkPulseService.exe enroll --server-url <url> --pc-name <nama> --code <6 digit>
 // (dijalankan admin sekali saat instalasi; menulis token DPAPI + mengaktifkan uploader)
 if (args.Length > 0 && string.Equals(args[0], "enroll", StringComparison.OrdinalIgnoreCase))
 {
@@ -173,15 +175,50 @@ static int RunEnroll(string[] args)
     var serverUrl = GetArg("--server-url");
     var clientId = GetArg("--client-id");
     var token = GetArg("--token");
+    var pcName = GetArg("--pc-name");
+    var code = GetArg("--code");
     var authDir = GetArg("--auth-dir") ?? @"C:\ProgramData\WorkPulse\Auth\";
     var appsettingsPath = GetArg("--appsettings")
         ?? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "appsettings.json");
+
+    // Mode kode pairing: tukar kode 6 digit dengan kredensial panjang.
+    if (!string.IsNullOrWhiteSpace(code))
+    {
+        if (string.IsNullOrWhiteSpace(serverUrl)
+            || string.IsNullOrWhiteSpace(pcName))
+        {
+            Console.WriteLine("Penggunaan: WorkPulseService.exe enroll --server-url <url> --pc-name <nama> --code <6 digit> [--auth-dir <dir>] [--appsettings <path>]");
+            return 1;
+        }
+
+        if (!OperatingSystem.IsWindows())
+        {
+            Console.WriteLine("Enrollment butuh DPAPI (Windows saja).");
+            return 2;
+        }
+
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+            var hasil = PairingEnrollment.EnrollWithCodeAsync(
+                serverUrl, pcName, code, authDir, appsettingsPath,
+                new DpapiTokenProtector(), http).GetAwaiter().GetResult();
+            Console.WriteLine($"PC {pcName} ter-enroll (client {hasil.ClientId:D}). Restart Service untuk mengaktifkan uploader.");
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Enrollment gagal: {ex.GetType().Name}: {ex.Message}");
+            return 1;
+        }
+    }
 
     if (string.IsNullOrWhiteSpace(serverUrl)
         || string.IsNullOrWhiteSpace(clientId)
         || string.IsNullOrWhiteSpace(token))
     {
         Console.WriteLine("Penggunaan: WorkPulseService.exe enroll --server-url <url> --client-id <id> --token <token> [--auth-dir <dir>] [--appsettings <path>]");
+        Console.WriteLine("   atau: WorkPulseService.exe enroll --server-url <url> --pc-name <nama> --code <6 digit> [--auth-dir <dir>] [--appsettings <path>]");
         return 1;
     }
 
