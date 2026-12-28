@@ -894,7 +894,9 @@ main,.main{height:100dvh;min-height:0;overflow:hidden}
    contoh-animasi-berurutan.html): panel masuk .55s cubic-bezier(.16,1,.3,1)
    dari opacity 0 + translateY(22px), jeda 70ms antar panel menurut urutan DOM
    (--i, maks 6), hanya saat ganti menu / muat pertama, hormati reduced-motion.
-   Menggantikan slotIn .32s/10px serempak.
+   Menggantikan slotIn .32s/10px serempak. Panel di bawah layar beranimasi
+   saat terlihat (IntersectionObserver, lihat blok scroll-halaman). Panel di bawah layar beranimasi
+   saat terlihat (IntersectionObserver, lihat blok scroll-halaman).
    ADAPTASI ke live (bukan improvisasi visual):
    - `.panel .scroll` prototipe dipetakan ke `.panel .panel-scroll`
      (kelas live; .panel-scroll sudah ada di styles.css:238).
@@ -913,9 +915,10 @@ main,.main{height:100dvh;min-height:0;overflow:hidden}
 @media (min-width: 901px) {
   .panel .scroll,.panel .panel-scroll,.panel table,.panel ul{overflow-y:auto;min-height:0}
 }
-.panel-in{animation:panelIn .55s cubic-bezier(.16,1,.3,1) both;animation-delay:calc(var(--i,0)*70ms)}
+.js .panel,.js .card,.js .kpi{opacity:0}
+.js .panel.panel-in,.js .card.panel-in,.js .kpi.panel-in{animation:panelIn .55s cubic-bezier(.16,1,.3,1) both;animation-delay:calc(var(--i,0)*70ms)}
 @keyframes panelIn{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:none}}
-@media(prefers-reduced-motion:reduce){.panel-in{animation:none}}
+@media(prefers-reduced-motion:reduce){.js .panel,.js .card,.js .kpi{opacity:1}.js .panel.panel-in,.js .card.panel-in,.js .kpi.panel-in{animation:none}}
 
 /* ---------- HP: kembalikan scroll (adaptasi live, SETELAH perbaikan-ziko) ----------
    perbaikan-ziko di atas memberi `main,.main{height:100dvh;overflow:hidden}`
@@ -1028,3 +1031,38 @@ body.page-dashboard .err-banner { position: absolute; top: 0; left: 0; right: 0;
 #tokenCard .akun-row .akun-id { min-width: 0; }
 #tokenCard .akun-row .akun-id b,
 #tokenCard .akun-row .akun-id .akun-meta { display: block; overflow-wrap: anywhere; }
+
+/* ---------- scroll-halaman (Hoshino, contoh-scroll-halaman.html, 2026-12-28) ----------
+   Menggantikan halaman terkunci satu layar (docScrollH 1080 TIDAK berlaku lagi):
+   halaman BOLEH scroll, sidebar diam (sticky 100dvh), panel mengikuti isi dengan
+   batas atas (bukan direntangkan 1fr). Target 1920x1080 ~1,2 layar (scroll 200-300px
+   ke panel terbawah; lebih panjang dari itu, kecilkan panelnya).
+   ADAPTASI ke live (bukan improvisasi visual):
+   - Shell live .dash adalah position:fixed + .main overflow-y:auto (scroll di dalam
+     .main); contoh memakai .shell grid + body scroll. Di sini .dash jadi static,
+     .main overflow visible, body yang scroll.
+   - Sidebar live .side adalah kartu (border+radius); dipertahankan, ditambah
+     sticky + 100dvh sesuai instruksi ("sidebar tetap diam (sticky, 100dvh)").
+   - .kpi/.chart/.list contoh dipetakan: .kpi langsung; grafik = .hourly-panel +
+     .chart-panel (laporan, ditambah ke markup); daftar = .pc-panel/.feed-panel/
+     .history-panel; form Settings + .filter-panel mengikuti isi (tanpa batas).
+   - Scrollbar: aturan webkit contoh persis; scrollbar-width/color standar di html
+     adalah padanan Firefox (Zen) dengan warna yang sama.
+   - HP (<=900px) TIDAK disentuh: blok ini hanya >=901px; drawer + body-scroll HP
+     tetap seperti sebelumnya. Blok ini PALING AKHIR supaya menang atas
+     perbaikan-ziko + kunci 100dvh. */
+@media (min-width: 901px) {
+  html { scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: #2a3568 #0b1026; }
+  html, body { height: auto; overflow: visible; }
+  body::-webkit-scrollbar { width: 10px; }
+  body::-webkit-scrollbar-thumb { background: #2a3568; border-radius: 99px; border: 2px solid #0b1026; }
+  .dash { position: static; height: auto; max-height: none; overflow: visible; align-items: start; }
+  .main { height: auto; overflow: visible; }
+  .side { position: sticky; top: 0; height: 100dvh; }
+  .dash-view { height: auto; }
+  body.page-dashboard .dash-view { grid-template-rows: auto auto auto auto; }
+  .cols { flex: none; grid-template-rows: auto; align-items: start; }
+  .kpi { min-height: 112px; }
+  .hourly-panel, .chart-panel { max-height: 340px; }
+  .pc-panel, .feed-panel, .history-panel { max-height: 420px; }
+}
