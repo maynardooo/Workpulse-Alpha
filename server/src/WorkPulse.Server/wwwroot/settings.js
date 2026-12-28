@@ -150,12 +150,22 @@ function formatWhen(iso) {
 }
 
 /* ---------- render ---------- */
+/* Pencarian aturan (contoh-settings-ringkas Hoshino): menyaring baris
+   menurut nama aplikasi/situs; renderRules() menghormatinya setiap kali
+   dirender ulang, jadi filter tetap saat data dimuat ulang. */
+function ruleQuery() {
+  const el = $("ruleSearch");
+  return el ? el.value.trim().toLowerCase() : "";
+}
 function renderRules() {
-  const rows = allRules();
-  const unruled = uncategorizedApps();
+  const q = ruleQuery();
+  const rows = allRules().filter((r) => !q || r.pattern.toLowerCase().includes(q));
+  const unruled = uncategorizedApps().filter((a) => !q || (a.app || "").toLowerCase().includes(q));
   const body = $("rulesBody");
   if (!rows.length && !unruled.length) {
-    body.innerHTML = '<tr><td colspan="3"><div class="empty">Belum ada aturan maupun aplikasi tercatat.</div></td></tr>';
+    body.innerHTML = q
+      ? '<tr><td colspan="3"><div class="empty">Tidak ada aturan yang cocok dengan pencarian.</div></td></tr>'
+      : '<tr><td colspan="3"><div class="empty">Belum ada aturan maupun aplikasi tercatat.</div></td></tr>';
     return;
   }
   let html = "";
@@ -522,5 +532,7 @@ if (btnLogout && window.WorkPulseCsrf) btnLogout.addEventListener("click", () =>
 $("btnRetry").addEventListener("click", () => { loadAll(); });
 $("btnDownloadCsv").addEventListener("click", downloadCsv);
 $("btnPrint").addEventListener("click", printReport);
+const ruleSearch = $("ruleSearch");
+if (ruleSearch) ruleSearch.addEventListener("input", () => { renderRules(); });
 
 loadAll();

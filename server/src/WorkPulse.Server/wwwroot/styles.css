@@ -1066,3 +1066,32 @@ body.page-dashboard .err-banner { position: absolute; top: 0; left: 0; right: 0;
   .hourly-panel, .chart-panel { max-height: 340px; }
   .pc-panel, .feed-panel, .history-panel { max-height: 420px; }
 }
+
+/* ---------- settings-ringkas (Hoshino, contoh-settings-ringkas.html, 2026-12-28) ----------
+   Angka dari live (Piko, 1920x1080): Aturan 1684, Akun+Data 909, Token 458,
+   Belum diatur 586, Catatan 939; docScrollH 2743 -> target ~1250-1350.
+   Pola contoh, terapkan persis: Aturan height 620 (daftar flex:1 scroll di
+   dalam, kepala + pencarian + form Tambah tetap terlihat); Akun+Data
+   max-height 480 scroll di dalam; Token max-height 320 scroll di dalam
+   (kode + tombol Terbitkan di atas daftar; normal tombol berakhir ~261px);
+   Belum diatur + Catatan height 300 (daftar flex:1 scroll di dalam).
+   ADAPTASI ke live (bukan improvisasi visual):
+   - #tokenCard pindah keluar dari panel Akun ke .stack kolom kanan, urutan
+     pertama (sesuai contoh); kalau tetap di dalam panel Akun yang dibatasi
+     480px, kartu jatuh di bawah lipatan panel dan Terbitkan tidak terlihat.
+   - Gap .stack 16px mengikuti ritme live (.cols/.dash-view 16px), bukan
+     12px contoh. .panel-scroll sudah flex:1 + overflow auto (styles.css),
+     jadi tidak diulang di sini.
+   - Dashboard: .hourly-panel height 340px (= batas maks) supaya .bars
+     (flex:1, batang persen) mengisi tinggi panel; rata bawah sudah
+     align-items:flex-end. Hanya desktop >=901px; HP tidak disentuh. */
+body.page-settings .settings-rules .search { display: flex; gap: 8px; margin-bottom: 10px; }
+body.page-settings .settings-rules .search input { flex: 1; min-width: 0; height: 44px; border-radius: 12px; border: 1px solid rgba(232, 236, 255, .16); background: var(--sea); color: #fff; padding: 0 14px; font: inherit; }
+@media (min-width: 901px) {
+  body.page-settings .settings-rules { height: 620px; }
+  body.page-settings .stack { display: grid; gap: 16px; align-items: start; min-width: 0; }
+  body.page-settings #tokenCard { max-height: 320px; overflow-y: auto; margin-top: 0; }
+  body.page-settings .panel-settings--scroll { max-height: 480px; overflow-y: auto; }
+  body.page-settings .settings-capped { height: 300px; }
+  body.page-dashboard .hourly-panel { height: 340px; }
+}
