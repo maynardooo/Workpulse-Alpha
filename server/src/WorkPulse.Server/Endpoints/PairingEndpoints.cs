@@ -21,7 +21,9 @@ namespace WorkPulse.Server.Endpoints;
 /// - POST /pairing/verify {pc_name, code} — PUBLIK (tanpa sesi admin;
 ///   dibebaskan di AdminAuthMiddleware): PC tujuan menukar kode dengan
 ///   kredensial panjang. Dilindungi batas 3 percobaan + sesi 5 menit +
-///   sekali pakai di PairingStore; semua percobaan dicatat di audit.
+///   sekali pakai di PairingStore, DITAMBAH batas 5 kode salah per IP per
+///   15 menit (M-1, PairingVerifyRateLimiter — meniru pembatas login);
+///   semua percobaan dicatat di audit.
 ///
 /// Semua galat memakai kode WP-PAIR-001. Nilai kode TIDAK PERNAH masuk log,
 /// audit, maupun respons — kecuali kode saat ini di GET current dan respons
@@ -34,6 +36,7 @@ public sealed class PairingEndpoints
     private readonly PairingNameStore _names;
     private readonly SqliteStorage _sqlite;
     private readonly AdminAuthService _auth;
+    private readonly PairingVerifyRateLimiter _limiter;
     private readonly ILogger<PairingEndpoints> _logger;
 
     public PairingEndpoints(
@@ -42,6 +45,7 @@ public sealed class PairingEndpoints
         PairingNameStore names,
         SqliteStorage sqlite,
         AdminAuthService auth,
+        PairingVerifyRateLimiter limiter,
         ILogger<PairingEndpoints> logger)
     {
         _pairing = pairing ?? throw new ArgumentNullException(nameof(pairing));
@@ -49,6 +53,7 @@ public sealed class PairingEndpoints
         _names = names ?? throw new ArgumentNullException(nameof(names));
         _sqlite = sqlite ?? throw new ArgumentNullException(nameof(sqlite));
         _auth = auth ?? throw new ArgumentNullException(nameof(auth));
+        _limiter = limiter ?? throw new ArgumentNullException(nameof(limiter));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
@@ -156,6 +161,20 @@ public sealed class PairingEndpoints
 
     public async Task<IResult> VerifyPairingAsync(HttpRequest request, CancellationToken cancellationToken)
     {
+        // M-1: kunci per IP dicek SEBELUM body dibaca — banjir dari IP yang
+        // sudah terkunci ditolak 429 tanpa memakan percobaan sesi.
+        var ip = request.HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        if (_limiter.IsLocked(ip))
+        {
+            var retryAfter = _limiter.LockedRetryAfterSeconds(ip);
+            request.HttpContext.Response.Headers.RetryAfter = retryAfter.ToString();
+            _logger.LogWarning(
+                "Verify pairing ditolak (IP terkunci) dari {Ip} (WP-AUTH-009)", ip);
+            return Results.Json(
+                new { error = "Terlalu banyak percobaan kode pairing yang salah. Coba lagi sebentar lagi.", code = "WP-AUTH-009" },
+                statusCode: 429);
+        }
+
         string? pcName;
         string? code;
         try
@@ -213,9 +232,15 @@ public sealed class PairingEndpoints
 
                 _sqlite.AddAuditEntry("pairing", $"PC {pcName} berhasil pairing (client {clientId:D})");
                 _logger.LogInformation("Pairing PC '{NamaPc}' berhasil (WP-PAIR-001)", pcName);
+                // Verify berhasil — hapus hitungan gagal IP ini (seperti login).
+                _limiter.ResetFailures(ip);
                 return Results.Ok(new { client_id = clientId.ToString("D"), token });
             }
             case PairingStore.StatusVerifikasi.KodeSalah:
+                // Satu-satunya hasil yang dihitung ke batas per IP (M-1):
+                // menebak kode pada sesi aktif. TidakDitemukan/Kadaluwarsa
+                // tidak bisa menebak apa pun.
+                _limiter.RecordFailure(ip);
                 _sqlite.AddAuditEntry("pairing", $"percobaan pairing PC {pcName} gagal (kode salah)");
                 return BadPairing("Kode salah.", reason: "wrong_code");
             case PairingStore.StatusVerifikasi.Kadaluwarsa:

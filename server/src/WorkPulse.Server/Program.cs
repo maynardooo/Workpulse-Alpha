@@ -91,6 +91,8 @@ public static class AppBuilder
             new AdminAccountService(sp.GetRequiredService<SqliteStorage>()));
         builder.Services.AddSingleton<AdminEndpoints>();
         builder.Services.AddSingleton<PairingStore>();
+        builder.Services.AddSingleton<PairingVerifyRateLimiter>();
+        builder.Services.AddSingleton<PairingVerifyRateLimiter>();
         builder.Services.AddSingleton<PairingNameStore>(sp =>
             new PairingNameStore(Path.Combine(dataRoot, "pairing-names.json"), sp.GetService<ILogger<PairingNameStore>>()));
         builder.Services.AddSingleton<PairingEndpoints>();
