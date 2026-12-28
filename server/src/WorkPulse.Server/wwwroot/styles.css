@@ -188,6 +188,21 @@ body.page-laporan .kontur, body.page-pc-agent .kontur { opacity: .3; transform: 
 .side a:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .side a.on { background: var(--surface); color: var(--ink); border-color: var(--line); font-weight: 600; }
 .side a.disabled { opacity: .45; cursor: not-allowed; pointer-events: none; }
+/* Logo jadi link ke /: kembalikan tampilan seperti .side .logo (tanpa latar/padding/link navigasi). Fokus keyboard tetap terlihat. */
+.side a.logo {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -.03em;
+  text-transform: uppercase;
+  padding: 0 12px;
+  border-radius: 0;
+  border: 1px solid transparent;
+  display: block;
+  color: inherit;
+  background: transparent;
+}
+.side a.logo:hover { background: transparent; color: inherit; }
+.side a.logo:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .side button {
   background: none;
   border: none;
