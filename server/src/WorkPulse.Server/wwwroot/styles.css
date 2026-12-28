@@ -1072,10 +1072,10 @@ body.page-dashboard .err-banner { position: absolute; top: 0; left: 0; right: 0;
    Belum diatur 586, Catatan 939; docScrollH 2743 -> target ~1250-1350.
    Pola contoh, terapkan persis: Aturan height 620 (daftar flex:1 scroll di
    dalam, kepala + pencarian + form Tambah tetap terlihat); Akun+Data
-   max-height 480 scroll di dalam; Token max-height 340 scroll di dalam
-   (naik dari 320: Rotasi/Cabut berakhir 333px, terpotong di 320 — inspeksi
-   Ziko 28 Des, tombol harus utuh tanpa scroll dalam; kode + tombol Terbitkan
-   di atas daftar, normal tombol berakhir ~261px);
+   max-height 480 scroll di dalam; Token max-height 320 scroll di dalam
+   (Rotasi/Cabut berakhir 333px, terpotong 13px di 320 — inspeksi Ziko 28 Des:
+   kode + 3 tombol sticky di bawah panel, hanya daftar PC yang scroll;
+   panel tetap 320, docScrollH tetap ~1187);
    Belum diatur + Catatan height 300 (daftar flex:1 scroll di dalam).
    ADAPTASI ke live (bukan improvisasi visual):
    - #tokenCard pindah keluar dari panel Akun ke .stack kolom kanan, urutan
@@ -1092,7 +1092,14 @@ body.page-settings .settings-rules .search input { flex: 1; min-width: 0; height
 @media (min-width: 901px) {
   body.page-settings .settings-rules { height: 620px; }
   body.page-settings .stack { display: grid; gap: 16px; align-items: start; min-width: 0; }
-  body.page-settings #tokenCard { max-height: 340px; overflow-y: auto; margin-top: 0; }
+  body.page-settings #tokenCard { max-height: 320px; overflow-y: auto; margin-top: 0; }
+  /* Kode + Terbitkan/Rotasi/Cabut sticky di bawah panel (klarifikasi Ziko
+     28 Des ~16:49): hanya daftar PC yang scroll di dalam kartu; grup ini
+     menempel di bawah panel saat daftar digulir (latar --card + border atas
+     supaya daftar tidak tembus). Padding bawah daftar 128px supaya baris
+     terakhir bisa digulir sampai di atas grup sticky (~120px tanpa sesi). */
+  body.page-settings #tokenCard .pair-sticky { position: sticky; bottom: 0; flex: none; background: var(--card); border-top: 1px solid var(--hairline); z-index: 1; }
+  body.page-settings #tokenCard #akunTokenList { padding-bottom: 128px; }
   body.page-settings .panel-settings--scroll { max-height: 480px; overflow-y: auto; }
   body.page-settings .settings-capped { height: 300px; }
   body.page-dashboard .hourly-panel { height: 340px; }

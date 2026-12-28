@@ -152,12 +152,14 @@
             </div>
             <label class="pair-label" for="pairPcName">Nama PC</label>
             <input class="pair-input" id="pairPcName" value="PC-01" autocomplete="off">
-            <div class="pair-code" id="pairCode" hidden>000 000</div>
-            <p class="pair-meta" id="pairMeta" hidden>Berlaku <span id="pairCountdown">00:30</span> lagi. Ketik kode ini di <span id="pairPcNameText">PC-01</span>.</p>
-            <button class="pair-primary" id="pairIssue" type="button">Terbitkan token baru</button>
-            <div class="pair-actions">
-              <button class="pair-ghost" id="pairRotate" type="button">Rotasi token</button>
-              <button class="pair-ghost" id="pairRevoke" type="button">Cabut</button>
+            <div class="pair-sticky">
+              <div class="pair-code" id="pairCode" hidden>000 000</div>
+              <p class="pair-meta" id="pairMeta" hidden>Berlaku <span id="pairCountdown">00:30</span> lagi. Ketik kode ini di <span id="pairPcNameText">PC-01</span>.</p>
+              <button class="pair-primary" id="pairIssue" type="button">Terbitkan token baru</button>
+              <div class="pair-actions">
+                <button class="pair-ghost" id="pairRotate" type="button">Rotasi token</button>
+                <button class="pair-ghost" id="pairRevoke" type="button">Cabut</button>
+              </div>
             </div>
             <div id="akunTokenList" class="akun-list"><div class="empty">Memuat…</div></div>
             <div class="akun-token" id="akunNewToken" hidden>
