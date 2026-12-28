@@ -179,7 +179,7 @@ body.page-laporan .kontur, body.page-pc-agent .kontur { opacity: .3; transform: 
   color: var(--ink-2);
   text-decoration: none;
   padding: 10px 12px;
-  border-radius: var(--radius-control);
+  border-radius: 4px;
   border: 1px solid transparent;
   display: block;
   font-size: 14px;
@@ -194,7 +194,7 @@ body.page-laporan .kontur, body.page-pc-agent .kontur { opacity: .3; transform: 
   color: var(--ink-2);
   text-align: left;
   padding: 10px 12px;
-  border-radius: var(--radius-control);
+  border-radius: 4px;
   cursor: pointer;
   font: inherit;
   font-size: 14px;
@@ -256,6 +256,9 @@ body.page-laporan .kontur, body.page-pc-agent .kontur { opacity: .3; transform: 
 .btn:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .btn[disabled] { opacity: .5; cursor: not-allowed; }
 .btn-sm { padding: 6px 12px; font-size: 12px; }
+/* Aturan nested radius Hoshino 2026-12-28: outer = inner + padding. Panel 16px /
+   padding 24px -> tombol di dalam panel 0-8px; kapsul (999px) hanya di luar panel. */
+.panel .btn { border-radius: 8px; }
 
 /* ---------- status (bentuk berbeda + kata) ---------- */
 .dot { width: 10px; height: 10px; flex: none; display: inline-block; }
@@ -335,7 +338,7 @@ tr[hidden] { display: none; }
   background: var(--danger-soft);
   border: 1px solid rgba(255, 157, 148, .4);
   color: var(--ink);
-  border-radius: var(--radius-control);
+  border-radius: 8px;
   padding: 12px 16px;
   margin-bottom: 16px;
   font-size: 14px;
@@ -504,7 +507,7 @@ body.leaving .mobile-topbar { animation: vt-fade-out .45s ease both; }
 .panel-settings .form select {
   height: 40px; font: inherit; font-size: 14px;
   background: rgba(232, 236, 255, .06);
-  border: 1px solid var(--hairline); border-radius: 12px;
+  border: 1px solid var(--hairline); border-radius: 8px;
   color: var(--ink); padding: 0 12px; min-width: 0;
 }
 .panel-settings .form input { flex: 1; }
@@ -526,7 +529,7 @@ body.leaving .mobile-topbar { animation: vt-fade-out .45s ease both; }
 .settings-hint {
   font-size: 13px; color: var(--ink-2);
   background: rgba(91, 127, 255, .12); border: 1px solid rgba(91, 127, 255, .35);
-  border-radius: var(--radius-control); padding: 10px 12px; margin-bottom: 12px;
+  border-radius: 8px; padding: 10px 12px; margin-bottom: 12px;
 }
 .settings-small { color: var(--ink-3); }
 /* Tombol kapsul bara (prototipe .btn): .btn live + ember + tinggi 40px. */
@@ -654,7 +657,7 @@ a, button, input, select { min-height: 40px; }
   }
   .bottomnav a {
     flex: 1; text-align: center; color: var(--ink-3); text-decoration: none;
-    font-size: 12px; font-weight: 600; padding: 12px 4px; border-radius: 12px;
+    font-size: 12px; font-weight: 600; padding: 12px 4px; border-radius: 8px;
     min-height: 48px; display: flex; align-items: center; justify-content: center;
   }
   .bottomnav a.on { background: var(--surface); color: var(--ink); }
@@ -774,7 +777,8 @@ body.page-detail .history-panel { flex: 1; min-height: 160px; }
 .filter-panel { flex: none; }
 body.page-detail .form, body.page-laporan .form, body.page-pc-agent .form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 body.page-detail .form input, body.page-laporan .form input, body.page-pc-agent .form input,
-body.page-detail .form select, body.page-laporan .form select, body.page-pc-agent .form select { height: 40px; font: inherit; font-size: 14px; background: rgba(232, 236, 255, .06); border: 1px solid var(--hairline); border-radius: 12px; color: var(--ink); padding: 0 12px; }
+body.page-detail .form select { height: 40px; font: inherit; font-size: 14px; background: rgba(232, 236, 255, .06); border: 1px solid var(--hairline); border-radius: 12px; color: var(--ink); padding: 0 12px; }
+body.page-laporan .form select, body.page-pc-agent .form select { height: 40px; font: inherit; font-size: 14px; background: rgba(232, 236, 255, .06); border: 1px solid var(--hairline); border-radius: 8px; color: var(--ink); padding: 0 12px; }
 body.page-detail .form select, body.page-laporan .form select, body.page-pc-agent .form select { background-color: rgba(22, 29, 66, .9); appearance: none; -webkit-appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23ff7a45' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; padding-right: 36px; color-scheme: dark; }
 body.page-detail .form select option, body.page-laporan .form select option, body.page-pc-agent .form select option { background: #161d42; color: #e8ecff; }
 body.page-detail .form select option:checked, body.page-laporan .form select option:checked, body.page-pc-agent .form select option:checked { background: #ff7a45; color: #2a1005; }
@@ -910,8 +914,8 @@ main,.main{height:100dvh;min-height:0;overflow:hidden}
      (self-contained, <style> sendiri). */
 .panel,.card{min-height:0;overflow:hidden;display:flex;flex-direction:column}
 #tokenCard,.token-card{display:flex;flex-direction:column;gap:12px}
-#tokenCard code,.token-value{display:block;width:100%;padding:12px;border:1px solid rgba(232,236,255,.16);border-radius:12px;word-break:break-all;line-height:1.5}
-.token-actions{display:grid;grid-template-columns:1fr 1fr;gap:12px}.token-actions button{height:40px;border-radius:999px}
+#tokenCard code,.token-value{display:block;width:100%;padding:12px;border:1px solid rgba(232,236,255,.16);border-radius:8px;word-break:break-all;line-height:1.5}
+.token-actions{display:grid;grid-template-columns:1fr 1fr;gap:12px}.token-actions button{height:40px;border-radius:8px}
 @media (min-width: 901px) {
   .panel .scroll,.panel .panel-scroll,.panel table,.panel ul{overflow-y:auto;min-height:0}
 }
@@ -1094,7 +1098,7 @@ body.page-settings .settings-rules .search { display: flex; gap: 8px; margin-bot
    menyisakan ~196px di bawah Aturan). Aturan dasar (bukan >=901px) supaya
    gap 16px di dalam stack tetap ada di HP, tempat .cols sudah 1 kolom. */
 body.page-settings .stack { display: grid; gap: 16px; align-items: start; min-width: 0; }
-body.page-settings .settings-rules .search input { flex: 1; min-width: 0; height: 44px; border-radius: 12px; border: 1px solid rgba(232, 236, 255, .16); background: var(--sea); color: #fff; padding: 0 14px; font: inherit; }
+body.page-settings .settings-rules .search input { flex: 1; min-width: 0; height: 44px; border-radius: 8px; border: 1px solid rgba(232, 236, 255, .16); background: var(--sea); color: #fff; padding: 0 14px; font: inherit; }
 @media (min-width: 901px) {
   body.page-settings .settings-rules { height: 620px; }
   body.page-settings #tokenCard { max-height: 320px; overflow-y: auto; margin-top: 0; }
