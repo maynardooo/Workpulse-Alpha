@@ -528,13 +528,30 @@ function render() {
    laporan", pola settings.js/detail-pc.js), window.print() HANYA bila
    pencatatan berhasil. */
 const LAPORAN_STATE_STR = ["boot_login_screen", "desktop_idle", "active_app", "locked", "sleep_hibernate", "shutdown"];
+function neutralizeFormula(v) {
+  const s = String(v ?? "");
+  const t = s.replace(/^[ \t]+/, "");
+  if (t.length === 0) return s;
+  const c = t[0];
+  if (c === "=" || c === "+" || c === "-" || c === "@" || c === "|" || c === "\t" || c === "\r")
+    return "'" + s;
+  return s;
+}
 function laporanCsvCell(v) {
-  const s = v === null || v === undefined ? "" : String(v);
+  const s = neutralizeFormula(v === null || v === undefined ? "" : String(v));
   return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 }
 function laporanStateStr(st) {
   const n = Number(st);
   return Number.isInteger(n) && n >= 0 && n < LAPORAN_STATE_STR.length ? LAPORAN_STATE_STR[n] : String(st ?? "");
+}
+async function recordCsv(kind, name) {
+  try {
+    const r = await apiFetch("/admin/record-csv", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: kind, name: name || "" }) });
+    if (!r.ok) throw new Error("/admin/record-csv -> " + r.status);
+  } catch (e) {
+    els.filterMsg.textContent = "Pencatatan unduhan CSV gagal (data tetap diunduh): " + e.message;
+  }
 }
 function downloadCsv() {
   if (!els.filterMsg) return;
@@ -552,11 +569,13 @@ function downloadCsv() {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = "workpulse-laporan-" + (state.range === "7d" ? "7-hari" : "bulan-ini") + "-" + wibDate() + ".csv";
+  const jenis = state.range === "7d" ? "7 hari terakhir" : "bulan ini";
+  void recordCsv("laporan", jenis);
   document.body.appendChild(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  els.filterMsg.textContent = "CSV diunduh (" + rows.length + " baris, " + (state.range === "7d" ? "7 hari terakhir" : "bulan ini") + ").";
+  els.filterMsg.textContent = "CSV diunduh (" + rows.length + " baris, " + jenis + ").";
 }
 async function printReport() {
   if (!els.filterMsg) return;

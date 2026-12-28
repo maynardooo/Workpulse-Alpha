@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using WorkPulse.Server.Models;
 using WorkPulse.Server.Storage;
+using WorkPulse.Server.Endpoints;
 using Xunit;
 
 namespace WorkPulse.Server.Tests;
@@ -322,5 +323,93 @@ public class SettingsTests : IClassFixture<TestFixture>
             (await anon.PostAsJsonAsync("/admin/record-print", new { })).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized,
             (await anon.PostAsJsonAsync("/admin/accounts/delete", new { username = "x" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await anon.PostAsJsonAsync("/admin/record-csv", new { })).StatusCode);
+    }
+
+    // ---- Unit tes NeutralizeFormula / CsvField (internal, InternalsVisibleTo) ----
+
+    [Fact]
+    public void CsvField_FormulaChars_AreNeutralized()
+    {
+        var tab = char.ConvertFromUtf32(9);
+        var cr = char.ConvertFromUtf32(13);
+        Assert.Equal("'=SUM(A1:A10)", SettingsEndpoints.CsvField("=SUM(A1:A10)"));
+        Assert.Equal("'+100", SettingsEndpoints.CsvField("+100"));
+        Assert.Equal("'-5", SettingsEndpoints.CsvField("-5"));
+        Assert.Equal("'@1", SettingsEndpoints.CsvField("@1"));
+        Assert.Equal("'|cmd", SettingsEndpoints.CsvField("|cmd"));
+        Assert.Equal("'" + tab + "=SUM(A1:A10)", SettingsEndpoints.CsvField(tab + "=SUM(A1:A10)"));
+        Assert.Equal("\"" + "'" + cr + "=SUM(A1:A10)" + "\"", SettingsEndpoints.CsvField(cr + "=SUM(A1:A10)"));
+    }
+
+    [Fact]
+    public void CsvField_LeadingSpaces_HideFormulaThenNeutralize()
+    {
+        // Spasi di awal bisa disembunyikan karakter formula — setelah trim
+        // spasi/tab, karakter formula di depan tetap ditutup.
+        Assert.Equal("'  =SUM(A1:A10)", SettingsEndpoints.CsvField("  =SUM(A1:A10)"));
+        Assert.Equal("'   +100", SettingsEndpoints.CsvField("   +100"));
+        // Spasi tanpa karakter formula di depan tetap normal.
+        Assert.Equal("  biasa", SettingsEndpoints.CsvField("  biasa"));
+    }
+
+    [Fact]
+    public void CsvField_NormalValues_Unchanged()
+    {
+        Assert.Equal("Laporan.xlsx", SettingsEndpoints.CsvField("Laporan.xlsx"));
+        Assert.Equal("PC-01", SettingsEndpoints.CsvField("PC-01"));
+        Assert.Equal("", SettingsEndpoints.CsvField(""));
+    }
+
+    [Fact]
+    public void CsvField_CommaQuoteNewline_StillQuoted()
+    {
+        Assert.Equal("\"a,b\"", SettingsEndpoints.CsvField("a,b"));
+        Assert.Equal("\"a\"\"b\"", SettingsEndpoints.CsvField("a\"b"));
+        Assert.Equal("\"a\nb\"", SettingsEndpoints.CsvField("a\nb"));
+    }
+
+    [Fact]
+    public void CsvField_FormulaWithComma_QuotedAfterNeutralize()
+    {
+        // Nilai diawali = dan mengandung koma → diberi awalan ' lalu dikutip.
+        var r = SettingsEndpoints.CsvField("=SUM(A1:A10),extra");
+        Assert.StartsWith("\"'=", r);
+    }
+
+    [Fact]
+    public async Task RecordCsv_IsAudited()
+    {
+        using var admin = await AdminClientAsync();
+        var resp = await admin.PostAsJsonAsync("/admin/record-csv",
+            new { type = "laporan", name = "7 hari terakhir" });
+        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+
+        var entries = await AuditEntriesAsync(admin);
+        Assert.Contains(entries, e => e.Action == "mengunduh CSV laporan (7 hari terakhir)");
+    }
+
+    [Fact]
+    public async Task ExportCsv_TitleFormula_IsNeutralized()
+    {
+        var clientId = $"pc-uji-formula-{Guid.NewGuid():N}";
+        var line = new ActivityLine
+        {
+            Start = DateTimeOffset.Parse("2026-12-28T08:00:00.0000000+07:00"),
+            End = DateTimeOffset.Parse("2026-12-28T08:05:00.0000000+07:00"),
+            Dur = 300,
+            State = ComputerState.ActiveApp,
+            App = "excel.exe",
+            Title = "=SUM(A1:A10)",
+        };
+        Assert.True(_fixture.SqliteStorage.InsertLine(clientId, line));
+
+        using var admin = await AdminClientAsync();
+        var resp = await admin.GetAsync("/admin/export.csv");
+        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+        var csv = await resp.Content.ReadAsStringAsync();
+        // Nilai judul diawali ' (netralisasi), tidak dieksekusi sebagai formula.
+        Assert.Contains("'=SUM(A1:A10)", csv);
     }
 }

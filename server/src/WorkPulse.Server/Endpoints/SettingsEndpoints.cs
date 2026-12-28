@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using WorkPulse.Server.Auth;
 using WorkPulse.Server.Services;
 using WorkPulse.Server.Storage;
@@ -45,6 +46,7 @@ internal static class AuditLog
 /// - GET /admin/settings-meta — nilai retensi untuk panel Data.
 /// - GET /admin/export.csv — unduh CSV aktivitas (dicatat di audit).
 /// - POST /admin/record-print — catat "mencetak laporan" (dicatat di audit).
+/// - POST /admin/record-csv — catat unduhan CSV laporan/detail PC (dicatat di audit).
 /// </summary>
 public sealed class SettingsEndpoints
 {
@@ -132,8 +134,54 @@ public sealed class SettingsEndpoints
         return Results.Ok(new { ok = true });
     }
 
-    private static string CsvField(string value)
+    /// <summary>
+    /// Catat unduhan CSV dari klien (Laporan / Detail PC) ke audit, dengan
+    /// jenis dan nama yang disebutkan pesannya. Butuh sesi admin + CSRF.
+    /// Tidak membatalkan unduhan di klien — klien tetap unduh meski catatan
+    /// gagal, hanya ditampilkan pesan gagal (data milik admin yang meminta).
+    /// </summary>
+    public async Task<IResult> RecordCsv(HttpRequest request)
     {
+        using var reader = new StreamReader(request.Body, leaveOpen: true);
+        var body = await reader.ReadToEndAsync();
+        string? type = null;
+        string? name = null;
+        if (body.Length > 0)
+        {
+            using var doc = JsonDocument.Parse(body);
+            var root = doc.RootElement;
+            if (root.TryGetProperty("type", out var t)) type = t.GetString();
+            if (root.TryGetProperty("name", out var n)) name = n.GetString();
+        }
+        var actor = AuditLog.Actor(_auth, request);
+        var csvType = type ?? "csv";
+        var label = string.IsNullOrEmpty(name)
+            ? csvType
+            : $"{csvType} ({name})";
+        _sqlite.AddAuditEntry(actor, "mengunduh CSV " + label);
+        return Results.Ok(new { ok = true });
+    }
+
+    /// <summary>
+    /// Penetralisasi formula CSV (OWASP CSV Injection). Setelah trim spasi/
+    /// tab di awal (sembunyikan karakter formula), bila nilai diawali
+    /// =, +, -, @, |, tab, atau \r → awali nilai asli dengan kutip tunggal
+    /// ' (isi nilai tidak dipotong/diubah selain awalan ini).
+    /// </summary>
+    internal static string NeutralizeFormula(string value)
+    {
+        if (string.IsNullOrEmpty(value)) return value;
+        var s = value.TrimStart(' ', '\t');
+        if (s.Length == 0) return value;
+        var c = s[0];
+        if (c == '=' || c == '+' || c == '-' || c == '@' || c == '|' || c == '\t' || c == '\r')
+            return "'" + value;
+        return value;
+    }
+
+    internal static string CsvField(string value)
+    {
+        value = NeutralizeFormula(value);
         if (value.Contains(',') || value.Contains('"') || value.Contains('\n') || value.Contains('\r'))
         {
             return "\"" + value.Replace("\"", "\"\"") + "\"";

@@ -397,6 +397,9 @@ public static class AppBuilder
         app.MapPost("/admin/record-print", (HttpRequest request) =>
             app.Services.GetRequiredService<SettingsEndpoints>().RecordPrint(request));
 
+        app.MapPost("/admin/record-csv", (HttpRequest request) =>
+            app.Services.GetRequiredService<SettingsEndpoints>().RecordCsv(request));
+
         app.MapGet("/admin/tokens", () =>
             app.Services.GetRequiredService<AdminEndpoints>().ListTokens());
 
