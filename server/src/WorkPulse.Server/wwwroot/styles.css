@@ -237,6 +237,12 @@ body.page-laporan .kontur, body.page-pc-agent .kontur { opacity: .3; transform: 
 .feed-panel { min-height: 120px; }
 .panel-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--ink-3) transparent; }
 
+/* Dua kolom independen (masonry): .stack mengalir menurun dengan gap 16px
+   di dalam kolom, aturan dasar (bukan hanya >=901px) supaya gap tetap ada
+   di HP tempat .cols sudah 1 kolom. Pola sama dengan Settings (commit
+   51fb5a9). */
+.stack { display: grid; gap: 16px; align-items: start; min-width: 0; }
+
 /* ---------- tombol ---------- */
 .btn {
   font: inherit;
