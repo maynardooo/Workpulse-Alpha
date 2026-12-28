@@ -878,36 +878,42 @@ html,body{scrollbar-width:none} ::-webkit-scrollbar{width:0;height:0}
    di-scope ke Settings di putaran lalu. */
 body.page-settings .cols { flex: 1 1 auto !important; min-height: 0 !important; }
 
-/* ---------- perbaikan-ziko (prototipe final2 Ziko/Hoshino 2026-12-28) ----------
-   Blok <style id="perbaikan-ziko"> disalin VERBATIM dari delapan HTML
-   final2 (dashboard / login-dfa3a4d9 / laporan-52190735 / pc-agent-1058b6c4 /
-   settings-d7c11743 / detail-pc-e3ae0d1d / laporan-ringkasan-77b9691c /
-   pc-agent-detail-d370e040 — isinya IDENTIK di kedelapan berkas,
-   md5 21f3c4208c3c).
-   Isi: (1) html,body 100dvh + overflow hidden (satu layar, tanpa scroll
-   halaman); (2) main/.main 100dvh + overflow hidden; (3) .panel
-   min-height:0 (panel boleh menyusut — Daftar PC tidak terpotong) +
-   .scroll/table scroll internal; (4) padding panel/KPI 16px di viewport
-   pendek (max-height:900px — panel jam tidak kosong besar);
-   (5) footer static di max-width:1400px (footer login 1366).
-   CATATAN (deviasi yang didokumentasikan, bukan improvisasi visual):
-   - Aturan `footer,.footer` TIDAK cocok dengan markup mana pun (login
-     memakai <div class="kaki">; di prototipe sendiri pun tidak ada
-     <footer>/.footer) — sama seperti .story/.brand/.source/.palette di
-     final-fix. Footer login 1366 sudah terlihat penuh sebelum putaran
-     ini (diukur CDP 28 Des 2026: .kaki bottom 730 < 768; yang meluap
-     10px hanya padding bawah .kiri yang tak terlihat); overflow:hidden
-     di blok ini membuat docScrollH terbaca 768.
-   - dashboard.html final2 ternyata BYTE-IDENTIK dengan login-dfa3a4d9.html
-     (md5 249a9f10ce4f) — berisi markup login, bukan dashboard. Tidak ada
-     markup dashboard baru; perbaikan Dashboard putaran ini hanya dari
-     blok ini (stylesheet bersama). Dilaporkan ke agen utama/Ziko.
-   Blok ini PALING AKHIR supaya menang atas aturan sebelumnya. */
-html,body{height:100dvh;overflow:hidden}
-main,.main{height:100dvh;min-height:0;overflow:hidden}
-.panel{min-height:0}.scroll,table{overflow-y:auto}
-@media(max-height:900px){.panel{padding:16px}.kpi{padding:16px}}
-@media(max-width:1400px){footer,.footer{position:static;margin-top:16px}}
+/* ---------- perbaikan-inspect Ziko (2026-12-28) ----------
+   Rekonsiliasi:
+   - Butir 1 font (Inter tanpa fallback): TIDAK diterapkan. Live sudah
+     memakai font-paksa-inter.css dengan fallback sans-serif; instruksi
+     Hoshino "tanpa fallback ... kecuali Inter gagal muat" berarti fallback
+     adalah bagian dari instruksi. Menghapus fallback akan menimpa aturan
+     live (sama-sama !important, di akhir berkas).
+   - Butir 2 + A logo: markup <a> sudah menang, handler JS klik redundan.
+     cursor:pointer + focus-visible diterapkan karena tidak mengubah tampilan
+     logo live (logo <a> sudah punya focus-visible; cursor pointer pada link
+     adalah normal).
+   - Butir 3 tiling (.cols align-items:stretch + hourly/feed height:100%):
+     DITANGGUHKAN - perlu pengukuran di server anon (butir 3 diuji terpisah,
+     lihat INSPECT.md). Tidak diterapkan mentah di sini karena di struktur
+     .stack hourly height:100% berpotensi menutup Daftar PC.
+   - Butir 4-9 diterapkan apa adanya.
+*/
+/* Butir 2 logo: cursor pointer + focus-visible (tidak mengubah tampilan live) */
+.side .logo,.logo-mini{cursor:pointer}
+.side .logo:focus-visible,.logo-mini:focus-visible{outline:2px solid var(--blue,#5b7fff);outline-offset:2px}
+/* Butir 4: chart kosong - persen menempel bawah */
+.hourly-panel .bar-pct{margin-top:auto}
+/* Butir 5: sembunyikan scrollbar panel total */
+.panel-scroll{scrollbar-width:none}
+.panel-scroll::-webkit-scrollbar{width:0;height:0}
+/* Butir 6: filter kontrol di atas (Laporan/PC-Agent: selektor spesifik agar menang atas aturan flex-end baris 799) */
+body.page-laporan .filter-panel .form, body.page-pc-agent .filter-panel .form{justify-content:flex-start}
+/* Butir 7: settings panel background + timestamp nowrap */
+body.page-settings .panel{background:var(--surface,#161d42)}
+body.page-settings .panel li,body.page-settings .panel td{white-space:nowrap}
+/* Butir 8: detail titik status jarak teks */
+.status-line{gap:8px}
+.dot{margin-right:8px}
+/* Butir 9: reduced motion */
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* ---------- akhir perbaikan-inspect Ziko ---------- */
 
 /* ---------- panel-scroll-token + panelIn-berurutan (prototipe Ziko 2026-12-28) ----------
    Dua blok <style> baru dari lima prototipe revisi (dashboard-b376de74 /

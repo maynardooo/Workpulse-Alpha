@@ -458,7 +458,10 @@ function onPollError(message) {
 
 function startPolling() {
   if (pollTimer !== null) return;
-  pollTimer = setInterval(() => { refresh(); }, POLL_MS);
+  pollTimer = setInterval(() => {
+    if (typeof window.wpPollVisible === "function" && !window.wpPollVisible()) return;
+    refresh();
+  }, POLL_MS);
 }
 
 $("btnRetry").addEventListener("click", () => { refresh(); });
