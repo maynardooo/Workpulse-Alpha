@@ -884,6 +884,36 @@ main,.main{height:100dvh;min-height:0;overflow:hidden}
 @media(max-height:900px){.panel{padding:16px}.kpi{padding:16px}}
 @media(max-width:1400px){footer,.footer{position:static;margin-top:16px}}
 
+/* ---------- panel-scroll-token + slot-transition (prototipe Ziko 2026-12-28) ----------
+   Dua blok <style> baru dari lima prototipe revisi (dashboard-b376de74 /
+   laporan-3ef6af9c / pc-agent-6bfdcccb / settings-ccc7e3ed /
+   token-enrollment-2d049e7c — isinya IDENTIK di kelima berkas):
+   (1) panel-scroll-token: tiap panel jadi kolom flex supaya isi yang
+   tidak muat scroll di dalam panelnya (bukan halaman); #tokenCard jadi
+   kolom flex. (2) slot-transition: panel masuk .32s ease dari opacity 0
+   + translateY(10px) tiap ganti menu, hormati reduced-motion.
+   ADAPTASI ke live (bukan improvisasi visual):
+   - `.panel .scroll` prototipe dipetakan ke `.panel .panel-scroll`
+     (kelas live; .panel-scroll sudah ada di styles.css:238).
+   - translateY 10px dari contoh-animasi-transisi.html (disetujui Hoshino,
+     "terapkan persis") — prototipe memakai 8px.
+   - `.kpi` ditambahkan ke animasi sebagai padanan kartu KPI prototipe
+     (.card); .panel sudah flex di styles.css:220.
+   - Baris scroll di-scope ke >=901px supaya tidak menimpa
+     `.panel-scroll{overflow:visible}` HP (<=900px).
+   - Login TIDAK tersentuh: login.html tidak memuat styles.css
+     (self-contained, <style> sendiri). */
+.panel,.card{min-height:0;overflow:hidden;display:flex;flex-direction:column}
+#tokenCard,.token-card{display:flex;flex-direction:column;gap:12px}
+#tokenCard code,.token-value{display:block;width:100%;padding:12px;border:1px solid rgba(232,236,255,.16);border-radius:12px;word-break:break-all;line-height:1.5}
+.token-actions{display:grid;grid-template-columns:1fr 1fr;gap:12px}.token-actions button{height:40px;border-radius:999px}
+@media (min-width: 901px) {
+  .panel .scroll,.panel .panel-scroll,.panel table,.panel ul{overflow-y:auto;min-height:0}
+}
+.panel,.card,.kpi{animation:slotIn .32s ease both}
+@keyframes slotIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.panel,.card,.kpi{animation:none}}
+
 /* ---------- HP: kembalikan scroll (adaptasi live, SETELAH perbaikan-ziko) ----------
    perbaikan-ziko di atas memberi `main,.main{height:100dvh;overflow:hidden}`
    + `html,body{overflow:hidden}` tanpa media query — benar untuk desktop
