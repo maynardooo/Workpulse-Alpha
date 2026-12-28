@@ -1088,10 +1088,15 @@ body.page-dashboard .err-banner { position: absolute; top: 0; left: 0; right: 0;
      (flex:1, batang persen) mengisi tinggi panel; rata bawah sudah
      align-items:flex-end. Hanya desktop >=901px; HP tidak disentuh. */
 body.page-settings .settings-rules .search { display: flex; gap: 8px; margin-bottom: 10px; }
+/* Dua kolom independen (masonry Hoshino 28 Des): satu .cols berisi dua
+   .stack — kiri Aturan+Belum diatur, kanan token+Akun+Catatan — supaya tiap
+   kolom mengalir sendiri dan panel naik mengisi celah (baris grid lama
+   menyisakan ~196px di bawah Aturan). Aturan dasar (bukan >=901px) supaya
+   gap 16px di dalam stack tetap ada di HP, tempat .cols sudah 1 kolom. */
+body.page-settings .stack { display: grid; gap: 16px; align-items: start; min-width: 0; }
 body.page-settings .settings-rules .search input { flex: 1; min-width: 0; height: 44px; border-radius: 12px; border: 1px solid rgba(232, 236, 255, .16); background: var(--sea); color: #fff; padding: 0 14px; font: inherit; }
 @media (min-width: 901px) {
   body.page-settings .settings-rules { height: 620px; }
-  body.page-settings .stack { display: grid; gap: 16px; align-items: start; min-width: 0; }
   body.page-settings #tokenCard { max-height: 320px; overflow-y: auto; margin-top: 0; }
   /* Kode + Terbitkan/Rotasi/Cabut sticky di bawah panel (klarifikasi Ziko
      28 Des ~16:49): hanya daftar PC yang scroll di dalam kartu; grup ini

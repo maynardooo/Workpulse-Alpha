@@ -113,29 +113,36 @@
         <button class="btn btn-sm" type="button" id="btnRetry">Coba lagi</button>
       </div>
       <div class="cols">
-        <div class="panel panel-settings settings-rules">
-          <h2>Aturan kategori aplikasi</h2>
-          <p class="sub">Menentukan skor produktif. Mengubah kategori mengubah skor hari ini dan seterusnya</p>
-          <div class="search"><input type="search" id="ruleSearch" placeholder="Cari aplikasi atau situs" aria-label="Cari aplikasi atau situs"></div>
-          <div class="panel-scroll">
-            <table class="app-table">
-              <thead><tr><th>Aplikasi / situs</th><th>Kategori</th><th></th></tr></thead>
-              <tbody id="rulesBody"><tr><td colspan="3"><div class="skeleton">Memuat…</div></td></tr></tbody>
-            </table>
+        <div class="stack">
+          <div class="panel panel-settings settings-rules">
+            <h2>Aturan kategori aplikasi</h2>
+            <p class="sub">Menentukan skor produktif. Mengubah kategori mengubah skor hari ini dan seterusnya</p>
+            <div class="search"><input type="search" id="ruleSearch" placeholder="Cari aplikasi atau situs" aria-label="Cari aplikasi atau situs"></div>
+            <div class="panel-scroll">
+              <table class="app-table">
+                <thead><tr><th>Aplikasi / situs</th><th>Kategori</th><th></th></tr></thead>
+                <tbody id="rulesBody"><tr><td colspan="3"><div class="skeleton">Memuat…</div></td></tr></tbody>
+              </table>
+            </div>
+            <div class="settings-editor" id="ruleEditor" hidden></div>
+            <form class="form" id="ruleAddForm" autocomplete="off">
+              <input id="ruleName" aria-label="Nama aplikasi atau situs, mis. spotify.com" placeholder="Nama aplikasi atau situs, mis. spotify.com">
+              <select id="ruleCategory" aria-label="Kategori"><option value="kerja">Produktif</option><option value="non-kerja">Tidak produktif</option></select>
+              <button class="btn btn-ember" type="submit">Tambah</button>
+            </form>
+            <div class="settings-msg" id="ruleAddMsg" role="status"></div>
           </div>
-          <div class="settings-editor" id="ruleEditor" hidden></div>
-          <form class="form" id="ruleAddForm" autocomplete="off">
-            <input id="ruleName" aria-label="Nama aplikasi atau situs, mis. spotify.com" placeholder="Nama aplikasi atau situs, mis. spotify.com">
-            <select id="ruleCategory" aria-label="Kategori"><option value="kerja">Produktif</option><option value="non-kerja">Tidak produktif</option></select>
-            <button class="btn btn-ember" type="submit">Tambah</button>
-          </form>
-          <div class="settings-msg" id="ruleAddMsg" role="status"></div>
+          <div class="panel panel-settings settings-capped">
+            <h2>Belum diatur</h2>
+            <p class="sub">Sering muncul tapi belum punya kategori — atur supaya skornya benar</p>
+            <div class="panel-scroll">
+              <table class="app-table">
+                <thead><tr><th>Aplikasi / situs</th><th style="text-align:right">Muncul</th><th></th></tr></thead>
+                <tbody id="uncategorizedBody"><tr><td colspan="3"><div class="skeleton">Memuat…</div></td></tr></tbody>
+              </table>
+            </div>
+          </div>
         </div>
-        <!-- panel-settings--scroll: mengaktifkan aturan di styles.css
-             (.panel-settings--scroll .panel-scroll { min-height: 96px }) —
-             tanpa kelas ini tabel akun menyusut ke 0px di 1366x768 (isi tetap
-             panel melebihi tinggi baris) dan akun tidak terlihat sama sekali.
-             Terukur ulang 28 Des 2026 ~04:2x WIB. -->
         <div class="stack">
           <!-- Token enrollment PC — PINDAH dari Dashboard ke sini
                (keputusan Ziko/Hoshino 28 Des 2026). Panel pairing 6 digit
@@ -169,6 +176,11 @@
             </div>
             <div class="akun-msg" id="akunTokenMsg" role="status"></div>
           </section>
+          <!-- panel-settings--scroll: mengaktifkan aturan di styles.css
+               (.panel-settings--scroll .panel-scroll { min-height: 96px }) —
+               tanpa kelas ini tabel akun menyusut ke 0px di 1366x768 (isi tetap
+               panel melebihi tinggi baris) dan akun tidak terlihat sama sekali.
+               Terukur ulang 28 Des 2026 ~04:2x WIB. -->
           <div class="panel panel-settings panel-settings--scroll">
             <h2>Akun admin</h2>
             <p class="sub">Akun yang bisa membuka dashboard ini</p>
@@ -196,27 +208,15 @@
             </table>
             <div class="settings-msg" id="dataMsg" role="status"></div>
           </div>
-        </div>
-      </div>
-      <div class="cols">
-        <div class="panel panel-settings settings-capped">
-          <h2>Belum diatur</h2>
-          <p class="sub">Sering muncul tapi belum punya kategori — atur supaya skornya benar</p>
-          <div class="panel-scroll">
-            <table class="app-table">
-              <thead><tr><th>Aplikasi / situs</th><th style="text-align:right">Muncul</th><th></th></tr></thead>
-              <tbody id="uncategorizedBody"><tr><td colspan="3"><div class="skeleton">Memuat…</div></td></tr></tbody>
-            </table>
-          </div>
-        </div>
-        <div class="panel panel-settings settings-capped">
-          <h2>Catatan perubahan</h2>
-          <p class="sub">Siapa mengubah apa, kapan</p>
-          <div class="panel-scroll">
-            <table>
-              <thead><tr><th>Perubahan</th><th style="text-align:right">Kapan</th></tr></thead>
-              <tbody id="auditBody"><tr><td colspan="2"><div class="skeleton">Memuat…</div></td></tr></tbody>
-            </table>
+          <div class="panel panel-settings settings-capped">
+            <h2>Catatan perubahan</h2>
+            <p class="sub">Siapa mengubah apa, kapan</p>
+            <div class="panel-scroll">
+              <table>
+                <thead><tr><th>Perubahan</th><th style="text-align:right">Kapan</th></tr></thead>
+                <tbody id="auditBody"><tr><td colspan="2"><div class="skeleton">Memuat…</div></td></tr></tbody>
+              </table>
+            </div>
           </div>
         </div>
       </div>
