@@ -487,9 +487,25 @@ function goToPc() {
 }
 
 /* ---------- CSV ---------- */
-function csvField(v) {
+function neutralizeFormula(v) {
   const s = String(v ?? "");
+  const t = s.replace(/^[ \t]+/, "");
+  if (t.length === 0) return s;
+  const c = t[0];
+  if (c === "=" || c === "+" || c === "-" || c === "@" || c === "|" || c === "\t" || c === "\r")
+    return "'" + s;
+  return s;
+}
+function csvField(v) {
+  const s = neutralizeFormula(String(v ?? ""));
   return /[",\n]/.test(s) ? "\"" + s.replace(/"/g, "\"\"") + "\"" : s;
+}
+async function recordCsv(kind, name) {
+  try {
+    await postJSON("/admin/record-csv", { type: kind, name: name || "" });
+  } catch (e) {
+    showFormMsg("Pencatatan unduhan CSV gagal (data tetap diunduh): " + e.message, true);
+  }
 }
 function downloadCsv() {
   if (!state.pc) { showFormMsg("Pilih PC terlebih dahulu.", true); return; }
@@ -507,6 +523,7 @@ function downloadCsv() {
   const a = document.createElement("a");
   const today = wibDate();
   const safe = effName(state.pc).replace(/[^A-Za-z0-9._-]+/g, "-") || "PC";
+  void recordCsv("detail PC", effName(state.pc));
   a.href = URL.createObjectURL(blob);
   a.download = "workpulse-" + safe + "-" + state.range + "-" + today + ".csv";
   document.body.appendChild(a);
