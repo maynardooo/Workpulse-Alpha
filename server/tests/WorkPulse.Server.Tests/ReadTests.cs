@@ -93,8 +93,13 @@ public class ReadTests : IClassFixture<TestFixture>
         // (IngestEndpoint.cs:232, +5 mnt). Selisih durasi dipertahankan dari
         // versi lama (11,703 dtk dan 23,297 dtk; toleransi 2 dtk).
         var now = DateTimeOffset.UtcNow;
-        var today = JakartaTime.Today(now).ToString("yyyy-MM-dd");
-        var end2 = TimeZoneInfo.ConvertTime(now, JakartaTime.Zone);
+        // Zona efektif server di fixture adalah deteksi lokal (viculus WIB);
+        // hitung tanggal/jendela dengan ServerTime override Asia/Jakarta
+        // supaya deterministik (dulu JakartaTime).
+        var serverTime = new ServerTime(null);
+        Assert.True(serverTime.TrySetOverride("Asia/Jakarta", out _));
+        var today = serverTime.Today(now).ToString("yyyy-MM-dd");
+        var end2 = TimeZoneInfo.ConvertTime(now, serverTime.Zone);
         var start2 = end2.AddSeconds(-23.297);
         var end1 = start2;
         var start1 = end1.AddSeconds(-11.703);

@@ -37,6 +37,7 @@ public sealed class IngestEndpoint
     private readonly LockManager _lockManager;
     private readonly ILogger<IngestEndpoint> _logger;
     private readonly ExclusionListProvider _exclusionProvider;
+    private readonly IServerTime _serverTime;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -47,23 +48,25 @@ public sealed class IngestEndpoint
         Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower, allowIntegerValues: false) },
     };
 
-    /// <param name="exclusionProvider">Penyedia daftar pengecualian (Fase 5.1).
-    /// Opsional mengikuti pola LiveEndpoints: null berarti provider default
-    /// saja (tanpa file override) — dipakai tes yang membangun endpoint
-    /// langsung; produksi menyuntikkan singleton DI.</param>
+    /// <param name="serverTime">Waktu server (zona efektif). Opsional mengikuti
+    /// pola exclusionProvider: null berarti deteksi lokal saja (tanpa file
+    /// override) — dipakai tes yang membangun endpoint langsung; produksi
+    /// menyuntikkan singleton DI.</param>
     public IngestEndpoint(
         TokenStore tokenStore,
         JsonlStorage jsonlStorage,
         SqliteStorage sqliteStorage,
         LockManager lockManager,
         ILogger<IngestEndpoint> logger,
-        ExclusionListProvider? exclusionProvider = null)
+        ExclusionListProvider? exclusionProvider = null,
+        IServerTime? serverTime = null)
     {
         _tokenStore = tokenStore;
         _jsonlStorage = jsonlStorage;
         _sqliteStorage = sqliteStorage;
         _lockManager = lockManager;
         _logger = logger;
+        _serverTime = serverTime ?? new ServerTime(null);
         _exclusionProvider = exclusionProvider ?? new ExclusionListProvider(dataRoot: null);
     }
 
@@ -192,8 +195,8 @@ public sealed class IngestEndpoint
         var exclusionRules = _exclusionProvider.GetRules();
 
         // S2: jendela wajar start/end — ±1 hari dari tanggal route (WIB).
-        var windowStart = JakartaTime.StartOfDay(routeDate.AddDays(-1));
-        var windowEnd = JakartaTime.EndOfDay(routeDate.AddDays(1));
+        var windowStart = _serverTime.StartOfDay(routeDate.AddDays(-1));
+        var windowEnd = _serverTime.EndOfDay(routeDate.AddDays(1));
         var futureLimit = now.AddMinutes(FutureToleranceMinutes);
 
         for (var i = 0; i < lines.Count; i++)
@@ -236,7 +239,7 @@ public sealed class IngestEndpoint
                 validationError = "Field 'dur' tidak boleh negatif.";
             else if (Math.Abs(line.Dur - (line.End - line.Start).TotalSeconds) > DurToleranceSeconds)
                 validationError = "Field 'dur' tidak konsisten dengan 'start'/'end'.";
-            else if (JakartaTime.DateOf(line.Start) != routeDate)
+            else if (_serverTime.DateOf(line.Start) != routeDate)
                 validationError = "Tanggal 'start' harus sama dengan tanggal route.";
             else if (line.Start < windowStart || line.End > windowEnd)
                 validationError = "Field 'start'/'end' di luar jendela wajar (±1 hari dari tanggal route).";

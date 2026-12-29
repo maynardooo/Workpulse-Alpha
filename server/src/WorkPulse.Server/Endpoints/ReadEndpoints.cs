@@ -55,6 +55,7 @@ public sealed class ReadEndpoints
     private readonly TokenStore _tokenStore;
     private readonly LiveStateStore? _liveStateStore;
     private readonly UpdateManifestStore? _updateManifestStore;
+    private readonly IServerTime _serverTime;
 
     public ReadEndpoints(SqliteStorage sqliteStorage, JsonlStorage jsonlStorage, TokenStore tokenStore)
         : this(sqliteStorage, jsonlStorage, tokenStore, null)
@@ -69,13 +70,14 @@ public sealed class ReadEndpoints
     /// discovery saja (live dianggap tidak ada). Tanpa UpdateManifestStore,
     /// `update_available` selalu false.
     /// </summary>
-    public ReadEndpoints(SqliteStorage sqliteStorage, JsonlStorage jsonlStorage, TokenStore tokenStore, LiveStateStore? liveStateStore, UpdateManifestStore? updateManifestStore = null)
+    public ReadEndpoints(SqliteStorage sqliteStorage, JsonlStorage jsonlStorage, TokenStore tokenStore, LiveStateStore? liveStateStore, UpdateManifestStore? updateManifestStore = null, IServerTime? serverTime = null)
     {
         _sqliteStorage = sqliteStorage;
         _jsonlStorage = jsonlStorage;
         _tokenStore = tokenStore;
         _liveStateStore = liveStateStore;
         _updateManifestStore = updateManifestStore;
+        _serverTime = serverTime ?? new ServerTime(null);
     }
 
     public IResult Health() => Results.Ok(new { status = "ok" });
@@ -364,7 +366,7 @@ public sealed class ReadEndpoints
 
     public IResult GetLatest(string clientId)
     {
-        return GetLatestAt(clientId, JakartaTime.Today(DateTimeOffset.UtcNow));
+        return GetLatestAt(clientId, _serverTime.Today(DateTimeOffset.UtcNow));
     }
 
     /// <summary>

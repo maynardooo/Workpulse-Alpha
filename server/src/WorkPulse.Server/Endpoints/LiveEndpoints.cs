@@ -150,13 +150,18 @@ public sealed class LiveEndpoints
         // ada bila manifest ada dan versi client lebih lama (atau belum
         // pernah melapor versi). Tanpa manifest / versi sudah terbaru,
         // respons tetap seperti dulu (tanpa field `update`).
+        // server_time (UTC, ISO 8601): patokan sinkronisasi jam client —
+        // client membandingkan dengan jam lokalnya (UTC) dan membetulkan
+        // bila selisih melewati ambang. UTC dipilih supaya tidak bergantung
+        // pada zona waktu server/client.
+        var serverTime = DateTimeOffset.UtcNow.ToString("O");
         var update = BuildUpdateInfo(clientId);
         if (update is null)
         {
-            return Results.Ok(new { client_id = clientId, live_interval_ms = intervalMs, source, exclusions });
+            return Results.Ok(new { client_id = clientId, live_interval_ms = intervalMs, source, exclusions, server_time = serverTime });
         }
 
-        return Results.Ok(new { client_id = clientId, live_interval_ms = intervalMs, source, exclusions, update });
+        return Results.Ok(new { client_id = clientId, live_interval_ms = intervalMs, source, exclusions, update, server_time = serverTime });
     }
 
     /// <summary>Field `update` untuk GetConfig (Fase 3.3): null bila tidak

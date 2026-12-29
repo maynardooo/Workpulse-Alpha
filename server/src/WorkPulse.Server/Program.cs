@@ -106,6 +106,12 @@ public static class AppBuilder
         builder.Services.AddSingleton<SqliteStorage>(sp => new SqliteStorage(
             Path.Combine(dataRoot, "workpulse.db"),
             sp.GetService<ILogger<SqliteStorage>>()));
+        // Waktu server: zona efektif = override dashboard (timezone.json)
+        // atau zona lokal sistem; menggantikan JakartaTime (hardcode WIB).
+        builder.Services.AddSingleton<IServerTime>(sp => new ServerTime(
+            Path.Combine(dataRoot, "timezone.json"),
+            sp.GetService<ILogger<ServerTime>>()));
+        builder.Services.AddSingleton<TimeEndpoints>();
         builder.Services.AddSingleton<LockManager>();
         builder.Services.AddSingleton<ReadEndpoints>();
         builder.Services.AddSingleton<IngestEndpoint>();
@@ -465,5 +471,13 @@ public static class AppBuilder
 
         app.MapPost("/admin/updates/reload", () =>
             app.Services.GetRequiredService<UpdateEndpoints>().ReloadManifest());
+
+        // Zona waktu server: GET zona aktif + jam server, POST ubah override
+        // (admin + CSRF via middleware, seperti endpoint /admin/... lain).
+        app.MapGet("/admin/timezone", () =>
+            app.Services.GetRequiredService<TimeEndpoints>().GetTimezone());
+
+        app.MapPost("/admin/timezone", async (HttpRequest request) =>
+            await app.Services.GetRequiredService<TimeEndpoints>().SetTimezoneAsync(request));
     }
 }

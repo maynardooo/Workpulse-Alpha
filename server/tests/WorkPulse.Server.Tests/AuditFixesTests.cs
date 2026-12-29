@@ -433,34 +433,38 @@ public class AuditFixesTests : IClassFixture<TestFixture>
     // ================= S6: GetLatest memakai tanggal WIB =================
 
     [Fact]
-    public void JakartaTime_Today_At0100Wib_ReturnsWibDate()
+    public void ServerTime_Today_WithJakartaOverride_At0100Wib_ReturnsWibDate()
     {
         // 01:00 WIB 25 Des = 18:00 UTC 24 Des. "Hari ini" harus 25 Des (WIB), bukan 24 Des (UTC).
+        // (Dulu JakartaTime.Today; sekarang ServerTime dengan override Asia/Jakarta.)
+        var time = new ServerTime(null);
+        Assert.True(time.TrySetOverride("Asia/Jakarta", out _));
         var at0100Wib = new DateTimeOffset(2026, 12, 24, 18, 0, 0, TimeSpan.Zero);
-        Assert.Equal(new DateOnly(2026, 12, 25), JakartaTime.Today(at0100Wib));
+        Assert.Equal(new DateOnly(2026, 12, 25), time.Today(at0100Wib));
 
         // Batas hari: 00:00 WIB 25 Des = 17:00 UTC 24 Des -> 25 Des.
         var at0000Wib = new DateTimeOffset(2026, 12, 24, 17, 0, 0, TimeSpan.Zero);
-        Assert.Equal(new DateOnly(2026, 12, 25), JakartaTime.Today(at0000Wib));
+        Assert.Equal(new DateOnly(2026, 12, 25), time.Today(at0000Wib));
 
         // 23:59:59 WIB 24 Des = 16:59:59 UTC 24 Des -> masih 24 Des.
         var at2359Wib = new DateTimeOffset(2026, 12, 24, 16, 59, 59, TimeSpan.Zero);
-        Assert.Equal(new DateOnly(2026, 12, 24), JakartaTime.Today(at2359Wib));
+        Assert.Equal(new DateOnly(2026, 12, 24), time.Today(at2359Wib));
     }
 
     [Fact]
-    public void JakartaTime_Zone_IsUtcPlus7()
+    public void ServerTime_Zone_WithJakartaOverride_IsUtcPlus7()
     {
-        // Membuktikan ID "Asia/Jakarta" resolve di Linux (viculus + container)
-        // — atau fallback zona tetap UTC+7 bekerja.
-        Assert.Equal(TimeSpan.FromHours(7), JakartaTime.Zone.BaseUtcOffset);
+        // Membuktikan ID "Asia/Jakarta" resolve di Linux (viculus + container).
+        var time = new ServerTime(null);
+        Assert.True(time.TrySetOverride("Asia/Jakarta", out _));
+        Assert.Equal(TimeSpan.FromHours(7), time.Zone.BaseUtcOffset);
         // WIB tidak punya DST: offset harus sama sepanjang tahun.
         // (Catatan: SupportsDaylightSavingTime TIDAK dipakai di sini — di Linux
         // .NET mensintesis adjustment rules dari histori TZif sehingga properti
         // itu True meski semua DaylightDelta-nya 0.)
-        Assert.Equal(TimeSpan.FromHours(7), JakartaTime.Zone.GetUtcOffset(new DateTimeOffset(2026, 1, 15, 12, 0, 0, TimeSpan.Zero)));
-        Assert.Equal(TimeSpan.FromHours(7), JakartaTime.Zone.GetUtcOffset(new DateTimeOffset(2026, 7, 15, 12, 0, 0, TimeSpan.Zero)));
-        Assert.False(JakartaTime.Zone.IsDaylightSavingTime(DateTimeOffset.UtcNow));
+        Assert.Equal(TimeSpan.FromHours(7), time.Zone.GetUtcOffset(new DateTimeOffset(2026, 1, 15, 12, 0, 0, TimeSpan.Zero)));
+        Assert.Equal(TimeSpan.FromHours(7), time.Zone.GetUtcOffset(new DateTimeOffset(2026, 7, 15, 12, 0, 0, TimeSpan.Zero)));
+        Assert.False(time.Zone.IsDaylightSavingTime(DateTimeOffset.UtcNow));
     }
 
     [Fact]
