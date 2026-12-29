@@ -2,8 +2,7 @@
 <html lang="id">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#F4F6FF">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <title>WorkPulse: Masuk</title>
 <link rel="preload" as="image" href="/assets/kontur-sangihe-banua-wuhu-3200.webp">
@@ -394,13 +393,10 @@ body.login-page .card .btn{height:50px!important;min-height:50px}
 }
 </style>
 <style>
-/* Kartu putih sampai tepi bawah Safari: viewport-fit cover + lvh + bg bawah terang */
+/* Hanya strip bawah Safari: putih berlanjut di bawah kartu, tampilan lain tetap */
 @media(max-width:900px){
-html:has(body.login-page){background:linear-gradient(#0B1026 0 42%,#F4F6FF 42% 100%)!important}
-body.login-page{background:linear-gradient(#0B1026 0 42%,#F4F6FF 42% 100%)!important;height:100lvh!important;max-height:100lvh}
-body.login-page .wrap{height:100lvh!important;min-height:100lvh!important;max-height:100lvh}
-body.login-page .kanan{background:#F4F6FF}
-body.login-page .card{background:#F4F6FF!important;padding-bottom:calc(20px + env(safe-area-inset-bottom))!important}
+html:has(body.login-page){background:#F4F6FF}
+body.login-page::after{content:"";position:fixed;left:0;right:0;bottom:-160px;height:160px;background:#F4F6FF;pointer-events:none}
 }
 </style>
 </head>

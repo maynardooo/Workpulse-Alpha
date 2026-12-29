@@ -1490,3 +1490,47 @@ body.page-laporan .filter-panel .form>select{align-self:end!important}
 /* Logout: banner error tidak pernah muncul selama keluar */
 body.leaving .err-banner{display:none!important}
 @media(max-width:900px){body.page-dashboard .err-banner{position:static;grid-column:1/-1;margin-bottom:0}}
+
+/* Kontur diam fixed HP 2026-12-30: tidak ikut scroll */
+@media(max-width:900px){
+body .kontur{position:fixed!important;top:0!important;left:0!important;right:0!important;bottom:auto!important;width:100vw!important;height:100lvh!important;inset:auto!important;transform:translateZ(0)!important;backface-visibility:hidden;-webkit-backface-visibility:hidden;will-change:opacity}
+}
+
+/* Catatan perubahan HP: paksa kecil di Safari iPhone 2026-12-30 */
+@media(max-width:900px){
+body.page-settings .audit-scroll{max-height:420px!important;overflow:auto!important;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+body.page-settings #auditTable{min-width:560px!important;font-size:13px!important;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body.page-settings #auditTable th{font-size:12px!important;line-height:1.4!important;padding:10px 12px!important;white-space:nowrap!important}
+body.page-settings #auditTable td,body.page-settings #auditBody td{font-size:13px!important;line-height:1.45!important;padding:10px 12px!important;white-space:nowrap!important}
+}
+
+/* Navbar HP mengecil saat scroll turun (saran Hoshino 2026-12-30, pola
+   Apple HIG tab bar minimize / Safari address bar): transform saja,
+   layout konten tidak berubah, label tetap terbaca. Expand saat scroll
+   naik, di paling bawah, atau tap navbar (panels.js). Hanya <=900px. */
+@media(max-width:900px){
+.bottomnav{transform-origin:50% 100%;transition:transform .26s cubic-bezier(.22,1,.36,1);will-change:transform}
+body.nav-mini .bottomnav{transform:scale(.62,.60) translateY(8px)}
+body.nav-mini .bottomnav a{font-size:15px!important;letter-spacing:-.3px;white-space:nowrap}
+}
+@media(max-width:900px) and (prefers-reduced-motion:reduce){
+.bottomnav{transition:none!important}
+}
+
+/* Perbaikan kartu desktop 2026-12-30 (audit PC Hoshino; HANYA >=901px,
+   phone UI final terkunci tidak disentuh):
+   1) label HP "Skor produktif" ikut tampil di desktop (.kpi span
+      display:block mengalahkan .teks-hp) -> kartu KPI dobel + teks bawah
+      terpotong.
+   2) banner error dashboard absolute menimpa judul -> static di aliran.
+   3) kartu atas Detail PC bawahnya tidak rata -> stretch penuh.
+   4) kolom Lama riwayat tidak rata kanan di bawah headernya.
+   5) tombol Ganti kata sandi/Hapus Akun admin menempel tanpa jarak. */
+@media(min-width:901px){
+.kpi p .teks-hp{display:none!important}
+body.page-dashboard .err-banner{position:static}
+body.page-detail .detail-cols{align-items:stretch}
+body.page-detail .detail-cols>.panel{height:100%}
+body.page-detail .history-panel td:last-child{text-align:right}
+body.page-settings td.num .btn-link+.btn-link{margin-left:14px}
+}

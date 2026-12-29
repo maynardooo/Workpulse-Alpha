@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <title>WorkPulse — Pengaturan</title>
-<link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/styles.css?v=20261230-navmini3">
 <link rel="stylesheet" href="/font-paksa-inter.css">
 <style id="settings-fix-ziko">
 /* Perbaikan Settings — putaran revisi Ziko (28 Des 2026, cek cepat + 6 keputusan).
@@ -211,8 +211,8 @@
           <div class="panel panel-settings settings-capped">
             <h2>Catatan perubahan</h2>
             <p class="sub">Siapa mengubah apa, kapan</p>
-            <div class="panel-scroll">
-              <table>
+            <div class="panel-scroll audit-scroll">
+              <table id="auditTable">
                 <thead><tr><th>Perubahan</th><th style="text-align:right">Kapan</th></tr></thead>
                 <tbody id="auditBody"><tr><td colspan="2"><div class="skeleton">Memuat…</div></td></tr></tbody>
               </table>
@@ -233,7 +233,7 @@
 <script src="/csrf.js"></script>
 <script src="/settings.js"></script>
 <script src="/akun.js"></script>
-<script src="/panels.js"></script>
+<script src="/panels.js?v=20261230-navmini"></script>
 <script src="/perbaikan-inspect.js"></script>
 </body>
 </html>
