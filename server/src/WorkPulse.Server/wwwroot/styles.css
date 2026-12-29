@@ -1263,3 +1263,44 @@ body.page-dashboard .form-msg, body.page-pc-agent .form-msg { font-size: 13px; m
   .btn-del, #dlgHapus, #dlgHapus button, #dlgHapus input { transition: none !important; animation: none !important; }
 }
 /* ---------- akhir hapus koneksi PC ---------- */
+
+/* Akun Admin: aksi rata kanan, Data terpisah */
+body.page-settings td.num{text-align:right}
+body.page-settings #accountsBody td:last-child{text-align:right}
+body.page-settings .panel-settings h2.settings-subhead{margin-top:24px;padding-top:20px;border-top:1px solid rgba(232,236,255,.14)}
+
+/* Filter Laporan mengikuti isi, tidak memanjang ke bawah */
+body.page-laporan .filter-panel{flex:0 0 auto;height:fit-content;max-height:168px;align-self:stretch}
+
+/* Filter Laporan ringkas satu baris */
+@media(min-width:901px){
+body.page-laporan .filter-panel{display:grid;grid-template-columns:auto 1fr;align-items:center;column-gap:24px;max-height:none;padding:16px 20px}
+body.page-laporan .filter-panel h2{margin:0}
+body.page-laporan .filter-panel .sub{display:none}
+body.page-laporan .filter-panel .form{justify-content:flex-end}
+}
+
+/* Seamless login/logout: kontur sama, tanpa fade root ganda */
+.kontur{view-transition-name:kontur}
+::view-transition-old(root),::view-transition-new(root){animation:none}
+::view-transition-old(kontur),::view-transition-new(kontur){animation:none;mix-blend-mode:normal}
+
+/* Anti flicker: satu animasi saja, panel berurutan */
+.main{animation:none!important;view-transition-name:none!important}
+.side{view-transition-name:none!important}
+.panel,.kpi{backface-visibility:hidden;will-change:opacity,transform}
+
+/* Perbaikan Kimi: fade berurutan, stagger 50ms, will-change saat transisi saja */
+.panel,.kpi{will-change:auto}
+body.leaving .panel,body.leaving .kpi{will-change:opacity,transform}
+.js .panel.panel-in,.js .card.panel-in,.js .kpi.panel-in{animation-duration:.45s;animation-delay:calc(var(--i,0)*50ms)}
+@keyframes panelIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+
+/* HP: navigasi bawah saja, tanpa hamburger */
+@media(max-width:900px){.menu-btn{display:none!important}}
+
+/* WorkPulse Mobile */
+@media(max-width:900px){
+.panel,.kpi{border-radius:16px!important;background:#161D42;border:1px solid rgba(232,236,255,.12)}
+.bottom-nav{left:12px;right:12px;bottom:12px;border-radius:16px}
+}

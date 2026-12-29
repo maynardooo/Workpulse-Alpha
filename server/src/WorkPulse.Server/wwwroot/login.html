@@ -209,6 +209,50 @@ body.leaving .kanan { transition-delay: .05s; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0ms !important; transition-duration: .01ms !important; }
 }
+@view-transition{navigation:auto}.kontur{view-transition-name:kontur}::view-transition-old(root),::view-transition-new(root){animation:none}::view-transition-old(kontur),::view-transition-new(kontur){animation:none;mix-blend-mode:normal}@media(max-width:900px){body{overflow-y:auto}.wrap{grid-template-columns:minmax(0,1fr)}.kiri,.kanan{min-width:0}}.btn-ke-login{display:none}@media(max-width:900px){.btn-ke-login{display:inline-flex;margin-top:16px;padding:12px 20px;border-radius:999px;background:#FF7A45;color:#fff;font-weight:700;text-decoration:none}html{scroll-behavior:smooth}}.logo,.logo:visited,.logo-mini,.logo-mini:visited{color:#E8ECFF!important;text-decoration:none!important}.btn-ke-login{background:transparent!important;border:1px solid rgba(232,236,255,.35);color:#E8ECFF!important;padding:8px 16px!important;font-size:12px}@media(max-width:900px){.wrap{display:flex;flex-direction:column}.kanan{order:-1}.btn-ke-login{display:none!important}}@media(max-width:900px){.kanan{padding:24px 16px}.kartu{border-radius:28px;padding:28px}.kartu input{height:52px}.kartu .btn{height:54px;width:100%}}@media(max-width:900px){.card{border-radius:28px!important;padding:28px!important;width:100%}.card input{height:52px!important}.card .btn{height:54px!important;width:100%}}@media(max-width:900px){.card{animation:naik .55s cubic-bezier(.16,1,.3,1) both}.kiri{animation:naik .55s cubic-bezier(.16,1,.3,1) .12s both}@keyframes naik{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:none}}}@media(prefers-reduced-motion:reduce){.card,.kiri{animation:none!important}}
+@media(max-width:900px){
+.wrap{display:flex;flex-direction:column;padding:0}
+.kiri{order:-1;padding:48px 24px 64px;text-align:center}
+.kiri h1{font-size:30px}
+.kiri .motto,.kiri p,.kiri .palette,.kiri .kaki{display:none}
+.kanan{order:0;margin-top:-32px;padding:0}
+.card{border-radius:32px 32px 0 0!important;padding:32px 28px!important;min-height:60vh;animation:naik .55s cubic-bezier(.16,1,.3,1) both}
+.card input{border:none!important;border-bottom:1px solid #C3CBF2!important;border-radius:0!important;height:48px!important;background:transparent!important}
+.card input:focus{border-bottom-color:#FF7A45!important;outline:none}
+.card .btn{height:54px!important;border-radius:16px!important;width:100%}
+.lupa{text-align:right}
+}
+
+.btn-next{display:none}
+@media(max-width:900px){
+.btn-next{display:block;margin:24px auto 0;padding:14px 40px;border-radius:999px;background:#FF7A45;color:#fff;font-weight:700;cursor:pointer;text-align:center;width:fit-content}
+.kanan{transform:translateY(55%);transition:transform .55s cubic-bezier(.16,1,.3,1)}
+body:has(#tahap-next:checked) .kanan{transform:none}
+body:has(#tahap-next:checked) .btn-next{display:none}
+}
+@media(max-width:900px){.kanan{transition:transform .7s cubic-bezier(.16,1,.3,1)}.kiri{transition:opacity .5s ease,transform .7s cubic-bezier(.16,1,.3,1)}body:has(#tahap-next:checked) .kiri{opacity:.85;transform:translateY(-12px)}.card .field,.card .btn{transition:opacity .45s ease .15s,transform .45s ease .15s}}
+@media(max-width:900px){
+body{overflow:hidden}
+.wrap{height:100dvh}
+.kiri{height:62dvh;transition:height .7s cubic-bezier(.16,1,.3,1);border-radius:0 0 50% 50%/0 0 48px 48px}
+body:has(#tahap-next:checked) .kiri{height:38dvh}
+.kanan{transform:none;margin-top:-24px}
+.card{border-radius:32px 32px 0 0!important}
+.btn-next{position:absolute;right:24px;bottom:24px;border-radius:50%;width:56px;height:56px;display:grid;place-items:center;padding:0}
+}
+
+@media(max-width:900px){
+.card{padding:0 20px!important}
+.card .field{margin-bottom:20px}
+.card input{height:62px!important}
+.card .btn{height:52px!important;border-radius:8px!important;background:#FF7A45!important}
+}
+@media(max-width:900px){.kanan{transform:translateY(62%);transition:transform .7s cubic-bezier(.16,1,.3,1)}body:has(#tahap-next:checked) .kanan{transform:none}.btn-next{z-index:5}}@media(max-width:900px){.kiri{height:52dvh}.kanan{transform:translateY(18%)}body:has(#tahap-next:checked) .kanan{transform:none}body:has(#tahap-next:checked) .kiri{height:34dvh}.btn-next{bottom:auto;top:44dvh}}@media(max-width:900px){.btn-next{right:20px!important;top:auto!important;bottom:38dvh!important;z-index:9}}@media(max-width:900px){*{ -webkit-tap-highlight-color:transparent}.card input{font-size:16px!important}.mata,.lupa,.ingat-label{min-height:44px;display:inline-flex;align-items:center}.card{padding-bottom:max(24px,env(safe-area-inset-bottom))!important}.btn:active{transform:scale(.98)}}
+@media(max-width:900px){
+.card{background:#161D42!important;color:#E8ECFF!important;border:1px solid rgba(232,236,255,.12);border-radius:16px!important;box-shadow:0 8px 32px rgba(0,0,0,.35);padding:24px 20px!important}
+.card input{background:#070B1D!important;color:#E8ECFF!important;border:1px solid rgba(232,236,255,.12)!important;border-radius:12px!important}
+.card .btn{border-radius:12px!important;min-height:48px}
+}
 </style>
 <script>
 /* Bila kedatangan berasal dari logout di dashboard, tandai <html> supaya
@@ -228,10 +272,10 @@ try {
 </head>
 <body class="login-page">
 <div class="kontur" aria-hidden="true"></div>
-<div class="wrap">
+<input type="checkbox" id="tahap-next" hidden autocomplete="off"><div class="wrap">
   <div class="kiri">
     <a class="logo" href="/" aria-label="Kembali ke Dashboard">WorkPulse<small>Endpoint Monitoring · Kabupaten Kepulauan Sangihe</small></a>
-    <h1>Kekuatan terbesar<br>bekerja <b>diam-diam</b><br>di bawah permukaan.</h1>
+    <a class="btn-ke-login" href="#login-form">Login</a><label class="btn-next" for="tahap-next">Next</label><h1>Kekuatan terbesar<br>bekerja <b>diam-diam</b><br>di bawah permukaan.</h1>
     <p class="motto" style="font-size:16px;font-weight:700;letter-spacing:-.02em;margin:8px 0 8px">Api yang hidup <span style="color:var(--ember,#ff7a45)">di bawah laut</span></p>
     <p class="sub" style="align-self:flex-start;margin:8px 0 0;font-size:12px;font-weight:400;line-height:1.6;max-width:52ch;text-align:justify;text-justify:inter-word;hyphens:auto;word-spacing:-0.02em;letter-spacing:-0.01em">Tema Banua Wuhu diambil dari gunung api bawah laut di dekat Pulau Mahangetang, yang puncaknya hanya beberapa meter di bawah permukaan dan melepaskan gelembung gas panas ke air. Dua minggu sebelum upacara Tulude, tetua adat menyelam ke lorong bawah lautnya membawa nasi putih dan emas. Biru laut terdalam dengan satu bara oranye: pengingat bahwa di Sangihe, kekuatan terbesar sering bekerja diam-diam di bawah permukaan, sama seperti pekerjaan yang tercatat rapi di balik layar.</p>
     <p style="font-size:12px;margin-top:12px;max-width:52ch"><a href="https://rri.co.id/manado/features/515652/tradisi-kuno-yang-tetap-berkilau-tulude-di-nusa-utara" style="color:var(--ink-3,#8b95c4)">Sumber: RRI Manado, Tradisi Kuno yang Tetap Berkilau: Tulude di Nusa Utara</a></p>
@@ -251,7 +295,7 @@ try {
         <label class="f" for="password">Kata sandi</label>
         <div class="field">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
-          <input id="password" name="password" type="password" autocomplete="current-password" autofocus required>
+          <input id="password" name="password" type="password" autocomplete="current-password" required>
           <button class="mata" type="button" id="toggle-password" aria-pressed="false">Lihat</button>
         </div>
         <div class="ingat">
@@ -379,5 +423,5 @@ form.addEventListener("submit", async function (e) {
 });
 </script>
 <script src="/perbaikan-inspect.js"></script>
-</body>
+<script>document.querySelector(".btn-next")?.addEventListener("click",()=>setTimeout(()=>document.querySelector("input[type=password]")?.focus({preventScroll:true}),750))</script><script>document.getElementById("tahap-next").checked=false</script></body>
 </html>

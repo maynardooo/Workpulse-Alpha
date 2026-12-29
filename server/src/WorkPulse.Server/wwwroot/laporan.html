@@ -84,7 +84,7 @@
         </div>
       </div>
       <div class="panel pc-panel">
-        <div class="panel-head"><div><h2>Daftar PC</h2><p class="sub" id="lapPcSub">—</p></div></div>
+        <div class="panel-head"><div><h2>Daftar PC</h2><p class="sub" id="lapPcSub">—</p></div><label style="display:flex;gap:8px;align-items:center;font-size:12px;color:var(--ink-3)">Tampilkan <select id="lapPcLimit" aria-label="Jumlah PC yang ditampilkan" style="height:40px;border-radius:8px;background:rgba(22,29,66,.9);color:var(--ink);border:1px solid var(--hairline);padding:0 32px 0 12px;font:inherit"><option value="5">5</option><option value="10" selected>10</option><option value="20">20</option><option value="0">Semua</option></select></label></div>
         <div class="panel-scroll">
           <table>
             <thead><tr><th>PC</th><th>Status</th><th class="col-app">Aplikasi terdepan</th><th>Produktif</th><th class="col-delta">Perubahan</th></tr></thead>
@@ -100,7 +100,7 @@
         <h2>Filter dan unduhan</h2>
         <p class="sub">Rentang tanggal, pilih PC, CSV dan cetak</p>
         <div class="form">
-          <select id="rangeSelect" aria-label="Rentang tanggal">
+          <label style="display:flex;gap:8px;align-items:center;font-size:12px;color:var(--ink-3)">Tampilkan <select id="lapPcLimitFilter" aria-label="Jumlah daftar yang ditampilkan" style="height:40px;border-radius:8px;background:rgba(22,29,66,.9);color:var(--ink);border:1px solid var(--hairline);padding:0 32px 0 12px;font:inherit"><option value="5">5</option><option value="10" selected>10</option><option value="20">20</option><option value="0">Semua</option></select></label><select id="rangeSelect" aria-label="Rentang tanggal">
             <option value="month" selected>Bulan ini</option>
             <option value="7d">7 hari</option>
           </select>
@@ -125,5 +125,8 @@
 <script src="/laporan.js"></script>
 <script src="/panels.js"></script>
 <script src="/perbaikan-inspect.js"></script>
+<script>
+(function(){var sel=document.getElementById("lapPcLimit"),body=document.getElementById("lapPcBody");if(!sel||!body)return;function apply(){var n=parseInt(sel.value,10);Array.prototype.forEach.call(body.rows,function(r,i){r.style.display=(!n||i<n)?"":"none";});}var sel2=document.getElementById("lapPcLimitFilter");function sync(e){sel.value=e.target.value;if(sel2)sel2.value=e.target.value;apply();}sel.addEventListener("change",sync);if(sel2)sel2.addEventListener("change",sync);new MutationObserver(apply).observe(body,{childList:true});apply();})();
+</script>
 </body>
 </html>
