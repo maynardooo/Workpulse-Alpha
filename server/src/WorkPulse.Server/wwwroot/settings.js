@@ -246,7 +246,7 @@ function renderAll() {
 }
 
 /* ---------- load ---------- */
-function showBanner(text) {
+function showBanner(text) { if (window.WorkPulseCsrf && window.WorkPulseCsrf.isLeaving && window.WorkPulseCsrf.isLeaving()) return;
   $("settingsBannerText").textContent = text;
   $("settingsBanner").hidden = false;
 }

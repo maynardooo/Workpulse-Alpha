@@ -459,7 +459,7 @@ async function refreshInner() {
   render();
 }
 
-function onPollError(message) {
+function onPollError(message) { if (window.WorkPulseCsrf && window.WorkPulseCsrf.isLeaving && window.WorkPulseCsrf.isLeaving()) return;
   $("errText").textContent = message;
   errBanner.hidden = false;
 }

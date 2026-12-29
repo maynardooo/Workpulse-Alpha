@@ -1304,3 +1304,189 @@ body.leaving .panel,body.leaving .kpi{will-change:opacity,transform}
 .panel,.kpi{border-radius:16px!important;background:#161D42;border:1px solid rgba(232,236,255,.12)}
 .bottom-nav{left:12px;right:12px;bottom:12px;border-radius:16px}
 }
+@media(max-width:900px){#btnLogout{display:inline-flex!important;min-height:44px;align-items:center;padding:0 14px;border-radius:12px}}
+@media(max-width:900px){button,a,input,select{min-height:44px}body{font-size:16px}.panel{border-radius:16px}}
+
+/* FigCraft phone UI disetujui Hoshino 2026-12-29 — dashboard HANYA <=900px, desktop tidak berubah */
+.hp-keluar,.hp-hari,.hp-lihat,.teks-hp{display:none}
+@media(max-width:900px){
+.teks-desktop{display:none!important}
+.teks-hp{display:inline}
+body.page-dashboard{background:#0B1026}
+body.page-dashboard .kontur{opacity:0}
+body.page-dashboard .mobile-topbar{position:static;background:transparent;border-bottom:none;margin:0;padding:20px 20px 0;justify-content:space-between}
+body.page-dashboard .mobile-topbar .logo-mini{font-size:15px;font-weight:800;letter-spacing:.02em;color:#E8ECFF;text-transform:uppercase}
+body.page-dashboard .mobile-topbar .logo-mini b{color:#E8ECFF;font-weight:800}
+body.page-dashboard .hp-keluar{display:inline-flex;align-items:center;height:36px;min-height:36px!important;padding:0 18px;border:none;border-radius:999px;background:#161D42;color:#E8ECFF;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+body.page-dashboard .dash{padding:0}
+body.page-dashboard .main{padding:18px 20px 112px}
+body.page-dashboard .dash-view{gap:14px}
+body.page-dashboard .head h1{font-size:30px;font-weight:800;letter-spacing:-.02em;color:#E8ECFF}
+body.page-dashboard #dashDate{font-size:14px;color:#A8B2E8;margin-top:6px}
+body.page-dashboard .kpis{gap:13px}
+body.page-dashboard .kpi:nth-child(n+3){display:none}
+body.page-dashboard .kpi{background:#161D42;border:none;border-radius:20px;padding:18px;min-height:108px}
+body.page-dashboard .kpi p{font-size:12px;font-weight:700;color:#A8B2E8;opacity:1;margin:0 0 6px}
+body.page-dashboard .kpi b{font-size:32px;font-weight:800;color:#E8ECFF;line-height:1.1}
+body.page-dashboard .kpi span{font-size:12px;color:#A8B2E8;opacity:1;margin-top:6px}
+body.page-dashboard .cols{gap:14px}
+body.page-dashboard .stack{gap:14px}
+body.page-dashboard .panel{background:#161D42;border:none;border-radius:20px;padding:18px}
+body.page-dashboard .feed-panel{display:none}
+body.page-dashboard .panel-head{align-items:center}
+body.page-dashboard .panel h2{font-size:15px;font-weight:800;color:#E8ECFF;margin:0}
+body.page-dashboard .hourly-panel .sub,body.page-dashboard .pc-panel .sub{display:none}
+body.page-dashboard .hp-hari{display:block;color:#5B7FFF;font-size:12px;font-weight:700}
+body.page-dashboard .hp-lihat{display:block;color:#5B7FFF;font-size:12px;font-weight:700;text-decoration:none;min-height:44px;display:flex;align-items:center}
+body.page-dashboard .hourly-panel .panel-head{order:1}
+body.page-dashboard .hourly-panel .bars{order:2;height:96px;gap:10px;padding:16px 4px 0}
+body.page-dashboard .hourly-panel .bar-pct{order:3;gap:10px;margin:8px 4px 0}
+body.page-dashboard .hourly-panel .bar-lab{display:none}
+body.page-dashboard .bars i{background:#5B7FFF!important;border-radius:8px;max-width:30px;margin:0 auto;width:100%}
+body.page-dashboard .bars i.hot{background:#FF7A45!important}
+body.page-dashboard .bar-pct span{font-size:11px;font-weight:700;color:#A8B2E8}
+body.page-dashboard .bar-pct span.hot{color:#A8B2E8}
+body.page-dashboard .pc-panel thead{display:none}
+body.page-dashboard .pc-panel tbody tr{display:flex;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid rgba(232,236,255,.08)}
+body.page-dashboard .pc-panel tbody tr:last-child{border-bottom:none}
+body.page-dashboard .pc-panel tbody tr::after{content:"›";color:#A8B2E8;font-size:20px;line-height:1}
+body.page-dashboard .pc-panel td{border-bottom:none;padding:0!important}
+body.page-dashboard .pc-panel td:nth-child(1){flex:1;min-width:0}
+body.page-dashboard .pc-panel td:nth-child(1) b{font-size:14px;color:#E8ECFF}
+body.page-dashboard .pc-panel td:nth-child(4),body.page-dashboard .pc-panel td:nth-child(5){display:none}
+body.page-dashboard .pc-panel .pc-sub-mobile{display:none}
+body.page-dashboard .pc-panel .dot{width:10px;height:10px;border-radius:50%}
+body.page-dashboard .pc-panel .dot.idle{border-radius:50%}
+body.page-dashboard .pc-panel .st{font-size:12px;color:#A8B2E8}
+body.page-dashboard .bottomnav{left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));background:#070B1D;border:none;border-radius:24px;padding:8px;min-height:72px;align-items:stretch}
+body.page-dashboard .bottomnav a{font-size:11px;font-weight:400;color:#A8B2E8;border-radius:16px;min-height:48px;padding:0 2px}
+body.page-dashboard .bottomnav a.on{background:#161D42;color:#FF7A45;font-weight:800}
+}
+
+/* Koreksi FigCraft 2026-12-29 ronde 2: kontur TIDAK hilang di dashboard HP.
+   Kontur samar full-screen di belakang panel glass, hanya <=900px. */
+@media(max-width:900px){
+body.page-dashboard .kontur{opacity:.55!important;transform:none;background-position:center 20%}
+body.page-dashboard .kpi,body.page-dashboard .panel{background:rgba(22,29,66,.72)!important;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(232,236,255,.10)}
+body.page-dashboard .bottomnav{background:rgba(7,11,29,.85)!important;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+body.page-dashboard .hp-keluar{background:rgba(22,29,66,.72);backdrop-filter:blur(12px)}
+::view-transition-old(kontur){animation:konturKeluar .7s cubic-bezier(.22,1,.36,1) both;mix-blend-mode:normal}
+::view-transition-new(kontur){animation:konturMasuk .7s cubic-bezier(.22,1,.36,1) both;mix-blend-mode:normal}
+@keyframes konturKeluar{from{opacity:1;transform:scale(1)}to{opacity:.55;transform:scale(1.12)}}
+@keyframes konturMasuk{from{opacity:.55;transform:scale(1.12)}to{opacity:.55;transform:scale(1)}}
+}
+
+/* Seragam HP semua halaman 2026-12-29: kontur full-screen samar, glass, nav sama */
+@media(max-width:900px){
+body .kontur{display:block!important;opacity:.45!important;transform:none!important;background-position:center 20%}
+body.page-dashboard .kontur{opacity:.55!important}
+.panel,.kpi{background:rgba(22,29,66,.72)!important;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.mobile-topbar .logo-mini{font-size:15px;font-weight:800;letter-spacing:.02em;color:#E8ECFF;text-transform:uppercase}
+.mobile-topbar .logo-mini b{color:#E8ECFF!important;font-weight:800}
+.bottomnav{left:12px!important;right:12px!important;bottom:max(12px,env(safe-area-inset-bottom))!important;background:rgba(7,11,29,.85)!important;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:none!important;border-radius:24px!important;padding:8px!important;min-height:72px}
+.bottomnav a{font-size:11px!important;font-weight:400;color:#A8B2E8!important;border-radius:16px;min-height:48px;padding:0 2px}
+.bottomnav a.on{background:rgba(22,29,66,.9)!important;color:#FF7A45!important;font-weight:800}
+body.page-pc-agent .pc-panel table{table-layout:fixed;width:100%}
+body.page-pc-agent .pc-panel td,body.page-pc-agent .pc-panel th{overflow:hidden;text-overflow:ellipsis}
+body.page-pc-agent .pc-panel td:last-child,body.page-pc-agent .pc-panel th:last-child{width:76px;text-align:right;overflow:visible}
+body.page-pc-agent .pc-panel td:last-child button{max-width:72px;padding:0 10px;white-space:nowrap}
+}
+
+/* Nested radius HP: luar = dalam + padding */
+@media(max-width:900px){
+.bottomnav{border-radius:28px!important;padding:8px!important}
+.bottomnav a{border-radius:20px!important}
+.panel,.kpi{border-radius:20px!important}
+.bars i{border-radius:8px!important}
+input,select{border-radius:14px!important}
+.btn,button{border-radius:16px}
+.hp-keluar{border-radius:999px!important}
+}
+
+/* Ruang cadangan bottom nav HP: konten terakhir tidak tertutup navbar */
+@media(max-width:900px){
+.main{padding-bottom:calc(108px + env(safe-area-inset-bottom))!important}
+}
+
+/* HP: tanpa zoom masuk halaman, gap nav = gap kartu, tabel PC muat */
+@media(max-width:900px){
+::view-transition-old(kontur),::view-transition-new(kontur){animation:konturFade .45s ease both}
+@keyframes konturFade{from{opacity:.45}to{opacity:.45}}
+.js .panel.panel-in,.js .card.panel-in,.js .kpi.panel-in{animation:panelFade .4s ease both;animation-delay:calc(var(--i,0)*40ms)}
+@keyframes panelFade{from{opacity:0}to{opacity:1}}
+.main{padding-bottom:calc(88px + 16px + env(safe-area-inset-bottom))!important}
+body.page-pc-agent .pc-panel thead{display:none}
+body.page-pc-agent .pc-panel tbody tr{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:14px 0;border-bottom:1px solid rgba(232,236,255,.08)}
+body.page-pc-agent .pc-panel td{border-bottom:none!important;padding:0!important;overflow:visible!important;text-overflow:clip!important;white-space:normal!important}
+body.page-pc-agent .pc-panel td:nth-child(1){flex:1 1 55%;min-width:0;word-break:break-word}
+body.page-pc-agent .pc-panel td:nth-child(3),body.page-pc-agent .pc-panel td:nth-child(4),body.page-pc-agent .pc-panel td:nth-child(5){display:none}
+body.page-pc-agent .pc-panel td:last-child{flex:0 0 auto;width:auto!important;margin-left:auto}
+body.page-pc-agent .pc-panel td:last-child button{max-width:none;white-space:nowrap;padding:0 14px;min-height:44px}
+}
+@media(max-width:900px) and (prefers-reduced-motion:reduce){
+::view-transition-old(kontur),::view-transition-new(kontur),.js .panel.panel-in,.js .kpi.panel-in{animation:none!important}
+}
+
+/* FigCraft v4 final 2026-12-29: kontur seamless + navbar simetris, HANYA HP */
+@media(max-width:900px){
+body .kontur{display:block!important;opacity:.5!important;transform:none!important;background-position:center 18%!important;transition:opacity .65s ease!important}
+body.leaving .kontur{opacity:1!important;transform:none!important}
+.panel,.kpi{background:rgba(22,29,66,.72)!important;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(232,236,255,.10)!important;border-radius:20px!important}
+.bottomnav{display:grid!important;grid-template-columns:repeat(4,1fr);gap:8px;left:12px!important;right:12px!important;bottom:max(12px,env(safe-area-inset-bottom))!important;height:72px;min-height:72px;padding:8px!important;border-radius:28px!important;background:rgba(7,11,29,.88)!important;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:none!important;align-items:stretch}
+.bottomnav a{display:flex!important;align-items:center;justify-content:center;text-align:center;min-height:56px!important;height:56px;padding:0 2px!important;border-radius:20px!important;font-size:11px;line-height:1;color:#A8B2E8!important;font-weight:400}
+.bottomnav a.on{background:#161D42!important;color:#FF7A45!important;font-weight:800;padding-bottom:4px!important}
+.main{padding-bottom:calc(100px + env(safe-area-inset-bottom))!important}
+body.page-pc-agent .filter-panel{padding:18px!important}
+body.page-pc-agent .filter-panel .form{display:grid!important;gap:12px!important;margin-top:14px}
+body.page-pc-agent .filter-panel input,body.page-pc-agent .filter-panel select{width:100%;min-height:48px;border-radius:14px!important}
+::view-transition-old(kontur),::view-transition-new(kontur){animation:none!important;mix-blend-mode:normal}
+::view-transition-old(root),::view-transition-new(root){animation:none!important}
+html[data-enter="login"] .head,html[data-enter="login"] .kpi,html[data-enter="login"] .panel,html[data-enter="login"] .mobile-topbar{animation:panelFade .5s ease both}
+body.leaving .head,body.leaving .kpi,body.leaving .panel,body.leaving .mobile-topbar,body.leaving .bottomnav{animation:panelKeluar .5s ease both}
+@keyframes panelKeluar{to{opacity:0;transform:translateY(24px)}}
+}
+@media(max-width:900px) and (prefers-reduced-motion:reduce){
+body .kontur,html[data-enter="login"] .head,html[data-enter="login"] .kpi,html[data-enter="login"] .panel,body.leaving .head,body.leaving .kpi,body.leaving .panel{animation:none!important;transition:none!important}
+}
+
+/* Inspect keseluruhan HP 2026-12-29: header seragam, filter penuh, nav ruang */
+@media(max-width:900px){
+.mobile-topbar{position:static!important;background:transparent!important;border-bottom:none!important;margin:0!important;padding:20px 20px 0!important;justify-content:space-between!important}
+.mobile-topbar .logo-mini{color:#E8ECFF!important}
+.main{padding-left:16px!important;padding-right:16px!important;padding-bottom:calc(72px + 12px + 16px + env(safe-area-inset-bottom))!important}
+.head h1{text-shadow:0 2px 18px rgba(7,11,29,.9)}
+body.page-pc-agent .filter-panel .form{grid-template-columns:1fr!important}
+body.page-pc-agent .filter-panel input,body.page-pc-agent .filter-panel select{width:100%!important;box-sizing:border-box!important}
+.bottomnav a{align-items:center!important}
+.bottomnav a.on{transform:translateY(-1px)}
+}
+
+/* Screenshot iPhone Hoshino 2026-12-29: filter rapi, catatan kecil, kartu data scroll */
+@media(max-width:900px){
+body.page-laporan .filter-panel{display:block!important;height:auto!important;max-height:none!important;padding:18px!important}
+body.page-laporan .filter-panel .sub{display:block!important}
+body.page-laporan .filter-panel .form{display:grid!important;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px;justify-content:stretch}
+body.page-laporan .filter-panel .form label{display:flex!important;flex-direction:column;align-items:stretch!important;gap:6px;font-size:12px}
+body.page-laporan .filter-panel .form select,body.page-laporan .filter-panel .form input{width:100%!important;min-height:48px;height:48px;box-sizing:border-box;border-radius:14px!important}
+body.page-laporan .filter-panel #searchPc{grid-column:1/-1}
+body.page-laporan .filter-panel .btn{min-height:48px;width:100%}
+.panel-scroll{max-height:420px!important;overflow:auto!important;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;scrollbar-width:thin}
+.panel-scroll table{min-width:540px}
+body.page-dashboard .pc-panel .panel-scroll table,body.page-pc-agent .pc-panel .panel-scroll table{min-width:0;width:100%}
+body.page-settings .panel-settings .panel-scroll table{min-width:560px;font-size:13px}
+body.page-settings .panel-settings .panel-scroll th,body.page-settings .panel-settings .panel-scroll td{font-size:13px!important;line-height:1.45;padding:10px 12px!important;white-space:nowrap}
+}
+/* Safari iPhone 13 Pro: Daftar PC Laporan muat kartu, filter sejajar */
+@media(max-width:900px){
+body.page-laporan .pc-panel .panel-scroll{overflow-x:hidden!important}
+body.page-laporan .pc-panel .panel-scroll table{min-width:0!important;width:100%!important;table-layout:fixed}
+body.page-laporan .pc-panel th:nth-child(1),body.page-laporan .pc-panel td:nth-child(1){width:52%;word-break:break-word}
+body.page-laporan .pc-panel th:nth-child(2),body.page-laporan .pc-panel td:nth-child(2){width:28%}
+body.page-laporan .pc-panel th:nth-child(3),body.page-laporan .pc-panel td:nth-child(3){width:20%;text-align:right}
+body.page-laporan .filter-panel .form{align-items:end!important}
+body.page-laporan .filter-panel .form>select{align-self:end!important}
+}
+
+/* Logout: banner error tidak pernah muncul selama keluar */
+body.leaving .err-banner{display:none!important}
+@media(max-width:900px){body.page-dashboard .err-banner{position:static;grid-column:1/-1;margin-bottom:0}}

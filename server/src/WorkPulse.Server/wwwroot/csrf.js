@@ -110,6 +110,8 @@ window.WorkPulseCsrf = (function () {
     if (originalFetch || typeof window.fetch !== "function") return;
     originalFetch = window.fetch;
     window.fetch = function () {
+      var u = arguments[0] && (arguments[0].url || arguments[0]);
+      if (typeof u === "string" && u.indexOf("/logout") !== -1) return originalFetch.apply(window, arguments);
       return originalFetch.apply(window, arguments).then(function (r) {
         if (r && r.status === 401) throw new Error("sesi dicabut (logout)");
         return r;
@@ -140,6 +142,9 @@ window.WorkPulseCsrf = (function () {
   async function logout() {
     if (leaving) return;
     leaving = true;
+    installLeavingFetchGuard();
+    try { document.querySelectorAll(".err-banner").forEach(function(b){b.hidden=true;}); } catch(e){}
+    try { document.body.classList.add("leaving"); } catch(e){}
     const revoke = (async function () {
       let t = null;
       try { t = await ensureToken(); } catch (e) { /* tanpa token: tetap coba logout */ }
@@ -180,5 +185,5 @@ window.WorkPulseCsrf = (function () {
     setTimeout(navigateToLogin, LOGOUT_ANIM_MS);
   }
 
-  return { ensureToken: ensureToken, clear: clear, logout: logout, forbiddenMessage: forbiddenMessage };
+  return { ensureToken: ensureToken, clear: clear, logout: logout, forbiddenMessage: forbiddenMessage, isLeaving: function(){return leaving;} };
 })();

@@ -240,7 +240,7 @@ function showFormMsg(text, isError) {
   els.formMsg.textContent = text || "";
   els.formMsg.style.color = isError ? "var(--danger, #ff9d94)" : "var(--ink-3)";
 }
-function showBanner(show, text) {
+function showBanner(show, text) { if (show && window.WorkPulseCsrf && window.WorkPulseCsrf.isLeaving && window.WorkPulseCsrf.isLeaving()) return;
   els.banner.hidden = !show;
   if (text) els.bannerText.textContent = text;
 }

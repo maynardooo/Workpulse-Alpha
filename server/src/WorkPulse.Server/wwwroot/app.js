@@ -148,7 +148,7 @@ async function loadInner() {
     state.lastOkAt = new Date();
   } catch (e) {
     // 401 = sesi login tidak valid: apiFetch sudah mengarahkan ke /login.
-    if (e && e.status === 401) return;
+    if ((e && e.status === 401) || (window.WorkPulseCsrf && window.WorkPulseCsrf.isLeaving && window.WorkPulseCsrf.isLeaving())) return;
     // Server tidak terjangkau -> JANGAN tampilkan data contoh. Kosongkan
     // state supaya render tidak menampilkan interval apa pun.
     state.clients = []; state.discovered = []; state.timelines = {}; state.live = {};
@@ -433,6 +433,7 @@ if (window.WorkPulseHapusPc) window.WorkPulseHapusPc.init({ tableBodyId: "pcTabl
 
 load();
 setInterval(() => {
+  if (window.WorkPulseCsrf && window.WorkPulseCsrf.isLeaving && window.WorkPulseCsrf.isLeaving()) return;
   if (typeof window.wpPollVisible === "function" && !window.wpPollVisible()) return;
   load();
 }, POLL_MS);
