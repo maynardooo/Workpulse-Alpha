@@ -143,17 +143,21 @@ public class MainAdminTests
     }
 
     [Fact]
-    public void EnsureMainAdmin_PicksOldest_WhenNoAdminAccount()
+    public void EnsureMainAdmin_ReturnsNull_WhenOnlyNonAdminAccounts()
     {
         var s = NewService();
         try
         {
+            // Aturan baru (keputusan Toshi 2026-12-30): akun seed "admin"
+            // adalah Admin utama; akun lain TIDAK boleh diangkat jadi Admin
+            // utama secara diam-diam oleh startup. Bila belum ada Admin
+            // utama dan tidak ada akun "admin", jangan tunjuk siapa pun.
             s.Accounts.CreateAccount("zeta9", "KataSandiZeta123");
             s.Accounts.CreateAccount("alpha9", "KataSandiAlpha123");
-            var main = s.Accounts.EnsureMainAdmin();
-            Assert.NotNull(main);
-            // zeta dibuat dulu (CreatedAt paling tua) walau namanya sesudah alpha.
-            Assert.Equal("zeta9", main!.Username);
+            Assert.Null(s.Accounts.EnsureMainAdmin());
+            Assert.Null(s.Accounts.GetMainAdmin());
+            Assert.False(s.Accounts.GetAccount("zeta9")!.IsMainAdmin);
+            Assert.False(s.Accounts.GetAccount("alpha9")!.IsMainAdmin);
         }
         finally
         {
@@ -278,6 +282,43 @@ public class MainAdminTests
             var migrated = s.Accounts.MigrateLegacyPassword("admin", "KataSandiMigrasi123");
             Assert.True(migrated.IsMainAdmin);
             Assert.False(migrated.FirstLogin);
+            Assert.Equal("admin", s.Accounts.GetMainAdmin()?.Username);
+        }
+        finally
+        {
+            Cleanup(s);
+        }
+    }
+
+    [Fact]
+    public void MigrateLegacyPassword_NewAccount_BecomesMainAdmin_WhenNoMainAdmin()
+    {
+        var s = NewService();
+        try
+        {
+            // Migrasi dari legacy (target default "admin") menjadikan akun
+            // itu Admin utama bila belum ada yang lain — akun seed-lah yang
+            // menjadi Admin utama, bukan akun lain yang diangkat diam-diam.
+            var migrated = s.Accounts.MigrateLegacyPassword("admin", "KataSandiMigrasi123");
+            Assert.True(migrated.IsMainAdmin);
+            Assert.Equal("admin", s.Accounts.GetMainAdmin()?.Username);
+        }
+        finally
+        {
+            Cleanup(s);
+        }
+    }
+
+    [Fact]
+    public void MigrateLegacyPassword_NewAccount_StaysRegular_WhenMainAdminExists()
+    {
+        var s = NewService();
+        try
+        {
+            s.Accounts.SeedMainAdminIfNeeded("KataSandiAwal123");
+            Assert.Equal("admin", s.Accounts.GetMainAdmin()?.Username);
+            var migrated = s.Accounts.MigrateLegacyPassword("operator1", "KataSandiMigrasi123");
+            Assert.False(migrated.IsMainAdmin);
             Assert.Equal("admin", s.Accounts.GetMainAdmin()?.Username);
         }
         finally
@@ -454,7 +495,7 @@ public class MainAdminTests
     // ================= HTTP: POST /admin/accounts/set-main =================
 
     /// <summary>Fixture inline + dua akun DB; akun pertama dijadikan Admin
-    /// utama lewat EnsureMainAdmin. Kembalikan (fixture, mainUsername).</summary>
+    /// utama lewat SetMainAdmin. Kembalikan (fixture, mainUsername).</summary>
     private static async Task<(TestFixture Fixture, string MainUsername, string OtherUsername)> NewFixtureWithMainAdminAsync()
     {
         var fixture = new TestFixture();
@@ -472,8 +513,8 @@ public class MainAdminTests
             new { username = other, password = "KataSandiBiasa123" });
         Assert.Equal(HttpStatusCode.Created, createdOther.StatusCode);
         var accounts = new AdminAccountService(fixture.SqliteStorage);
-        var designated = accounts.EnsureMainAdmin();
-        Assert.Equal(main, designated!.Username);
+        var designated = accounts.SetMainAdmin(main);
+        Assert.Equal(main, designated.Username);
         return (fixture, main, other);
     }
 

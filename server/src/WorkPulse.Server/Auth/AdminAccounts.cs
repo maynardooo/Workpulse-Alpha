@@ -331,10 +331,12 @@ public sealed class AdminAccountService
     }
 
     /// <summary>
-    /// Pastikan selalu ada satu Admin utama (Tugas B/C, dipakai startup):
-    /// bila sudah ada, kembalikan dia; bila belum ada, tunjuk satu —
-    /// utamakan akun "admin" bila ada, kalau tidak yang paling tua
-    /// (CreatedAt, lalu username bila seri). Null bila belum ada akun.
+    /// Pastikan ada Admin utama (Tugas B/C, dipakai startup): bila sudah
+    /// ada, kembalikan dia; bila belum ada dan ada akun "admin", tunjuk
+    /// "admin" jadi Admin utama (akun seed fresh install-lah yang menjadi
+    /// Admin utama, keputusan Toshi 2026-12-30); bila belum ada dan tidak
+    /// ada akun "admin", kembalikan null — akun lain TIDAK PERNAH diangkat
+    /// jadi Admin utama secara diam-diam. Null juga bila belum ada akun.
     /// </summary>
     public AdminAccount? EnsureMainAdmin()
     {
@@ -344,16 +346,14 @@ public sealed class AdminAccountService
             return existing;
         }
 
-        var accounts = _storage.ListAdminAccounts();
-        if (accounts.Count == 0)
+        var admin = _storage.GetAdminAccount("admin");
+        if (admin is null)
         {
             return null;
         }
 
-        var chosen = accounts.FirstOrDefault(a => a.Username == "admin")
-            ?? accounts.OrderBy(a => a.CreatedAt).ThenBy(a => a.Username, StringComparer.Ordinal).First();
-        _storage.SetMainAdmin(chosen.Username);
-        return _storage.GetAdminAccount(chosen.Username)!;
+        _storage.SetMainAdmin(admin.Username);
+        return _storage.GetAdminAccount(admin.Username)!;
     }
 
     /// <summary>
@@ -389,7 +389,10 @@ public sealed class AdminAccountService
     /// <summary>
     /// Migrasi dari login legacy (dipakai sesi tanpa username): buat/timpa
     /// akun DB dengan kata sandi baru, lalu matikan login legacy.
-    /// Kata sandi env lama TIDAK disimpan di mana pun di sini.
+    /// Kata sandi env lama TIDAK disimpan di mana pun di sini. Akun BARU
+    /// hasil migrasi menjadi Admin utama bila belum ada Admin utama di
+    /// database (migrasi Toshi dari legacy: akun seed "admin" adalah Admin
+    /// utama); akun yang sudah ada mempertahankan flag Admin utama-nya.
     /// </summary>
     public AdminAccount MigrateLegacyPassword(string username, string newPassword)
     {
@@ -398,12 +401,15 @@ public sealed class AdminAccountService
         var normalized = NormalizeUsername(username);
         var now = DateTimeOffset.UtcNow;
         var existing = _storage.GetAdminAccount(normalized);
+        var isMainAdmin = existing is not null
+            ? existing.IsMainAdmin
+            : _storage.GetMainAdmin() is null;
         var account = new AdminAccount(
             normalized,
             PasswordHasher.Hash(newPassword),
             existing?.CreatedAt ?? now,
             now,
-            IsMainAdmin: existing?.IsMainAdmin ?? false,
+            IsMainAdmin: isMainAdmin,
             FirstLogin: false);
         _storage.UpsertAdminAccount(account);
         DisableLegacyLogin();

@@ -219,7 +219,7 @@ public class FirstLoginTests
     }
 
     [Fact]
-    public void Startup_EnsureMainAdmin_DesignatesOne_WhenAccountsExistWithoutMain()
+    public void Startup_EnsureMainAdmin_DoesNotDesignate_WhenNoAdminAccount()
     {
         var dataRoot = Path.Combine(Path.GetTempPath(), $"wp-startup2-{Guid.NewGuid():N}");
         Directory.CreateDirectory(dataRoot);
@@ -238,7 +238,8 @@ public class FirstLoginTests
             Assert.Null(accounts.GetMainAdmin());
 
             AppBuilder.SeedMainAdminOnStartup(app);
-            Assert.Equal("operator1", accounts.GetMainAdmin()?.Username);
+            Assert.Null(accounts.GetMainAdmin());
+            Assert.False(accounts.GetAccount("operator1")!.IsMainAdmin);
         }
         finally
         {

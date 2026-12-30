@@ -166,8 +166,10 @@ public static class AppBuilder
     /// dari Program.cs sesudah Build, sebelum Run — dan dipakai tes startup
     /// tanpa menjalankan server. Urutan: (1) seed bila belum ada akun dan
     /// ADMIN_INITIAL_PASSWORD diset; (2) reset bila ADMIN_RESET_PASSWORD
-    /// diset dan Admin utama ada; (3) EnsureMainAdmin supaya selalu ada
-    /// satu Admin utama. Kata sandi TIDAK PERNAH masuk log — hanya statusnya.
+    /// diset dan Admin utama ada; (3) EnsureMainAdmin menunjuk akun "admin"
+    /// bila ada dan belum ada Admin utama; bila tidak ada akun "admin",
+    /// tidak menunjuk siapa pun (akun lain tidak pernah diangkat diam-diam).
+    /// Kata sandi TIDAK PERNAH masuk log — hanya statusnya.
     /// </summary>
     public static void SeedMainAdminOnStartup(WebApplication app)
     {
