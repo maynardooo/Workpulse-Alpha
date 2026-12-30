@@ -116,6 +116,36 @@ jobs:
       - name: Run static analysis
         run: dotnet build ${{ env.SOLUTION_FILE }} --configuration Release /p:RunAnalyzers=true /p:TreatWarningsAsErrors=true
 
+  # secret-scan — gitleaks atas tree kerja (blocker 5).
+  #
+  # gitleaks-action TIDAK dipakai: action itu selalu memindai histori git,
+  # sedangkan histori sudah mengandung literal kata sandi awal default yang
+  # disetujui (commit 54d5673, sudah di-push) — pemindaian histori tidak
+  # akan pernah lolos. Yang dipindai adalah tree kerja saat ini (--no-git),
+  # supaya file .env atau literal baru tidak masuk lagi. Nilai literal
+  # kanonis di kode (konstanta DefaultInitialPassword) TIDAK ditandai
+  # gitleaks v8.30.1 (teruji lokal pada tree ini); bila suatu hari gitleaks
+  # menandainya, JANGAN hapus literalnya dan JANGAN allowlist diam-diam —
+  # laporkan dan putuskan bersama Toshi.
+  secret-scan:
+    name: Secret Scan (gitleaks)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Unduh gitleaks v8.30.1
+        run: |
+          curl -sSL -o /tmp/gitleaks.tar.gz "https://github.com/zricethezav/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz"
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
+          /tmp/gitleaks version
+
+      - name: Pindai tree kerja (tanpa histori git)
+        run: /tmp/gitleaks detect --no-git --source . --verbose --redact --exit-code 1
+
   # ---------------------------------------------------------------------------
   # build-msi — MSI v2 WorkPulse (Fase 3.1)
   #
