@@ -22,8 +22,8 @@ public static class ProductivitySeed
         {
             // --- Aplikasi kerja (exe) ---
     // notepad.exe SENGAJA TIDAK ADA di sini (keputusan Toshi 25 Des 2026
-    // ~13:52 WIB, mengesampingkan DESAIN 3.2 yang menaruhnya di Kerja
-    // dengan peringatan "terlalu umum"): Notepad BUKAN Kerja. Ia dibiarkan
+    // ~13:52 WIB, mengesampingkan DESAIN 3.2 yang menaruhnya di Produktif
+    // dengan peringatan "terlalu umum"): Notepad BUKAN Produktif. Ia dibiarkan
     // "Belum dikategorikan" (bukan Netral) — konsisten dengan harness
     // (snapshot "*Uji - Notepad" harus BUKAN "Bekerja").
             ("app", "winword.exe", "kerja"),
@@ -63,7 +63,7 @@ public static class ProductivitySeed
             // FALLBACK SIPD (keputusan Toshi 25 Des 2026): domain SIPD butuh
             // ekstensi browser (belum ada), tapi judul tab SIPD khas dan
             // sudah tercatat di JSONL ("Sistem Informasi Pemerintahan
-            // Daerah - Penatausahaan"). Tanpa URL pun tab SIPD terhitung Kerja.
+            // Daerah - Penatausahaan"). Tanpa URL pun tab SIPD terhitung Produktif.
             ("title", "sistem informasi pemerintahan daerah", "kerja"),
             // Judul tab berakhiran "- YouTube" (contoh nyata Dell 25 Des 2026).
             ("title", "youtube", "non-kerja"),
@@ -100,11 +100,11 @@ public static class ProductivitySeed
     public static readonly IReadOnlyDictionary<string, string> CategoryLabels =
         new Dictionary<string, string>
         {
-            ["kerja"] = "Kerja",
+            ["kerja"] = "Produktif",
             ["rapat"] = "Rapat",
             ["pelatihan"] = "Pelatihan",
             ["media"] = "Media",
-            ["non-kerja"] = "Non-kerja",
+            ["non-kerja"] = "Tidak produktif",
             ["netral"] = "Netral",
             ["belum-dikategorikan"] = "Belum dikategorikan",
             ["idle"] = "Idle",
