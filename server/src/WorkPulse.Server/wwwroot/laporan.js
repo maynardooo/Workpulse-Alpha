@@ -538,6 +538,17 @@ function dailyLimit() {
     (els.lapPcLimit && els.lapPcLimit.value) || "10", 10);
   return Number.isFinite(v) ? v : 10;
 }
+/* Status "Banyak tidak aktif" (keputusan 2026-12-30): total waktu tidak
+   aktif per hari melewati 2 jam ATAU melewati 30% waktu tercatat, mana
+   yang tercapai lebih dulu. Waktu tercatat = waktu aktif + waktu tidak
+   aktif, sama dengan dua kolom yang tampil di Daftar harian. */
+function dailyStatus(isToday, hasData, activeSec, idleSec) {
+  if (!hasData) return { label: "Tidak ada data", cls: " none" };
+  const recordedSec = activeSec + idleSec;
+  if (idleSec > 2 * 60 * 60 || (recordedSec > 0 && idleSec > recordedSec * 0.30))
+    return { label: "Banyak tidak aktif", cls: " idle" };
+  return isToday ? { label: "Hari ini", cls: "" } : { label: "Aktif", cls: "" };
+}
 function renderDaily(days, pcsShown, perDay) {
   if (!els.chBody) return;
   const ids = pcsShown.map((c) => c.client_id);
@@ -553,10 +564,11 @@ function renderDaily(days, pcsShown, perDay) {
       else if (Number(r.state) === 1) idleSec += (r.dur || 0);
     }
     const score = rows.length ? scoreFor(rows, perDay * Math.max(1, ids.length)) : null;
-    const status = !rows.length ? "Tidak ada data" : (date === state.date ? "Hari ini" : "Aktif");
+    const st = dailyStatus(date === state.date, rows.length > 0, activeSec, idleSec);
     return { date, label: DATE_LONG.format(dateOf(date)).replace(".", ""),
       weekday: WEEKDAY_LONG.format(dateOf(date)), activeSec, idleSec, score,
-      topApp: rows.length ? topAppOf(rows) : "—", status, hasData: rows.length > 0 };
+      topApp: rows.length ? topAppOf(rows) : "—", status: st.label,
+      statusCls: st.cls, hasData: rows.length > 0 };
   });
   state.dailyRows = allRows;
   // Pilihan di luar rentang tampil dibuang supaya CSV/cetak tidak basi.
@@ -581,7 +593,7 @@ function renderDaily(days, pcsShown, perDay) {
       '<td class="prod">' + prod + "</td>" +
       "<td>" + (r.hasData ? fmtDur(r.idleSec) : "—") + "</td>" +
       "<td>" + esc(r.topApp) + "</td>" +
-      '<td><span class="st-badge' + (r.hasData ? "" : " none") + '"><i></i>' + esc(r.status) + "</span></td></tr>";
+      '<td><span class="st-badge' + r.statusCls + '"><i></i>' + esc(r.status) + "</span></td></tr>";
   }).join("");
   if (els.chEmpty) els.chEmpty.hidden = shownRows.length > 0;
   syncDailyBar(shownRows);
