@@ -12,11 +12,14 @@ namespace WorkPulse.Server.Endpoints;
 /// sesi; mereka hanya memakai identitas sesi (username) untuk menentukan
 /// akun mana yang diubah.
 ///
-/// - POST /admin/accounts/set-main {username} — tunjuk Admin utama baru
-///   (Tugas B): HANYA Admin utama saat ini yang boleh memanggil; sesi
-///   legacy (tanpa username) dan admin biasa → 403 WP-AUTH-011; target
-///   tidak ada → 404. Transfer tidak mengganti kata sandi, jadi sesi tidak
-///   dicabut.
+/// - POST /admin/accounts/set-main {username, current_password} — tunjuk
+///   Admin utama baru (Tugas B): HANYA Admin utama saat ini yang boleh
+///   memanggil; sesi legacy (tanpa username) dan admin biasa → 403
+///   WP-AUTH-011; target tidak ada → 404. Pemanggil wajib memasukkan
+///   kata sandi sendiri (current_password, tantangan konfirmasi —
+///   keputusan Toshi 2026-12-30): tidak ada/kosong → 400, salah → 401
+///   "Kata sandi saat ini salah". Transfer tidak mengganti kata sandi,
+///   jadi sesi tidak dicabut.
 /// - GET /admin/accounts — daftar akun (tanpa hash).
 /// - POST /admin/accounts {username, password} — buat akun baru.
 /// - POST /admin/account/change-password {current_password, new_password,
@@ -95,16 +98,22 @@ public sealed class AdminEndpoints
 
     /// <summary>
     /// Tunjuk Admin utama baru (Tugas B) — POST /admin/accounts/set-main
-    /// {username}. HANYA Admin utama saat ini yang boleh memanggil:
-    /// sesi legacy (tanpa username) → 403; akun sesi bukan Admin utama →
-    /// 403; keduanya kode WP-AUTH-011 (kode akun yang sudah ada — WP-AUTH-012
-    /// dicadangkan untuk enforcement wajib-ganti-kata-sandi di middleware).
-    /// Target tidak ada → 404. Transfer tidak mengganti kata sandi, jadi
-    /// tidak ada sesi yang dicabut. Dicatata di Catatan perubahan.
+    /// {username, current_password}. HANYA Admin utama saat ini yang boleh
+    /// memanggil: sesi legacy (tanpa username) → 403; akun sesi bukan
+    /// Admin utama → 403; keduanya kode WP-AUTH-011 (kode akun yang sudah
+    /// ada — WP-AUTH-012 dicadangkan untuk enforcement wajib-ganti-kata-sandi
+    /// di middleware). Pemanggil wajib memasukkan kata sandi sendiri
+    /// (current_password, tantangan konfirmasi — keputusan Toshi
+    /// 2026-12-30): tidak ada/kosong → 400; salah → 401 "Kata sandi saat
+    /// ini salah" (sama seperti change-password). Kata sandi diverifikasi
+    /// terhadap akun PEMANGGIL, bukan akun target. Target tidak ada → 404.
+    /// Transfer tidak mengganti kata sandi, jadi tidak ada sesi yang
+    /// dicabut. Dicatata di Catatan perubahan.
     /// </summary>
     public async Task<IResult> SetMainAdminAsync(HttpRequest request, CancellationToken cancellationToken)
     {
         string? username;
+        string? currentPassword;
         try
         {
             using var reader = new StreamReader(request.Body);
@@ -116,6 +125,7 @@ public sealed class AdminEndpoints
             }
 
             username = GetString(doc.RootElement, "username");
+            currentPassword = GetString(doc.RootElement, "current_password");
         }
         catch (JsonException)
         {
@@ -143,6 +153,20 @@ public sealed class AdminEndpoints
             return Results.Json(
                 new { error = "Hanya Admin utama yang bisa menunjuk Admin utama lain.", code = "WP-AUTH-011" },
                 statusCode: 403);
+        }
+
+        // Tantangan kata sandi (keputusan Toshi 2026-12-30): dicek sesudah
+        // otorisasi pemanggil supaya penolakan 403 untuk bukan-Admin utama
+        // tidak berubah, dan sebelum lookup target supaya keberadaan
+        // target tidak bisa diprobe tanpa kata sandi Admin utama.
+        if (string.IsNullOrEmpty(currentPassword))
+        {
+            return BadAccount("Field 'current_password' wajib diisi.");
+        }
+
+        if (!_accounts.VerifyAccountPassword(sessionUsername, currentPassword))
+        {
+            return Results.Json(new { error = "Kata sandi saat ini salah.", code = "WP-AUTH-011" }, statusCode: 401);
         }
 
         var normalized = AdminAccountService.NormalizeUsername(username);

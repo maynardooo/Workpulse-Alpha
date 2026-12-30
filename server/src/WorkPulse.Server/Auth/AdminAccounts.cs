@@ -209,6 +209,18 @@ public sealed class AdminAccountService
     }
 
     /// <summary>
+    /// Verifikasi kata sandi sebuah akun terhadap hash tersimpannya
+    /// (dipakai tantangan kata sandi set-main). False bila akun tidak ada
+    /// atau kata sandi salah. TIDAK mengubah apa pun.
+    /// </summary>
+    public bool VerifyAccountPassword(string username, string password)
+    {
+        var normalized = NormalizeUsername(username);
+        var account = _storage.GetAdminAccount(normalized);
+        return account is not null && PasswordHasher.Verify(password, account.PasswordHash);
+    }
+
+    /// <summary>
     /// Reset kata sandi akun DB lain oleh admin (dipakai Settings, tanpa
     /// kata sandi lama — admin sudah terautentikasi lewat sesi). Kata sandi
     /// baru disimpan ber-salt. Melempar bila akun tidak ada. TIDAK menyentuh

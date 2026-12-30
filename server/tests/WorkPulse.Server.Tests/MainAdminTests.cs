@@ -13,7 +13,8 @@ namespace WorkPulse.Server.Tests;
 /// - kolom is_main_admin / first_login di admin_accounts (+ migrasi DB lama),
 /// - SetMainAdmin / GetMainAdmin / EnsureMainAdmin di service + storage,
 /// - POST /admin/accounts/set-main hanya oleh Admin utama (403 legacy /
-///   admin biasa, 404 target tidak ada),
+///   admin biasa, 404 target tidak ada) + tantangan kata sandi pemanggil
+///   (current_password wajib, salah → 401),
 /// - Admin utama tidak bisa dihapus (409), akun terakhir tetap tidak bisa
 ///   dihapus (409), admin biasa bisa dihapus.
 /// Tes HTTP memakai fixture INLINE sendiri supaya tidak merusak fixture
@@ -95,6 +96,26 @@ public class MainAdminTests
             s.Accounts.CreateAccount("alice1", "KataSandiAlice123");
             Assert.Throws<InvalidOperationException>(() => s.Accounts.SetMainAdmin("tidak-ada"));
             Assert.Null(s.Accounts.GetMainAdmin());
+        }
+        finally
+        {
+            Cleanup(s);
+        }
+    }
+
+    [Fact]
+    public void VerifyAccountPassword_CorrectTrue_WrongAndUnknownFalse()
+    {
+        var s = NewService();
+        try
+        {
+            s.Accounts.CreateAccount("alice1", "KataSandiAlice123");
+            Assert.True(s.Accounts.VerifyAccountPassword("alice1", "KataSandiAlice123"));
+            // Pencarian nama case-insensitive seperti operasi akun lain.
+            Assert.True(s.Accounts.VerifyAccountPassword("ALICE1", "KataSandiAlice123"));
+            Assert.False(s.Accounts.VerifyAccountPassword("alice1", "KataSandiSalah123"));
+            Assert.False(s.Accounts.VerifyAccountPassword("tidak-ada", "KataSandiAlice123"));
+            Assert.False(s.Accounts.VerifyAccountPassword("alice1", ""));
         }
         finally
         {
@@ -471,7 +492,7 @@ public class MainAdminTests
             using var asMain = Phase2TestHelpers.AuthedClient(
                 fixture.AnonymousHttpClient.BaseAddress, cookie, csrf);
             var resp = await asMain.PostAsJsonAsync("/admin/accounts/set-main",
-                new { username = other });
+                new { username = other, current_password = "KataSandiUtama123" });
             Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
             using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
             Assert.True(doc.RootElement.GetProperty("ok").GetBoolean());
@@ -553,8 +574,58 @@ public class MainAdminTests
             using var asMain = Phase2TestHelpers.AuthedClient(
                 fixture.AnonymousHttpClient.BaseAddress, cookie, csrf);
             var resp = await asMain.PostAsJsonAsync("/admin/accounts/set-main",
-                new { username = "tidak-ada" });
+                new { username = "tidak-ada", current_password = "KataSandiUtama123" });
             Assert.Equal(HttpStatusCode.NotFound, resp.StatusCode);
+        }
+        finally
+        {
+            await fixture.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task SetMainAdmin_WrongPassword_Returns401_AndMainUnchanged()
+    {
+        var (fixture, main, other) = await NewFixtureWithMainAdminAsync();
+        try
+        {
+            var (cookie, csrf) = await LoginDbAsync(fixture, main, "KataSandiUtama123");
+            using var asMain = Phase2TestHelpers.AuthedClient(
+                fixture.AnonymousHttpClient.BaseAddress, cookie, csrf);
+            var resp = await asMain.PostAsJsonAsync("/admin/accounts/set-main",
+                new { username = other, current_password = "KataSandiSalah123" });
+            Assert.Equal(HttpStatusCode.Unauthorized, resp.StatusCode);
+            var body = await resp.Content.ReadAsStringAsync();
+            Assert.Contains("WP-AUTH-011", body);
+            Assert.Contains("Kata sandi saat ini salah", body);
+            Assert.Equal(main, new AdminAccountService(fixture.SqliteStorage).GetMainAdmin()?.Username);
+        }
+        finally
+        {
+            await fixture.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task SetMainAdmin_MissingPassword_Returns400_AndMainUnchanged()
+    {
+        var (fixture, main, other) = await NewFixtureWithMainAdminAsync();
+        try
+        {
+            var (cookie, csrf) = await LoginDbAsync(fixture, main, "KataSandiUtama123");
+            using var asMain = Phase2TestHelpers.AuthedClient(
+                fixture.AnonymousHttpClient.BaseAddress, cookie, csrf);
+            var missing = await asMain.PostAsJsonAsync("/admin/accounts/set-main",
+                new { username = other });
+            Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
+            Assert.Contains("WP-AUTH-011", await missing.Content.ReadAsStringAsync());
+
+            var empty = await asMain.PostAsJsonAsync("/admin/accounts/set-main",
+                new { username = other, current_password = "" });
+            Assert.Equal(HttpStatusCode.BadRequest, empty.StatusCode);
+            Assert.Contains("WP-AUTH-011", await empty.Content.ReadAsStringAsync());
+
+            Assert.Equal(main, new AdminAccountService(fixture.SqliteStorage).GetMainAdmin()?.Username);
         }
         finally
         {
