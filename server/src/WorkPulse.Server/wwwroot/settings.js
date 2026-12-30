@@ -217,12 +217,25 @@ function renderAccounts() {
   const isLegacy = state.me === null;
   $("legacyHint").hidden = !isLegacy;
   const meName = (!isLegacy && state.me) ? String(state.me).toLowerCase() : null;
-  const myAccount = meName
-    ? state.accounts.find((a) => String(a.username).toLowerCase() === meName)
-    : null;
-  const iAmPrimary = !!myAccount && isMainAdminAccount(myAccount);
+  const hasAdminAccount = state.accounts.some((a) => String(a.username).toLowerCase() === "admin");
+  const legacyVirtual = isLegacy && !hasAdminAccount;
+  /* Tepat satu Admin utama yang tampil. Sesi legacy: baris virtual
+     "admin" adalah utama, jadi akun asli tidak ikut dibadge walau
+     backend menandai akun pertama is_main_admin. Bila backend
+     menandai lebih dari satu, pilih satu: akun sendiri, lalu
+     "admin", lalu yang pertama. */
+  let primaryName = null;
+  if (!legacyVirtual) {
+    const candidates = state.accounts.filter((a) => isMainAdminAccount(a));
+    const chosen = candidates.find((a) => meName && String(a.username).toLowerCase() === meName)
+      || candidates.find((a) => String(a.username).toLowerCase() === "admin")
+      || candidates[0] || null;
+    primaryName = chosen ? String(chosen.username).toLowerCase() : null;
+  }
+  const iAmPrimary = !!primaryName && !!meName && primaryName === meName;
   const sorted = [...state.accounts].sort((a, b) =>
-    (isMainAdminAccount(b) ? 1 : 0) - (isMainAdminAccount(a) ? 1 : 0));
+    ((primaryName && String(b.username).toLowerCase() === primaryName) ? 1 : 0)
+    - ((primaryName && String(a.username).toLowerCase() === primaryName) ? 1 : 0));
   const onlyOne = state.accounts.length === 1 && !isLegacy;
   const note = $("akunLastNote");
   if (note) note.hidden = !onlyOne;
@@ -230,8 +243,7 @@ function renderAccounts() {
   /* Sesi legacy = akun virtual "admin". Bila akun admin asli sudah ada,
      jangan tampilkan baris virtual dobel — tag Anda + Ganti kata sandi
      (migrasi) menempel di baris aslinya di bawah. */
-  const hasAdminAccount = state.accounts.some((a) => String(a.username).toLowerCase() === "admin");
-  if (isLegacy && !hasAdminAccount) {
+  if (legacyVirtual) {
     rows += '<tr><td><span class="akun-name"><b>admin</b>'
       + '<span class="akun-badge">Admin utama</span>'
       + '<span class="akun-badge akun-badge-me">Anda</span></span></td><td class="num">'
@@ -240,7 +252,7 @@ function renderAccounts() {
       + "</span></td></tr>";
   }
   rows += sorted.map((a) => {
-    const isPrimary = isMainAdminAccount(a);
+    const isPrimary = !!primaryName && String(a.username).toLowerCase() === primaryName;
     const isMe = (!!meName && String(a.username).toLowerCase() === meName)
       || (isLegacy && String(a.username).toLowerCase() === "admin");
     const del = onlyOne
