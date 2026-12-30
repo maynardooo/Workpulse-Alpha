@@ -72,6 +72,16 @@
 .ch-actions{display:flex;gap:10px;flex-wrap:wrap}
 .ch-actions .btn[disabled]{opacity:.4;cursor:not-allowed}
 .ch-note{font-size:12px;color:var(--ink-3);margin:10px 0 0}
+/* Satu kartu (prototipe daftar-harian-satu-kartu, disetujui Hoshino
+   2026-12-31): toolbar tampilan pindah ke header Daftar harian,
+   baris status filter + divider hairline di dalam kartu yang sama.
+   Anatomi Carbon/Polaris: title+toolbar -> tabel -> footer pilihan. */
+.daily-panel .ch-head{display:flex;justify-content:space-between;align-items:flex-start;gap:24px;flex-wrap:wrap}
+.daily-panel .ch-head h2{margin:0}
+body.page-laporan .daily-panel .form{justify-content:flex-end;flex-direction:row!important;align-items:center}
+body.page-laporan .daily-panel .form>*{width:auto!important}
+.daily-panel .ch-state{display:flex;justify-content:space-between;gap:16px;margin:14px 0 0;padding-bottom:14px;border-bottom:1px solid var(--hairline);font-size:12.5px;color:var(--ink-3)}
+.daily-panel .ch-state b{color:var(--ink-2);font-weight:600}
 @media(max-width:900px){
 .daily-panel .ch-scroll table{min-width:900px}
 .daily-panel .ch-scroll th:nth-child(4),.daily-panel .ch-scroll td:nth-child(4){width:150px}
@@ -83,11 +93,19 @@
 .ch-bar .info{width:100%}
 .ch-actions{display:grid;grid-template-columns:1.35fr .8fr 1.15fr;gap:8px;width:100%}
 .ch-actions .btn{min-height:48px;width:100%;min-width:0;padding:0 6px;white-space:nowrap;font-size:14px}
-.ch-note:empty{display:none}}
+.ch-note:empty{display:none}
+.daily-panel .ch-head{flex-direction:column;gap:14px}
+body.page-laporan .daily-panel .form{display:grid!important;grid-template-columns:1fr 1fr;gap:12px;width:100%;justify-content:stretch}
+body.page-laporan .daily-panel .form label{display:flex!important;flex-direction:column;align-items:stretch!important;gap:6px;font-size:12px}
+body.page-laporan .daily-panel .form select,body.page-laporan .daily-panel .form input{width:100%!important;min-height:48px;height:48px;box-sizing:border-box;border-radius:14px!important}
+body.page-laporan .daily-panel .form>select{align-self:end!important}
+body.page-laporan .daily-panel .form input[type=search]{grid-column:1/-1}
+.daily-panel .ch-state span:last-child{display:none}}
 @media print{
 body.print-daily .head,body.print-daily .kpis,body.print-daily .cols,
 body.print-daily .pc-panel,body.print-daily .filter-panel,
 body.print-daily .err-banner{display:none!important}
+body.print-daily .daily-panel .form,body.print-daily .daily-panel .ch-state,
 body.print-daily .daily-panel .ch-bar,body.print-daily .daily-panel .ch-note,
 body.print-daily .daily-panel .ch-check{display:none!important}
 body.print-daily .daily-panel .ch-scroll{max-height:none;overflow:visible}
@@ -152,28 +170,29 @@ body.print-daily .daily-panel tbody tr:not(.sel){display:none!important}}
           </table>
         </div>
       </div>
-      <!-- Panel "Filter dan unduhan" (prototipe laporan-ringkasan-77b9691c.html): panel
-           terakhir, urutan kontrol persis prototipe — pilih rentang,
-           cari PC, Unduh CSV, Cetak. Tombol kapsul bara (.btn-ember);
-           select/input gelap tema Banua Wuhu (.form, styles.css). -->
-      <div class="panel filter-panel">
-        <h2>Pilihan tampilan dan unduhan</h2>
-        <p class="sub">Pilihan ini menentukan hari yang tampil. Yang diunduh atau dicetak adalah hari yang dipilih.</p>
-        <div class="form">
-          <label style="display:flex;gap:8px;align-items:center;font-size:12px;color:var(--ink-3)">Tampilkan <select id="lapPcLimitFilter" aria-label="Jumlah daftar yang ditampilkan" style="height:40px;border-radius:8px;background:rgba(22,29,66,.9);color:var(--ink);border:1px solid var(--hairline);padding:0 32px 0 12px;font:inherit"><option value="5">5</option><option value="10" selected>10</option><option value="20">20</option><option value="0">Semua</option></select></label><select id="rangeSelect" aria-label="Pilih periode">
-            <option value="month" selected>Bulan ini</option>
-            <option value="7d">7 hari</option>
-          </select>
-          <input id="searchPc" type="search" aria-label="Cari PC" placeholder="Cari PC">
-        </div>
-      </div>
-      <!-- Daftar harian (prototipe catatan-harian, Hoshino 2026-12-30):
-           hari dipilih dengan centang; yang diunduh/dicetak hanya hari
-           terpilih. Data dihitung laporan.js dari timeline per PC per
-           hari yang sudah diambil untuk laporan ini. -->
+      <!-- Daftar harian satu kartu (prototipe daftar-harian-satu-kartu,
+           disetujui Hoshino 2026-12-31): toolbar tampilan (Tampilkan,
+           periode, Cari PC — ID sama seperti panel filter sebelumnya)
+           di header kartu yang sama dengan tabel dan footer pilihan,
+           supaya hubungan filter -> daftar terbaca. Hari dipilih
+           dengan centang; yang diunduh/dicetak hanya hari terpilih.
+           Data dihitung laporan.js dari timeline per PC per hari yang
+           sudah diambil untuk laporan ini. -->
       <div class="panel daily-panel" id="daftarHarian">
-        <h2>Daftar harian</h2>
-        <p class="sub">Pilih hari yang mau diunduh atau dicetak.</p>
+        <div class="ch-head">
+          <div>
+            <h2>Daftar harian</h2>
+            <p class="sub">Atur tampilan, lalu pilih hari yang mau diunduh atau dicetak.</p>
+          </div>
+          <div class="form" role="group" aria-label="Pilihan tampilan">
+            <label style="display:flex;gap:8px;align-items:center;font-size:12px;color:var(--ink-3)">Tampilkan <select id="lapPcLimitFilter" aria-label="Jumlah daftar yang ditampilkan" style="height:40px;border-radius:8px;background:rgba(22,29,66,.9);color:var(--ink);border:1px solid var(--hairline);padding:0 32px 0 12px;font:inherit"><option value="5">5</option><option value="10" selected>10</option><option value="20">20</option><option value="0">Semua</option></select></label><select id="rangeSelect" aria-label="Pilih periode">
+              <option value="month" selected>Bulan ini</option>
+              <option value="7d">7 hari</option>
+            </select>
+            <input id="searchPc" type="search" aria-label="Cari PC" placeholder="Cari PC">
+          </div>
+        </div>
+        <div class="ch-state"><span id="chState">Menampilkan <b>— hari</b></span><span>Centang hari untuk mengunduh atau mencetak</span></div>
         <div class="ch-scroll">
           <table>
             <thead><tr><th><input class="ch-check" type="checkbox" id="chAll" aria-label="Pilih semua hari yang tampil"></th><th>Tanggal</th><th>Waktu aktif</th><th>Produktivitas</th><th class="idle-col">Waktu tidak aktif</th><th>Aplikasi paling sering dipakai</th><th>Status</th></tr></thead>
@@ -199,7 +218,7 @@ body.print-daily .daily-panel tbody tr:not(.sel){display:none!important}}
 <div class="backdrop" id="backdrop"></div>
 <script src="/csrf.js"></script>
 <script src="/category.js"></script>
-<script src="/laporan.js?v=20261230-daftar-harian-clip"></script>
+<script src="/laporan.js?v=20261231-satu-kartu"></script>
 <script src="/panels.js?v=20261230-navmini"></script>
 <script src="/perbaikan-inspect.js"></script>
 <script>

@@ -45,7 +45,7 @@ const els = {
   menuBtn: $("menuBtn"), backdrop: $("backdrop"), sidebar: $("sidebar"),
   kpiMonthScoreLabel: $("kpiMonthScoreLabel"),
   rangeSelect: $("rangeSelect"), searchPc: $("searchPc"),
-  chBody: $("chBody"), chAll: $("chAll"), chInfo: $("chInfo"), chMsg: $("chMsg"),
+  chBody: $("chBody"), chAll: $("chAll"), chInfo: $("chInfo"), chMsg: $("chMsg"), chState: $("chState"),
   chEmpty: $("chEmpty"), chClear: $("chClear"), chPrint: $("chPrint"), chCsv: $("chCsv"),
   lapPcLimit: $("lapPcLimit"), lapPcLimitFilter: $("lapPcLimitFilter"),
 };
@@ -679,6 +679,13 @@ function pickedDaily() {
 function syncDailyBar(shownRows) {
   const p = pickedDaily();
   const vis = shownRows || [];
+  // Baris status filter (satu kartu, 2026-12-31): status aktif selalu terbaca.
+  if (els.chState) {
+    const per = state.range === "7d" ? "7 hari terakhir" : "Bulan ini";
+    const q = (state.search || "").trim();
+    els.chState.innerHTML = "Menampilkan <b>" + vis.length + " hari</b> · " + per +
+      (q ? " · pencarian “" + esc(q) + "”" : "");
+  }
   const visSel = vis.filter((r) => state.dailySel.has(r.date)).length;
   if (els.chAll) {
     els.chAll.checked = vis.length > 0 && visSel === vis.length;
