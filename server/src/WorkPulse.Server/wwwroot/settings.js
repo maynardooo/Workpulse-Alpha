@@ -197,46 +197,75 @@ function renderUncategorized() {
   ).join("");
 }
 
+function isMainAdminAccount(a) {
+  /* Penanda backend: is_main_admin di GET /admin/accounts. Bila field itu
+     tidak ada sama sekali (server lama), pakai konvensi lama akun
+     default "admin" supaya badge tidak hilang. */
+  if (a && "is_main_admin" in a) return !!a.is_main_admin;
+  return !!a && a.username === "admin";
+}
 function renderAccounts() {
   const body = $("accountsBody");
-  /* Admin utama saat ini = akun default "admin" (konvensi backend yang
-     sudah ada: login password-only fallback ke akun DB "admin", sesi
-     legacy = admin virtual). Backend BELUM punya penanda admin utama
-     (GET /admin/accounts hanya username+created_at, GET /admin/me hanya
-     username) dan belum ada endpoint pindah admin utama — tombol
-     "Jadikan admin utama" hanya tampil bila login sebagai admin utama,
-     dan kliknya menjelaskan backend belum mendukung, tanpa mengubah data. */
+  /* Kontrak backend Akun Admin:
+     - GET /admin/accounts: username + is_main_admin (+ created_at).
+     - POST /admin/accounts/rename {username, new_username}; mengganti
+       nama akun sendiri membalas requires_relogin.
+     - POST /admin/accounts/set-main {username, current_password};
+       hanya Admin utama saat ini.
+     - POST /admin/accounts/reset-password hanya Admin utama; akun
+       sendiri ganti lewat change-password (kata sandi saat ini). */
   const isLegacy = state.me === null;
   $("legacyHint").hidden = !isLegacy;
-  const iAmPrimary = isLegacy || state.me === "admin";
+  const meName = (!isLegacy && state.me) ? String(state.me).toLowerCase() : null;
+  const myAccount = meName
+    ? state.accounts.find((a) => String(a.username).toLowerCase() === meName)
+    : null;
+  const iAmPrimary = !!myAccount && isMainAdminAccount(myAccount);
   const sorted = [...state.accounts].sort((a, b) =>
-    (b.username === "admin" ? 1 : 0) - (a.username === "admin" ? 1 : 0));
+    (isMainAdminAccount(b) ? 1 : 0) - (isMainAdminAccount(a) ? 1 : 0));
   const onlyOne = state.accounts.length === 1 && !isLegacy;
   const note = $("akunLastNote");
   if (note) note.hidden = !onlyOne;
   let rows = "";
-  if (isLegacy) {
+  /* Sesi legacy = akun virtual "admin". Bila akun admin asli sudah ada,
+     jangan tampilkan baris virtual dobel — tag Anda + Ganti kata sandi
+     (migrasi) menempel di baris aslinya di bawah. */
+  const hasAdminAccount = state.accounts.some((a) => String(a.username).toLowerCase() === "admin");
+  if (isLegacy && !hasAdminAccount) {
     rows += '<tr><td><span class="akun-name"><b>admin</b>'
-      + '<span class="akun-badge">Admin utama</span></span></td><td class="num">'
+      + '<span class="akun-badge">Admin utama</span>'
+      + '<span class="akun-badge akun-badge-me">Anda</span></span></td><td class="num">'
       + '<span class="akun-row-actions">'
       + '<button class="btn-link" type="button" data-pw-user="admin" data-pw-mode="change">Ganti kata sandi</button>'
       + "</span></td></tr>";
   }
   rows += sorted.map((a) => {
-    const isPrimary = a.username === "admin";
-    const isMe = state.me !== null && state.me !== undefined && a.username === state.me;
-    const mode = isMe ? "change" : "reset";
+    const isPrimary = isMainAdminAccount(a);
+    const isMe = (!!meName && String(a.username).toLowerCase() === meName)
+      || (isLegacy && String(a.username).toLowerCase() === "admin");
     const del = onlyOne
       ? '<button class="btn-link btn-danger" type="button" disabled aria-describedby="akunLastNote" title="Admin terakhir tidak bisa dihapus agar tidak kehilangan akses ke dashboard">Hapus</button>'
-      : '<button class="btn-link btn-danger" type="button" data-del-user="' + esc(a.username) + '">Hapus</button>';
+      : isPrimary
+        ? '<button class="btn-link btn-danger" type="button" disabled aria-label="Hapus (admin utama tidak bisa dihapus; jadikan akun lain admin utama dulu)" title="Admin utama tidak bisa dihapus. Jadikan akun lain admin utama dulu.">Hapus</button>'
+        : '<button class="btn-link btn-danger" type="button" data-del-user="' + esc(a.username) + '">Hapus</button>';
     const primaryBtn = (!isPrimary && iAmPrimary)
       ? '<button class="btn-link" type="button" data-primary-user="' + esc(a.username) + '">Jadikan admin utama</button>'
       : "";
+    const renameBtn = (iAmPrimary || (isMe && !isLegacy))
+      ? '<button class="btn-link" type="button" data-rename-user="' + esc(a.username) + '">Ubah nama</button>'
+      : "";
+    /* Kata sandi: akun sendiri = ganti (kata sandi saat ini); akun lain
+       = reset, hanya tampil untuk Admin utama. */
+    const pwBtn = isMe
+      ? '<button class="btn-link" type="button" data-pw-user="' + esc(a.username) + '" data-pw-mode="change">Ganti kata sandi</button>'
+      : iAmPrimary
+        ? '<button class="btn-link" type="button" data-pw-user="' + esc(a.username) + '" data-pw-mode="reset">Reset kata sandi</button>'
+        : "";
     return '<tr><td><span class="akun-name"><b>' + esc(a.username) + "</b>"
       + (isPrimary ? '<span class="akun-badge">Admin utama</span>' : "")
+      + (isMe ? '<span class="akun-badge akun-badge-me">Anda</span>' : "")
       + '</span></td><td class="num"><span class="akun-row-actions">'
-      + primaryBtn
-      + '<button class="btn-link" type="button" data-pw-user="' + esc(a.username) + '" data-pw-mode="' + mode + '">Ganti kata sandi</button>'
+      + primaryBtn + renameBtn + pwBtn
       + del + "</span></td></tr>";
   }).join("");
   body.innerHTML = rows || '<tr><td colspan="2"><div class="empty">Belum ada akun admin.</div></td></tr>';
@@ -466,6 +495,81 @@ async function savePassword(username, mode) {
   }
 }
 
+function openRenameEditor(username) {
+  const ed = $("passwordEditor");
+  const isMe = !!state.me && String(username).toLowerCase() === String(state.me).toLowerCase();
+  ed.innerHTML =
+    '<div class="settings-editor-title">Ubah nama pengguna: <b>' + esc(username) + "</b></div>"
+    + (isMe ? '<p class="sub">Ini akun Anda. Setelah nama diganti, Anda harus login ulang dengan nama baru.</p>' : "")
+    + '<div class="form settings-form-col">'
+    + '<input id="renameNew" aria-label="Nama pengguna baru" placeholder="Nama pengguna baru" autocomplete="off" value="' + esc(username) + '">'
+    + '<button class="btn btn-ember" type="button" id="renameSave">Simpan</button>'
+    + '<button class="btn" type="button" id="renameCancel">Batal</button></div>'
+    + '<div class="settings-msg" id="renameMsg" role="status"></div>';
+  ed.hidden = false;
+  $("renameCancel").addEventListener("click", () => { ed.hidden = true; });
+  $("renameSave").addEventListener("click", () => saveRename(username));
+  const input = $("renameNew");
+  if (input) { input.focus(); input.select(); }
+}
+
+async function saveRename(username) {
+  const msg = $("renameMsg");
+  const newUsername = $("renameNew").value.trim();
+  if (!newUsername) { setMsg(msg, "Nama pengguna baru wajib diisi.", true); return; }
+  if (newUsername.toLowerCase() === String(username).toLowerCase()) {
+    setMsg(msg, "Tidak ada perubahan.", false);
+    return;
+  }
+  try {
+    const res = await postJSON("/admin/accounts/rename", { username: username, new_username: newUsername });
+    $("passwordEditor").hidden = true;
+    const shown = (res && res.username) || newUsername.toLowerCase();
+    if (res && res.requires_relogin) {
+      setMsg($("accountAddMsg"), "Nama pengguna diganti jadi " + shown + ". Silakan login ulang dengan nama baru.", false);
+      setTimeout(() => { try { location.href = "/login"; } catch (e) { /* lingkungan tanpa location */ } }, 1500);
+      return;
+    }
+    setMsg($("accountAddMsg"), "Nama pengguna " + username + " diganti jadi " + shown + ".", false);
+    await loadAccounts();
+    await loadAudit();
+  } catch (err) {
+    setMsg(msg, "Gagal: " + err.message, true);
+  }
+}
+
+function openSetMainEditor(username) {
+  const ed = $("passwordEditor");
+  ed.innerHTML =
+    '<div class="settings-editor-title">Jadikan admin utama: <b>' + esc(username) + "</b></div>"
+    + '<p class="sub">Akun ini jadi admin utama dan akun Anda tidak lagi admin utama. Masukkan kata sandi Anda saat ini untuk memastikan.</p>'
+    + '<div class="form settings-form-col">'
+    + '<input id="setMainPw" type="password" aria-label="Kata sandi Anda saat ini" placeholder="Kata sandi Anda saat ini" autocomplete="current-password">'
+    + '<button class="btn btn-ember" type="button" id="setMainSave">Jadikan admin utama</button>'
+    + '<button class="btn" type="button" id="setMainCancel">Batal</button></div>'
+    + '<div class="settings-msg" id="setMainMsg" role="status"></div>';
+  ed.hidden = false;
+  $("setMainCancel").addEventListener("click", () => { ed.hidden = true; });
+  $("setMainSave").addEventListener("click", () => saveSetMain(username));
+  const input = $("setMainPw");
+  if (input) input.focus();
+}
+
+async function saveSetMain(username) {
+  const msg = $("setMainMsg");
+  const currentPassword = $("setMainPw").value;
+  if (!currentPassword) { setMsg(msg, "Kata sandi Anda saat ini wajib diisi.", true); return; }
+  try {
+    await postJSON("/admin/accounts/set-main", { username: username, current_password: currentPassword });
+    $("passwordEditor").hidden = true;
+    setMsg($("accountAddMsg"), username + " sekarang admin utama.", false);
+    await loadAccounts();
+    await loadAudit();
+  } catch (err) {
+    setMsg(msg, "Gagal: " + err.message, true);
+  }
+}
+
 async function deleteAccount(username) {
   if (!confirm("Hapus akun \"" + username + "\"? Akun ini tidak bisa lagi membuka dashboard, dan tindakan ini tidak bisa dibatalkan.")) return;
   try {
@@ -514,13 +618,14 @@ async function printReport() {
 
 /* ---------- delegasi klik (baris tabel dirender dinamis) ---------- */
 document.addEventListener("click", (e) => {
-  const t = e.target.closest("button[data-set-app], button[data-edit-kind], button[data-pw-user], button[data-del-user], button[data-primary-user]");
+  const t = e.target.closest("button[data-set-app], button[data-edit-kind], button[data-pw-user], button[data-del-user], button[data-primary-user], button[data-rename-user]");
   if (!t) return;
   if (t.dataset.setApp) fillAddForm(t.dataset.setApp);
   else if (t.dataset.editKind) openRuleEditor(t.dataset.editKind, t.dataset.editPattern);
   else if (t.dataset.pwUser) openPasswordEditor(t.dataset.pwUser, t.dataset.pwMode);
   else if (t.dataset.delUser) deleteAccount(t.dataset.delUser);
-  else if (t.dataset.primaryUser) setMsg($("accountAddMsg"), "Menjadikan " + t.dataset.primaryUser + " admin utama belum didukung backend — penanda admin utama dan endpoint-nya belum ada di server, jadi belum ada perubahan.", true);
+  else if (t.dataset.primaryUser) openSetMainEditor(t.dataset.primaryUser);
+  else if (t.dataset.renameUser) openRenameEditor(t.dataset.renameUser);
 });
 
 /* Nama aplikasi panjang di HP: ketuk untuk melihat nama penuh (ellipsis).

@@ -51,6 +51,7 @@
 }
 .akun-name{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .akun-badge{display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;border:1px solid rgba(255,122,69,.45);background:rgba(255,122,69,.12);color:var(--ember);font-size:11px;font-weight:700;letter-spacing:.02em;white-space:nowrap}
+.akun-badge-me{border-color:rgba(91,127,255,.5);background:rgba(91,127,255,.14);color:#9db4ff}
 .akun-row-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px 16px}
 body.page-settings td.num .akun-row-actions .btn-link+.btn-link{margin-left:0}
 .akun-last-note{margin-top:12px;padding:12px 14px;border-radius:12px;border:1px solid rgba(242,193,78,.35);background:rgba(242,193,78,.08);color:var(--ink-2);font-size:13px;line-height:1.5}
@@ -201,7 +202,7 @@ body.page-settings td.num .akun-row-actions .btn-link+.btn-link{margin-left:0}
                Terukur ulang 28 Des 2026 ~04:2x WIB. -->
           <div class="panel panel-settings panel-settings--scroll">
             <h2>Akun admin</h2>
-            <p class="sub">Akun yang bisa membuka dashboard ini. Admin bebas menambah dan menghapus akun admin lain, dan admin utama memilih akun mana yang jadi admin utama.</p>
+            <p class="sub">Akun yang bisa membuka dashboard ini. Admin utama memilih akun mana yang jadi admin utama dan mereset kata sandi akun lain.</p>
             <div id="legacyHint" class="settings-hint" hidden>Login masih memakai kata sandi lama. Ganti kata sandi untuk memakai akun ber-hash aman.</div>
             <div class="panel-scroll">
               <table>
@@ -250,7 +251,7 @@ body.page-settings td.num .akun-row-actions .btn-link+.btn-link{margin-left:0}
 </nav>
 <div class="backdrop" id="backdrop"></div>
 <script src="/csrf.js"></script>
-<script src="/settings.js?v=20261230-akun-utama"></script>
+<script src="/settings.js?v=20261230-akun-kontrak"></script>
 <script src="/akun.js"></script>
 <script src="/panels.js?v=20261230-navmini"></script>
 <script src="/kartu-baru.js?v=20261230-jampc"></script>
