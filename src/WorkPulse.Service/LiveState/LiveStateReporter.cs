@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using WorkPulse.Core.Collection;
@@ -37,6 +38,9 @@ public sealed class LiveStateReporter
     private static readonly JsonSerializerOptions PayloadJsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
+        // Field clock_* nullable: hilang dari payload bila belum ada
+        // pengukuran (kontrak: hanya kirim bila sudah diukur).
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
     private readonly StateMachine _stateMachine;
@@ -47,11 +51,25 @@ public sealed class LiveStateReporter
     private readonly HttpClient _httpClient;
     private readonly IClock _clock;
     private readonly ILogger<LiveStateReporter> _logger;
+    private readonly ISystemTimeSetter _systemTimeSetter;
+    private readonly Func<bool> _isWindows;
 
     private int _currentIntervalMs;
     private DateTimeOffset? _lastConfigFetch;
     private int _consecutiveFailures;
     private bool _tokenMissingLogged;
+
+    /// <summary>Pengukuran selisih jam terakhir (null bila belum ada).</summary>
+    private ClockMeasurement? _lastMeasurement;
+
+    /// <summary>Ambang selisih jam terakhir dari server (detik); default 60.</summary>
+    private int _clockThresholdSeconds = ClockSync.DefaultThresholdSeconds;
+
+    /// <summary>Pengukuran selisih jam terakhir; null bila server belum pernah mengirim server_time.</summary>
+    public ClockMeasurement? LastClockMeasurement => _lastMeasurement;
+
+    /// <summary>Ambang selisih jam (detik) yang dipakai saat ini.</summary>
+    public int ClockThresholdSeconds => _clockThresholdSeconds;
 
     /// <summary>Penanda "update available" terakhir yang sudah diteruskan (hindari spam tiap 30 detik).</summary>
     private UpdateInfo? _lastNotifiedUpdate;
@@ -68,6 +86,11 @@ public sealed class LiveStateReporter
     /// <param name="exclusionFilter">Filter pengecualian (Fase 5.1) — instance
     /// yang SAMA dengan yang dipakai <see cref="StateMachine"/> (singleton DI),
     /// supaya daftar dari server berlaku di state machine.</param>
+    /// <param name="systemTimeSetter">Penyetel jam sistem (TimeSync).
+    /// Null = default Windows (P/Invoke SetSystemTime); tes memakai fake.</param>
+    /// <param name="isWindows">Cek platform untuk auto-adjust (TimeSync).
+    /// Null = <see cref="OperatingSystem.IsWindows"/>; tes menginjeksi
+    /// () => true untuk mensimulasikan Windows di Linux.</param>
     public LiveStateReporter(
         StateMachine stateMachine,
         ExclusionFilter exclusionFilter,
@@ -76,7 +99,9 @@ public sealed class LiveStateReporter
         ITokenStore tokenStore,
         HttpClient httpClient,
         IClock clock,
-        ILogger<LiveStateReporter> logger)
+        ILogger<LiveStateReporter> logger,
+        ISystemTimeSetter? systemTimeSetter = null,
+        Func<bool>? isWindows = null)
     {
         _stateMachine = stateMachine ?? throw new ArgumentNullException(nameof(stateMachine));
         _exclusionFilter = exclusionFilter ?? throw new ArgumentNullException(nameof(exclusionFilter));
@@ -86,6 +111,8 @@ public sealed class LiveStateReporter
         _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _systemTimeSetter = systemTimeSetter ?? new WindowsSystemTimeSetter();
+        _isWindows = isWindows ?? OperatingSystem.IsWindows;
 
         _currentIntervalMs = ClampInterval(_liveOptions.DefaultIntervalMs);
     }
@@ -135,10 +162,18 @@ public sealed class LiveStateReporter
     /// <summary>Snapshot interval terbuka saat ini (state/app/title/since).</summary>
     public LiveStateSnapshot BuildSnapshot() => _stateMachine.GetCurrentSnapshot();
 
-    /// <summary>Payload JSON live-state dari snapshot (state sebagai angka).</summary>
-    internal static string BuildPayloadJson(LiveStateSnapshot snapshot)
+    /// <summary>Payload JSON live-state dari snapshot (state sebagai angka).
+    /// Tanpa pengukuran jam: tanpa field clock_* sama sekali.</summary>
+    internal static string BuildPayloadJson(LiveStateSnapshot snapshot) =>
+        BuildPayloadJson(snapshot, null);
+
+    /// <summary>Payload JSON live-state + field clock_* bila ada pengukuran.</summary>
+    internal static string BuildPayloadJson(LiveStateSnapshot snapshot, ClockMeasurement? clock)
     {
-        var payload = new LiveStatePayload((int)snapshot.State, snapshot.App, snapshot.Title, snapshot.Since, AgentVersion);
+        var payload = new LiveStatePayload(
+            (int)snapshot.State, snapshot.App, snapshot.Title, snapshot.Since, AgentVersion,
+            clock?.OffsetSeconds, clock?.ClientTime, clock?.ServerTime,
+            clock?.ThresholdSeconds, clock?.ExceedsThreshold, clock?.SyncStatus);
         return JsonSerializer.Serialize(payload, PayloadJsonOptions);
     }
 
@@ -241,6 +276,12 @@ public sealed class LiveStateReporter
             // daftar berubah → Info berisi JUMLAH rule (tanpa pola).
             ApplyExclusionsFromConfig(body);
 
+            // TimeSync: ukur selisih jam dari field `server_time` (UTC)
+            // + ambang `clock_threshold_seconds` (default 60). Dilakukan
+            // SEBELUM cek interval supaya pengukuran tetap terjadi walau
+            // interval di body tidak valid.
+            ApplyClockMeasurementFromConfig(body);
+
             if (!TryParseConfigInterval(body, out var intervalMs))
             {
                 _logger.LogWarning("Live state: response config bukan JSON valid / tanpa live_interval_ms; memakai interval terakhir {IntervalMs} ms.", _currentIntervalMs);
@@ -280,7 +321,7 @@ public sealed class LiveStateReporter
         }
 
         var snapshot = BuildSnapshot();
-        var payloadJson = BuildPayloadJson(snapshot);
+        var payloadJson = BuildPayloadJson(snapshot, _lastMeasurement);
         var url = new Uri(baseUri, $"live/{Uri.EscapeDataString(_uploaderOptions.ClientId)}");
         using var request = new HttpRequestMessage(HttpMethod.Post, url);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -414,6 +455,114 @@ public sealed class LiveStateReporter
         }
     }
 
+    /// <summary>
+    /// Ukur selisih jam dari field <c>server_time</c> (UTC, ISO 8601) di
+    /// body config terhadap jam lokal (<see cref="IClock.Now"/>). Ambang
+    /// diambil dari <c>clock_threshold_seconds</c> (default 60 bila absen/
+    /// tidak valid). Tanpa server_time: tidak ada pengukuran (pengukuran
+    /// lama dipertahankan — bukan dihapus). Bila |offset| melewati ambang
+    /// dan platform Windows, jam sistem diset ke jam server.
+    /// </summary>
+    private void ApplyClockMeasurementFromConfig(string body)
+    {
+        if (!TryParseServerTime(body, out var serverTime))
+        {
+            return;
+        }
+
+        _clockThresholdSeconds = TryParseClockThreshold(body, out var threshold)
+            ? threshold
+            : ClockSync.DefaultThresholdSeconds;
+
+        var measurement = ClockSync.Measure(_clock.Now, serverTime, _clockThresholdSeconds);
+        _lastMeasurement = measurement;
+
+        if (measurement.ExceedsThreshold)
+        {
+            TryAdjustSystemClock(serverTime, measurement);
+        }
+    }
+
+    /// <summary>
+    /// Client mengikuti jam server otomatis: set jam sistem ke jam server
+    /// HANYA bila platform Windows. Gagal (tanpa hak admin / API gagal)
+    /// hanya dicatat — tidak pernah throw ke pemanggil.
+    /// </summary>
+    private void TryAdjustSystemClock(DateTimeOffset serverTime, ClockMeasurement measurement)
+    {
+        if (!_isWindows())
+        {
+            return;
+        }
+
+        try
+        {
+            if (_systemTimeSetter.TrySetUtc(serverTime))
+            {
+                _logger.LogInformation(
+                    "TimeSync: jam sistem disesuaikan ke jam server (offset {OffsetSeconds} detik, ambang {ThresholdSeconds} detik).",
+                    measurement.OffsetSeconds, measurement.ThresholdSeconds);
+            }
+            else
+            {
+                _logger.LogWarning(
+                    "TimeSync: gagal menyesuaikan jam sistem ke jam server (offset {OffsetSeconds} detik) — perlu hak admin.",
+                    measurement.OffsetSeconds);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "TimeSync: penyesuaian jam sistem gagal.");
+        }
+    }
+
+    /// <summary>Baca field <c>server_time</c> (string ISO 8601) dari body JSON config.</summary>
+    internal static bool TryParseServerTime(string body, out DateTimeOffset serverTime)
+    {
+        serverTime = default;
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            if (!doc.RootElement.TryGetProperty("server_time", out var prop)
+                || prop.ValueKind != JsonValueKind.String
+                || !DateTimeOffset.TryParse(prop.GetString(), out serverTime))
+            {
+                return false;
+            }
+
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Baca field <c>clock_threshold_seconds</c> (int 1–3600) dari body JSON config.</summary>
+    internal static bool TryParseClockThreshold(string body, out int thresholdSeconds)
+    {
+        thresholdSeconds = ClockSync.DefaultThresholdSeconds;
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            if (!doc.RootElement.TryGetProperty("clock_threshold_seconds", out var prop)
+                || prop.ValueKind != JsonValueKind.Number
+                || !prop.TryGetInt32(out thresholdSeconds)
+                || !ClockSync.IsValidThreshold(thresholdSeconds))
+            {
+                thresholdSeconds = ClockSync.DefaultThresholdSeconds;
+                return false;
+            }
+
+            return true;
+        }
+        catch (JsonException)
+        {
+            thresholdSeconds = ClockSync.DefaultThresholdSeconds;
+            return false;
+        }
+    }
+
     /// <summary>Baca live_interval_ms dari body JSON config. False bila tidak ada/bukan angka.</summary>
     internal static bool TryParseConfigInterval(string body, out int intervalMs)
     {
@@ -525,5 +674,19 @@ public sealed class LiveStateReporter
             ? prop.GetString()
             : null;
 
-    private sealed record LiveStatePayload(int State, string App, string Title, DateTimeOffset Since, string AgentVersion);
+    /// <summary>Payload POST /live. Field clock_* nullable: hilang dari JSON
+    /// bila null (DefaultIgnoreCondition.WhenWritingNull) — hanya dikirim
+    /// bila sudah ada pengukuran TimeSync.</summary>
+    private sealed record LiveStatePayload(
+        int State,
+        string App,
+        string Title,
+        DateTimeOffset Since,
+        string AgentVersion,
+        double? ClockOffsetSeconds = null,
+        DateTimeOffset? ClockLastClientTime = null,
+        DateTimeOffset? ClockServerTime = null,
+        int? ClockThresholdSeconds = null,
+        bool? ClockExceedsThreshold = null,
+        string? ClockSyncStatus = null);
 }

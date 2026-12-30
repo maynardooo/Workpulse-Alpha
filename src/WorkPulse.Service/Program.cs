@@ -128,6 +128,7 @@ try
         var discoveryOptions = sp.GetRequiredService<IOptions<DiscoveryOptions>>();
         return new ClientIdentityStore(discoveryOptions.Value.ResolveIdentityFile());
     });
+    builder.Services.AddSingleton<ISystemTimeSetter, WindowsSystemTimeSetter>();
     builder.Services.AddSingleton<LiveStateReporter>();
     builder.Services.AddSingleton<DiscoveryAnnouncer>();
 

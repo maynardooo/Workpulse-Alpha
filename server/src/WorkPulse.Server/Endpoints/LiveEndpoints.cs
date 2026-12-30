@@ -102,6 +102,15 @@ public sealed class LiveEndpoints
             _sqliteStorage.SetAgentVersion(clientId, liveState.AgentVersion, liveState.UpdatedAt);
         }
 
+        // Selisih jam PERSISTEN (bukan hanya memori): simpan ke SQLite
+        // supaya tetap tampil setelah restart server. Payload tanpa field
+        // clock (atau field-nya tidak valid) TIDAK menghapus offset yang
+        // sudah tersimpan.
+        if (liveState!.ClockOffset is not null)
+        {
+            _sqliteStorage.SetClockOffset(liveState.ClockOffset);
+        }
+
         return Results.Ok(new { ok = true });
     }
 
@@ -112,6 +121,9 @@ public sealed class LiveEndpoints
             return Results.NotFound(new { error = $"Belum ada live state untuk client '{clientId}'." });
         }
 
+        // Offset jam dari SQLite (persist, bukan hanya memori): null bila
+        // client ini belum pernah melapor field clock_*.
+        var clock = _sqliteStorage.GetClockOffset(clientId);
         return Results.Ok(new
         {
             client_id = state.ClientId,
@@ -125,6 +137,12 @@ public sealed class LiveEndpoints
             // tidak membawanya (client lama).
             agent_version = state.AgentVersion
                 ?? _sqliteStorage.GetAgentVersion(clientId)?.Version,
+            clock_offset_seconds = clock?.OffsetSeconds,
+            clock_last_client_time = clock?.ClientTime.ToString("O"),
+            clock_server_time = clock?.ServerTime.ToString("O"),
+            clock_threshold_seconds = clock?.ThresholdSeconds,
+            clock_exceeds_threshold = clock?.ExceedsThreshold,
+            clock_sync_status = clock?.SyncStatus,
         });
     }
 
@@ -155,13 +173,19 @@ public sealed class LiveEndpoints
         // bila selisih melewati ambang. UTC dipilih supaya tidak bergantung
         // pada zona waktu server/client.
         var serverTime = DateTimeOffset.UtcNow.ToString("O");
+
+        // Ambang selisih jam (detik) untuk client ini: dari pengaturan
+        // admin (productivity_settings, default 60) — client memakainya
+        // untuk menilai offset dan menyesuaikan jamnya sendiri.
+        var clockThreshold = ClockThreshold.ParseOrDefault(
+            _sqliteStorage.GetProductivitySetting(ClockThreshold.SettingKey));
         var update = BuildUpdateInfo(clientId);
         if (update is null)
         {
-            return Results.Ok(new { client_id = clientId, live_interval_ms = intervalMs, source, exclusions, server_time = serverTime });
+            return Results.Ok(new { client_id = clientId, live_interval_ms = intervalMs, source, exclusions, server_time = serverTime, clock_threshold_seconds = clockThreshold });
         }
 
-        return Results.Ok(new { client_id = clientId, live_interval_ms = intervalMs, source, exclusions, update, server_time = serverTime });
+        return Results.Ok(new { client_id = clientId, live_interval_ms = intervalMs, source, exclusions, update, server_time = serverTime, clock_threshold_seconds = clockThreshold });
     }
 
     /// <summary>Field `update` untuk GetConfig (Fase 3.3): null bila tidak
@@ -422,6 +446,16 @@ public sealed class LiveEndpoints
                 agentVersion = SanitizeAgentVersion(versionProp.GetString());
             }
 
+            // Field clock_* OPSIONAL: bila ada satu pun tapi tidak valid,
+            // SEMUA field clock diabaikan (null) — bukan error: live state
+            // tetap disimpan dan POST /live tetap 200.
+            ClockOffset? clockOffset = null;
+            if (HasAnyClockField(root)
+                && TryParseClockOffset(clientId, root, out var parsedClock))
+            {
+                clockOffset = parsedClock;
+            }
+
             liveState = new LiveState
             {
                 ClientId = clientId,
@@ -431,9 +465,90 @@ public sealed class LiveEndpoints
                 Since = since,
                 UpdatedAt = DateTimeOffset.UtcNow,
                 AgentVersion = agentVersion,
+                ClockOffset = clockOffset,
             };
             return true;
         }
+    }
+
+    /// <summary>
+    /// True bila body membawa satu pun field clock_*.
+    /// </summary>
+    internal static bool HasAnyClockField(JsonElement root) =>
+        root.TryGetProperty("clock_offset_seconds", out _)
+        || root.TryGetProperty("clock_last_client_time", out _)
+        || root.TryGetProperty("clock_server_time", out _)
+        || root.TryGetProperty("clock_threshold_seconds", out _)
+        || root.TryGetProperty("clock_exceeds_threshold", out _)
+        || root.TryGetProperty("clock_sync_status", out _);
+
+    /// <summary>
+    /// Parse keenam field clock_* dari root JSON yang sudah di-parse.
+    /// False bila satu pun hilang / tipe salah / di luar batas — pemanggil
+    /// lalu mengabaikan semua field clock. Batas: offset angka finite
+    /// ±86400 detik; threshold int 1–3600; sync_status salah satu dari
+    /// synced/ahead/behind/unknown; kedua waktu harus ISO 8601.
+    /// </summary>
+    internal static bool TryParseClockOffset(string clientId, JsonElement root, out ClockOffset? clockOffset)
+    {
+        clockOffset = null;
+
+        if (!root.TryGetProperty("clock_offset_seconds", out var offsetProp)
+            || offsetProp.ValueKind != JsonValueKind.Number
+            || !offsetProp.TryGetDouble(out var offsetSeconds)
+            || !double.IsFinite(offsetSeconds)
+            || Math.Abs(offsetSeconds) > ClockThreshold.MaxOffsetSeconds)
+        {
+            return false;
+        }
+
+        if (!root.TryGetProperty("clock_last_client_time", out var clientTimeProp)
+            || clientTimeProp.ValueKind != JsonValueKind.String
+            || !DateTimeOffset.TryParse(clientTimeProp.GetString(), out var clientTime))
+        {
+            return false;
+        }
+
+        if (!root.TryGetProperty("clock_server_time", out var serverTimeProp)
+            || serverTimeProp.ValueKind != JsonValueKind.String
+            || !DateTimeOffset.TryParse(serverTimeProp.GetString(), out var serverTime))
+        {
+            return false;
+        }
+
+        if (!root.TryGetProperty("clock_threshold_seconds", out var thresholdProp)
+            || thresholdProp.ValueKind != JsonValueKind.Number
+            || !thresholdProp.TryGetInt32(out var thresholdSeconds)
+            || !ClockThreshold.IsValid(thresholdSeconds))
+        {
+            return false;
+        }
+
+        if (!root.TryGetProperty("clock_exceeds_threshold", out var exceedsProp)
+            || exceedsProp.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+        {
+            return false;
+        }
+
+        if (!root.TryGetProperty("clock_sync_status", out var statusProp)
+            || statusProp.ValueKind != JsonValueKind.String
+            || statusProp.GetString() is not ("synced" or "ahead" or "behind" or "unknown"))
+        {
+            return false;
+        }
+
+        clockOffset = new ClockOffset
+        {
+            ClientId = clientId,
+            OffsetSeconds = offsetSeconds,
+            ClientTime = clientTime,
+            ServerTime = serverTime,
+            ThresholdSeconds = thresholdSeconds,
+            ExceedsThreshold = exceedsProp.GetBoolean(),
+            SyncStatus = statusProp.GetString()!,
+            UpdatedAt = DateTimeOffset.UtcNow,
+        };
+        return true;
     }
 
     /// <summary>
