@@ -393,11 +393,15 @@ public sealed class SqliteStorage : IDisposable
 
     public ActivityLine? GetLatestToday(string clientId, string today)
     {
-        // Jendela dalam WIB (+07:00): `start` disimpan sebagai ISO "O" dengan
-        // offset client (+07:00), jadi perbandingan string memilih baris
+        // Jendela dalam WIB (+07:00): `start`/`end` disimpan sebagai ISO "O"
+        // dengan offset client (+07:00), jadi perbandingan string memilih baris
         // berdasarkan tanggal lokalnya (WIB) — selaras dengan GetLatest yang
         // memakai tanggal WIB (S6). Offset +00:00 yang lama salah di batas
         // hari (baris 23:59:59.9999999+07:00 terbuang).
+        // Overlap, bukan start-based (seperti GetTimeline): interval yang mulai
+        // hari sebelumnya dan berlanjut melewati tengah malam adalah aktivitas
+        // hari ini sampai jam berakhirnya — start-based mengembalikan 404 yang
+        // salah untuk hari itu.
         var startOfDay = $"{today}T00:00:00.0000000+07:00";
         var endOfDay = $"{today}T23:59:59.9999999+07:00";
 
@@ -406,7 +410,7 @@ public sealed class SqliteStorage : IDisposable
             using var cmd = _connection.CreateCommand();
             cmd.CommandText = @"
                 SELECT start, end, dur, state, app, title FROM activity_lines
-                WHERE client_id = @client_id AND start >= @start_of_day AND start <= @end_of_day
+                WHERE client_id = @client_id AND start <= @end_of_day AND end >= @start_of_day
                 ORDER BY end DESC LIMIT 1";
             cmd.Parameters.AddWithValue("@client_id", clientId);
             cmd.Parameters.AddWithValue("@start_of_day", startOfDay);

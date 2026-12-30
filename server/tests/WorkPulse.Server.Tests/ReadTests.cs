@@ -87,7 +87,7 @@ public class ReadTests : IClassFixture<TestFixture>
         // Jendela gagal 00:00-07:00 WIB: tanggal UTC (kemarin) != tanggal WIB
         // (hari ini). `/latest` memakai tanggal WIB (ReadEndpoints.cs:354),
         // jadi tanggal route dan stempel baris harus WIB juga — dengan offset
-        // +07:00, karena GetLatestToday membandingkan string `start` dengan
+        // +07:00, karena GetLatestToday membandingkan string `start`/`end` dengan
         // jendela WIB +07:00 (SqliteStorage.cs:317-332, komentar S6). Akhir
         // baris = `now` (WIB) agar tidak melewati batas masa depan ingest
         // (IngestEndpoint.cs:232, +5 mnt). Selisih durasi dipertahankan dari

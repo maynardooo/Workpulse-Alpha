@@ -146,4 +146,119 @@ public class StorageTests
             try { Directory.Delete(tempRoot, true); } catch { }
         }
     }
+
+    [Fact]
+    public void GetLatestToday_ReturnsIntervalThatStartedPreviousDay()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"workpulse-storage-test-{Guid.NewGuid():N}");
+        try
+        {
+            Directory.CreateDirectory(tempRoot);
+            var clientId = "test-client";
+            var dbPath = Path.Combine(tempRoot, "workpulse.db");
+            using var sqlite = new SqliteStorage(dbPath);
+
+            // Interval mulai hari sebelumnya, berlanjut melewati tengah malam:
+            // PC aktif sampai 01:00 hari yang diminta, jadi harus jadi latest hari itu.
+            var spanning = new ActivityLine
+            {
+                Start = DateTimeOffset.Parse("2026-12-23T23:00:00.0000000+07:00"),
+                End = DateTimeOffset.Parse("2026-12-24T01:00:00.0000000+07:00"),
+                Dur = 7200,
+                State = ComputerState.ActiveApp,
+                App = "chrome.exe",
+                Title = "Lewat tengah malam"
+            };
+            Assert.True(sqlite.InsertLine(clientId, spanning));
+
+            var latest = sqlite.GetLatestToday(clientId, "2026-12-24");
+            Assert.NotNull(latest);
+            Assert.Equal("Lewat tengah malam", latest.Title);
+        }
+        finally
+        {
+            try { Directory.Delete(tempRoot, true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void GetLatestToday_ExcludesIntervalsEntirelyOutsideDate()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"workpulse-storage-test-{Guid.NewGuid():N}");
+        try
+        {
+            Directory.CreateDirectory(tempRoot);
+            var clientId = "test-client";
+            var dbPath = Path.Combine(tempRoot, "workpulse.db");
+            using var sqlite = new SqliteStorage(dbPath);
+
+            var before = new ActivityLine
+            {
+                Start = DateTimeOffset.Parse("2026-12-23T10:00:00.0000000+07:00"),
+                End = DateTimeOffset.Parse("2026-12-23T11:00:00.0000000+07:00"),
+                Dur = 3600,
+                State = ComputerState.ActiveApp,
+                App = "sebelum.exe",
+                Title = "Hari sebelumnya"
+            };
+            var after = new ActivityLine
+            {
+                Start = DateTimeOffset.Parse("2026-12-25T10:00:00.0000000+07:00"),
+                End = DateTimeOffset.Parse("2026-12-25T11:00:00.0000000+07:00"),
+                Dur = 3600,
+                State = ComputerState.ActiveApp,
+                App = "sesudah.exe",
+                Title = "Hari berikutnya"
+            };
+            Assert.True(sqlite.InsertLine(clientId, before));
+            Assert.True(sqlite.InsertLine(clientId, after));
+
+            // Tidak ada baris yang tumpang tindih dengan 2026-12-24.
+            var latest = sqlite.GetLatestToday(clientId, "2026-12-24");
+            Assert.Null(latest);
+        }
+        finally
+        {
+            try { Directory.Delete(tempRoot, true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void GetLatestToday_ReturnsIntervalEndingNextDay()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"workpulse-storage-test-{Guid.NewGuid():N}");
+        try
+        {
+            Directory.CreateDirectory(tempRoot);
+            var clientId = "test-client";
+            var dbPath = Path.Combine(tempRoot, "workpulse.db");
+            using var sqlite = new SqliteStorage(dbPath);
+
+            // Interval mulai hari yang diminta 23:00, berakhir besok 01:00:
+            // aktivitas hari itu berjalan sampai 24:00, jadi tetap latest hari itu,
+            // dan juga terlihat sebagai latest besok (tumpang tindih sampai 01:00).
+            var spanning = new ActivityLine
+            {
+                Start = DateTimeOffset.Parse("2026-12-24T23:00:00.0000000+07:00"),
+                End = DateTimeOffset.Parse("2026-12-25T01:00:00.0000000+07:00"),
+                Dur = 7200,
+                State = ComputerState.ActiveApp,
+                App = "chrome.exe",
+                Title = "Lewat tengah malam"
+            };
+            Assert.True(sqlite.InsertLine(clientId, spanning));
+
+            var latest = sqlite.GetLatestToday(clientId, "2026-12-24");
+            Assert.NotNull(latest);
+            Assert.Equal("Lewat tengah malam", latest.Title);
+
+            var latestNext = sqlite.GetLatestToday(clientId, "2026-12-25");
+            Assert.NotNull(latestNext);
+            Assert.Equal("Lewat tengah malam", latestNext.Title);
+        }
+        finally
+        {
+            try { Directory.Delete(tempRoot, true); } catch { }
+        }
+    }
 }
