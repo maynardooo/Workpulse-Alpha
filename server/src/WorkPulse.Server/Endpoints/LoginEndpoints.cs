@@ -25,7 +25,8 @@ public sealed record AdminCookieOptions(bool Secure = false);
 /// - GET /csrf → token CSRF milik sesi saat ini (butuh cookie sesi valid).
 /// - POST /logout → cabut sesi (cookie tidak lagi berlaku) + hapus cookie.
 /// - GET /login/first-login → publik (Tugas C): kredensial awal hanya bila
-///   Admin utama masih FirstLogin dan ADMIN_INITIAL_PASSWORD diset.
+///   Admin utama masih FirstLogin (kata sandi awal yang berlaku: env bila
+///   diset, bila tidak kata sandi awal default).
 /// - POST /login akun DB yang FirstLogin=true → respons membawa
 ///   requires_password_change: true (enforcement di AdminAuthMiddleware).
 /// Login berhasil/gagal, logout, dan IP terkunci dicatat (audit log, M-S6).
@@ -165,13 +166,14 @@ public sealed class LoginEndpoints
     /// <summary>
     /// GET /login/first-login (PUBLIK, tanpa sesi — halaman login belum
     /// login): kembalikan kredensial awal hanya bila Admin utama ada DAN
-    /// FirstLogin=true DAN env var ADMIN_INITIAL_PASSWORD tidak kosong.
+    /// FirstLogin=true; kata sandi yang dikembalikan adalah kata sandi awal
+    /// yang berlaku (env bila diset, bila tidak kata sandi awal default).
     /// Selain itu { first_login: false } tanpa kredensial.
     /// Kembalikan BOTH `password` dan `initial_password` dengan nilai yang
     /// sama: frontend live (login.html, sudah di-deploy Ziko) membaca
     /// `data.password`, sedangkan spesifikasi tugas menyebut
     /// `initial_password` — mengembalikan keduanya memenuhi keduanya.
-    /// Env var dibaca langsung di handler tiap request (bukan disuntik
+    /// Kata sandi awal yang berlaku dibaca tiap request (bukan disuntik
     /// lewat opsi): nilainya hanya relevan saat first-login dan tidak
     /// boleh di-cache di memori server; tes mengatur env var di sekitar
     /// request. Kata sandi TIDAK PERNAH masuk log di sini.
@@ -179,11 +181,12 @@ public sealed class LoginEndpoints
     public IResult HandleFirstLogin()
     {
         var main = _accounts.GetMainAdmin();
-        var initial = Environment.GetEnvironmentVariable(AdminAccountService.InitialPasswordEnvVar);
-        if (main is null || !main.FirstLogin || string.IsNullOrWhiteSpace(initial))
+        if (main is null || !main.FirstLogin)
         {
             return Results.Ok(new { first_login = false });
         }
+
+        var initial = AdminAccountService.EffectiveInitialPassword();
 
         return Results.Ok(new
         {

@@ -10,7 +10,7 @@ namespace WorkPulse.Server.Auth;
 /// IsMainAdmin: hanya satu akun yang menjadi Admin utama (Tugas B) —
 /// hanya dia yang boleh menunjuk Admin utama lain, dan dia tidak bisa
 /// dihapus sebelum menunjuk pengganti. FirstLogin: true hanya untuk akun
-/// seed dari ADMIN_INITIAL_PASSWORD (Tugas C) sampai kata sandinya diganti.
+/// seed (Tugas C) sampai kata sandinya diganti.
 /// </summary>
 public sealed record AdminAccount(string Username, string PasswordHash, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, bool IsMainAdmin = false, bool FirstLogin = false);
 
@@ -102,8 +102,23 @@ public sealed class AdminAccountService
     /// <summary>Kunci productivity_settings: login legacy dimatikan ("1").</summary>
     public const string LegacyDisabledKey = "admin.legacy_disabled";
 
-    /// <summary>Env var kata sandi awal untuk seed Admin utama (Tugas C).</summary>
+    /// <summary>Env var kata sandi awal untuk seed Admin utama (Tugas C).
+    /// Opsional: bila tidak diset atau kosong, dipakai
+    /// <see cref="DefaultInitialPassword"/>.</summary>
     public const string InitialPasswordEnvVar = "ADMIN_INITIAL_PASSWORD";
+
+    /// <summary>Kata sandi awal default Admin utama (keputusan Toshi
+    /// 2026-12-30): dipakai bila env var tidak diset. Ditampilkan di
+    /// halaman login saat first login dan wajib diganti sesudahnya.</summary>
+    public const string DefaultInitialPassword = "banuawuhu";
+
+    /// <summary>Kata sandi awal yang berlaku: env var bila diset dan tidak
+    /// kosong, bila tidak kata sandi awal default.</summary>
+    public static string EffectiveInitialPassword()
+    {
+        var env = Environment.GetEnvironmentVariable(InitialPasswordEnvVar);
+        return string.IsNullOrWhiteSpace(env) ? DefaultInitialPassword : env;
+    }
 
     /// <summary>Env var reset kata sandi Admin utama (Tugas C).</summary>
     public const string ResetPasswordEnvVar = "ADMIN_RESET_PASSWORD";
@@ -358,30 +373,26 @@ public sealed class AdminAccountService
 
     /// <summary>
     /// Seed Admin utama untuk fresh install (Tugas C): bila belum ada akun
-    /// SAMA SEKALI dan kata sandi awal tidak kosong, buat akun "admin"
-    /// dengan kata sandi itu (hash PBKDF2), IsMainAdmin=true,
-    /// FirstLogin=true. Kembalikan akun yang dibuat, atau null bila tidak
-    /// seed (sudah ada akun / kata sandi kosong). Idempotent. TIDAK
-    /// menonaktifkan login legacy — migrasi legacy tetap lewat jalur yang
-    /// sudah ada. Kata sandi awal divalidasi panjangnya seperti kata sandi
-    /// lain (terlalu pendek → ArgumentException, startup gagal lantang
-    /// daripada membuat Admin utama dengan kata sandi lemah).
+    /// SAMA SEKALI, buat akun "admin" dengan kata sandi awal yang berlaku
+    /// (parameter bila tidak kosong, bila tidak kata sandi awal default),
+    /// hash PBKDF2, IsMainAdmin=true, FirstLogin=true. Kembalikan akun yang
+    /// dibuat, atau null bila tidak seed (sudah ada akun). Idempotent.
+    /// TIDAK menonaktifkan login legacy — migrasi legacy tetap lewat jalur
+    /// yang sudah ada. Kata sandi awal divalidasi panjangnya seperti kata
+    /// sandi lain (terlalu pendek → ArgumentException, startup gagal
+    /// lantang daripada membuat Admin utama dengan kata sandi lemah).
     /// </summary>
     public AdminAccount? SeedMainAdminIfNeeded(string? initialPassword)
     {
-        if (string.IsNullOrWhiteSpace(initialPassword))
-        {
-            return null;
-        }
-
         if (_storage.ListAdminAccounts().Count > 0)
         {
             return null;
         }
 
-        ValidatePassword(initialPassword);
+        var password = string.IsNullOrWhiteSpace(initialPassword) ? DefaultInitialPassword : initialPassword;
+        ValidatePassword(password);
         var now = DateTimeOffset.UtcNow;
-        var account = new AdminAccount("admin", PasswordHasher.Hash(initialPassword), now, now, IsMainAdmin: true, FirstLogin: true);
+        var account = new AdminAccount("admin", PasswordHasher.Hash(password), now, now, IsMainAdmin: true, FirstLogin: true);
         _storage.UpsertAdminAccount(account);
         return account;
     }

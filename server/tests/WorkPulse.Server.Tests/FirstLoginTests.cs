@@ -12,7 +12,7 @@ namespace WorkPulse.Server.Tests;
 
 /// <summary>
 /// Tes Tugas C — seed Admin utama + login pertama:
-/// - SeedMainAdminIfNeeded (hanya bila belum ada akun + env diset),
+/// - SeedMainAdminIfNeeded (hanya bila belum ada akun; kata sandi dari env bila diset, bila tidak kata sandi default),
 /// - GET /login/first-login publik (BOTH password dan initial_password),
 /// - requires_password_change di respons login + middleware memblokir
 ///   dashboard sesi first_login (403 WP-AUTH-012) kecuali change-password
@@ -94,15 +94,39 @@ public class FirstLoginTests
     }
 
     [Fact]
-    public void SeedMainAdminIfNeeded_DoesNotSeed_WhenPasswordEmpty()
+    public void SeedMainAdminIfNeeded_UsesDefaultPassword_WhenPasswordEmpty()
+    {
+        // Tanpa kata sandi (env tidak diset) -> seed memakai kata sandi
+        // awal default; tiap masukan butuh storage kosong sendiri.
+        foreach (var empty in new string?[] { null, "", "   " })
+        {
+            var s = NewService();
+            try
+            {
+                var seeded = s.Accounts.SeedMainAdminIfNeeded(empty);
+                Assert.NotNull(seeded);
+                Assert.Equal("admin", seeded!.Username);
+                Assert.True(seeded.IsMainAdmin);
+                Assert.True(seeded.FirstLogin);
+                Assert.True(PasswordHasher.Verify(AdminAccountService.DefaultInitialPassword, seeded.PasswordHash));
+            }
+            finally
+            {
+                Cleanup(s);
+            }
+        }
+    }
+
+    [Fact]
+    public void SeedMainAdminIfNeeded_UsesGivenPassword_NotDefault_WhenPasswordGiven()
     {
         var s = NewService();
         try
         {
-            Assert.Null(s.Accounts.SeedMainAdminIfNeeded(null));
-            Assert.Null(s.Accounts.SeedMainAdminIfNeeded(""));
-            Assert.Null(s.Accounts.SeedMainAdminIfNeeded("   "));
-            Assert.Empty(s.Accounts.ListAccounts());
+            var seeded = s.Accounts.SeedMainAdminIfNeeded("KataSandiAwal123");
+            Assert.NotNull(seeded);
+            Assert.True(PasswordHasher.Verify("KataSandiAwal123", seeded!.PasswordHash));
+            Assert.False(PasswordHasher.Verify(AdminAccountService.DefaultInitialPassword, seeded.PasswordHash));
         }
         finally
         {
@@ -294,7 +318,7 @@ public class FirstLoginTests
     }
 
     [Fact]
-    public async Task FirstLoginEndpoint_ReturnsFalse_WhenEnvEmpty()
+    public async Task FirstLoginEndpoint_ReturnsDefaultPassword_WhenEnvEmpty()
     {
         var fixture = new TestFixture();
         await fixture.InitializeAsync();
@@ -302,11 +326,47 @@ public class FirstLoginTests
         try
         {
             var accounts = new AdminAccountService(fixture.SqliteStorage);
-            accounts.SeedMainAdminIfNeeded("KataSandiAwal123");
+            var seeded = accounts.SeedMainAdminIfNeeded(null);
+            Assert.NotNull(seeded);
             using var anon = new HttpClient { BaseAddress = fixture.AnonymousHttpClient.BaseAddress };
             var resp = await anon.GetAsync("/login/first-login");
             Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
             using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+            Assert.True(doc.RootElement.GetProperty("first_login").GetBoolean());
+            Assert.Equal("admin", doc.RootElement.GetProperty("username").GetString());
+            Assert.True(string.Equals(doc.RootElement.GetProperty("password").GetString(), AdminAccountService.DefaultInitialPassword, StringComparison.Ordinal));
+            Assert.True(string.Equals(doc.RootElement.GetProperty("initial_password").GetString(), AdminAccountService.DefaultInitialPassword, StringComparison.Ordinal));
+        }
+        finally
+        {
+            RestoreEnv(InitialPasswordEnvVar, saved);
+            await fixture.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task FirstLoginEndpoint_ReturnsFalse_AfterPasswordChanged_WhenEnvEmpty()
+    {
+        const string changed = "KataSandiBaru123";
+        var fixture = new TestFixture();
+        await fixture.InitializeAsync();
+        var saved = SetEnv(InitialPasswordEnvVar, null);
+        try
+        {
+            var accounts = new AdminAccountService(fixture.SqliteStorage);
+            Assert.NotNull(accounts.SeedMainAdminIfNeeded(null));
+            var (cookie, csrf) = await Phase2TestHelpers.LoginAsync(
+                fixture.AnonymousHttpClient, AdminAccountService.DefaultInitialPassword, "admin");
+            using var session = Phase2TestHelpers.AuthedClient(
+                fixture.AnonymousHttpClient.BaseAddress, cookie, csrf);
+            var changedResp = await session.PostAsJsonAsync("/admin/account/change-password",
+                new { current_password = AdminAccountService.DefaultInitialPassword, new_password = changed, username = "admin" });
+            Assert.Equal(HttpStatusCode.OK, changedResp.StatusCode);
+
+            using var anon = new HttpClient { BaseAddress = fixture.AnonymousHttpClient.BaseAddress };
+            var first = await anon.GetAsync("/login/first-login");
+            Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+            using var doc = JsonDocument.Parse(await first.Content.ReadAsStringAsync());
             Assert.False(doc.RootElement.GetProperty("first_login").GetBoolean());
             Assert.False(doc.RootElement.TryGetProperty("password", out _));
             Assert.False(doc.RootElement.TryGetProperty("initial_password", out _));

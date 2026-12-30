@@ -489,8 +489,8 @@ public sealed class AdminAuthMiddleware
 
         // GET /login/first-login (Tugas C): publik, tanpa sesi — halaman
         // login belum login; handler sendiri yang memutuskan apakah
-        // kredensial awal boleh dikembalikan (Admin utama + FirstLogin +
-        // ADMIN_INITIAL_PASSWORD diset).
+        // kredensial awal boleh dikembalikan (Admin utama + FirstLogin;
+        // kata sandi awal yang berlaku).
         if (path.Equals("/login/first-login", StringComparison.OrdinalIgnoreCase)
             && HttpMethods.IsGet(method))
         {

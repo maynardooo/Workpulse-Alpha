@@ -164,8 +164,9 @@ public static class AppBuilder
     /// <summary>
     /// Seed + reset Admin utama saat startup (Tugas C), dipanggil sekali
     /// dari Program.cs sesudah Build, sebelum Run — dan dipakai tes startup
-    /// tanpa menjalankan server. Urutan: (1) seed bila belum ada akun dan
-    /// ADMIN_INITIAL_PASSWORD diset; (2) reset bila ADMIN_RESET_PASSWORD
+    /// tanpa menjalankan server. Urutan: (1) seed bila belum ada akun
+    /// (kata sandi dari ADMIN_INITIAL_PASSWORD bila diset, bila tidak kata
+    /// sandi awal default); (2) reset bila ADMIN_RESET_PASSWORD
     /// diset dan Admin utama ada; (3) EnsureMainAdmin menunjuk akun "admin"
     /// bila ada dan belum ada Admin utama; bila tidak ada akun "admin",
     /// tidak menunjuk siapa pun (akun lain tidak pernah diangkat diam-diam).
