@@ -45,18 +45,21 @@ const els = {
   menuBtn: $("menuBtn"), backdrop: $("backdrop"), sidebar: $("sidebar"),
   kpiMonthScoreLabel: $("kpiMonthScoreLabel"),
   rangeSelect: $("rangeSelect"), searchPc: $("searchPc"),
-  btnCsv: $("btnCsv"), btnPrint: $("btnPrint"), filterMsg: $("filterMsg"),
+  chBody: $("chBody"), chAll: $("chAll"), chInfo: $("chInfo"), chMsg: $("chMsg"),
+  chEmpty: $("chEmpty"), chClear: $("chClear"), chPrint: $("chPrint"), chCsv: $("chCsv"),
+  lapPcLimit: $("lapPcLimit"), lapPcLimitFilter: $("lapPcLimitFilter"),
 };
 
 let state = {
   rules: null, rulesAt: 0, clients: [], discovered: [], live: {},
   date: "", monthKey: "", rangeData: {}, prevRangeData: {},
   loading: false, pollFailed: false, lastOkAt: null,
-  /* Panel "Filter dan unduhan" (prototipe laporan-ringkasan-77b9691c.html, Fase 2):
+  /* Panel "Pilihan tampilan dan unduhan" (prototipe laporan-ringkasan-77b9691c.html, Fase 2):
      range "month" (Bulan ini, bawaan) atau "7d" (7 hari); loadedRange =
      rentang yang datanya sedang dimuat (ganti rentang -> loadFull).
      search = teks filter nama PC pada tabel Daftar PC. */
   range: "month", loadedRange: "", search: "",
+  dailySel: new Set(), dailySig: "", dailyRows: [],
 };
 
 /* ---------- waktu (WIB) ---------- */
@@ -327,7 +330,7 @@ function pcStatusOf(c) {
     if (st === 2) return { key: "active", label: "Aktif", dot: "aktif", sinceMs };
     if (st === 1) {
       const elapsed = sinceMs ? Date.now() - sinceMs : 0;
-      if (elapsed > IDLE_MIN_MS) return { key: "idle", label: "Idle", dot: "idle", sinceMs };
+      if (elapsed > IDLE_MIN_MS) return { key: "idle", label: "Tidak aktif", dot: "idle", sinceMs };
       return { key: "active", label: "Aktif", dot: "aktif", sinceMs };
     }
     return { key: "off", label: "Mati/terkunci", dot: "mati", sinceMs };
@@ -343,7 +346,7 @@ function pcStatusOf(c) {
     const st = Number(last.state);
     const sinceMs = new Date(last.end || last.start).getTime();
     if (st === 2) return { key: "active", label: "Aktif", dot: "aktif", sinceMs };
-    if (st === 1) return { key: "idle", label: "Idle", dot: "idle", sinceMs };
+    if (st === 1) return { key: "idle", label: "Tidak aktif", dot: "idle", sinceMs };
     return { key: "off", label: "Mati/terkunci", dot: "mati", sinceMs };
   }
   return { key: "off", label: "Mati/terkunci", dot: "mati", sinceMs: lastAct };
@@ -414,7 +417,7 @@ function render() {
   const prevScore = scoreFor(prevRows, perDay * Math.max(1, prevWorkdays.length) * pcs);
 
   // --- KPI.
-  if (els.kpiMonthScoreLabel) els.kpiMonthScoreLabel.textContent = is7d ? "Produktif 7 hari terakhir" : "Produktif bulan ini";
+  if (els.kpiMonthScoreLabel) els.kpiMonthScoreLabel.textContent = is7d ? "Produktivitas 7 hari terakhir" : "Produktivitas bulan ini";
   els.kpiMonthScore.textContent = rangeScore === null ? "—" : rangeScore + "%";
   if (rangeScore === null || prevScore === null) {
     els.kpiMonthScoreSub.textContent = rangeScore === null ? "belum ada data " + rangeName : prevName + " tidak ada data";
@@ -464,7 +467,7 @@ function render() {
 
   // --- Produktif per hari kerja (rata-rata skor harian per hari kerja).
   const weekdayNames = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat"];
-  els.dailySub.textContent = "Rata-rata skor harian per hari kerja";
+  els.dailySub.textContent = "Rata-rata produktivitas per hari kerja";
   const dayAvgs = weekdayNames.map((name, idx) => {
     const dow = idx + 1; // Senin=1 .. Jumat=5
     const dayScores = days
@@ -493,7 +496,7 @@ function render() {
   const shown = enrolled
     .filter((c) => !q || effName(c).toLowerCase().includes(q) || String(c.client_id || "").toLowerCase().includes(q))
     .sort((a, b) => effName(a).localeCompare(effName(b), "id-ID"));
-  els.lapPcSub.textContent = enrolled.length + " PC · skor " + rangeName + (q ? " · filter: \"" + state.search.trim() + "\"" : "");
+  els.lapPcSub.textContent = enrolled.length + " PC · produktivitas " + rangeName + (q ? " · pencarian: \"" + state.search.trim() + "\"" : "");
   els.lapPcBody.innerHTML = shown.length ? shown.map((c) => {
     const s = pcStatusOf(c);
     const mine = intervalsFor(state.rangeData, days, c.client_id);
@@ -516,9 +519,95 @@ function render() {
   }).join("") : (q
     ? '<tr><td colspan="5"><div class="empty">Tidak ada PC yang cocok dengan "' + esc(state.search.trim()) + '".</div></td></tr>'
     : '<tr><td colspan="5"><div class="empty">Belum ada data ' + rangeName + '. PC akan muncul setelah agen pertama kali melapor.</div></td></tr>');
+
+  renderDaily(days, shown, perDay);
 }
 
-/* ---------- Panel "Filter dan unduhan" (prototipe laporan-ringkasan-77b9691c.html) ----------
+
+/* ---------- Daftar harian ----------
+   Agregat per hari dihitung dari timeline per PC per hari yang sudah
+   diambil laporan ini (GET /clients/{id}/timeline?date=...); backend
+   belum punya endpoint agregat harian. PC yang dihitung = PC terdaftar
+   yang sesuai pencarian. Hari tanpa interval tampil jujur
+   "Tidak ada data", produktivitas "—". Urutan terbaru di atas supaya
+   pilihan Tampilkan 5/10/20/Semua menampilkan hari terdekat. */
+const WEEKDAY_LONG = new Intl.DateTimeFormat("id-ID", { timeZone: TZ, weekday: "long" });
+const DATE_LONG = new Intl.DateTimeFormat("id-ID", { timeZone: TZ, day: "numeric", month: "short", year: "numeric" });
+function dailyLimit() {
+  const v = parseInt((els.lapPcLimitFilter && els.lapPcLimitFilter.value) ||
+    (els.lapPcLimit && els.lapPcLimit.value) || "10", 10);
+  return Number.isFinite(v) ? v : 10;
+}
+function renderDaily(days, pcsShown, perDay) {
+  if (!els.chBody) return;
+  const ids = pcsShown.map((c) => c.client_id);
+  const allRows = days.slice().reverse().map((date) => {
+    const rows = [];
+    for (const id of ids) {
+      const list = (state.rangeData[id] && state.rangeData[id][date]) || [];
+      for (const r of list) rows.push(r);
+    }
+    let activeSec = 0, idleSec = 0;
+    for (const r of rows) {
+      if (Number(r.state) === 2) activeSec += (r.dur || 0);
+      else if (Number(r.state) === 1) idleSec += (r.dur || 0);
+    }
+    const score = rows.length ? scoreFor(rows, perDay * Math.max(1, ids.length)) : null;
+    const status = !rows.length ? "Tidak ada data" : (date === state.date ? "Hari ini" : "Aktif");
+    return { date, label: DATE_LONG.format(dateOf(date)).replace(".", ""),
+      weekday: WEEKDAY_LONG.format(dateOf(date)), activeSec, idleSec, score,
+      topApp: rows.length ? topAppOf(rows) : "—", status, hasData: rows.length > 0 };
+  });
+  state.dailyRows = allRows;
+  // Pilihan di luar rentang tampil dibuang supaya CSV/cetak tidak basi.
+  const inRange = new Set(allRows.map((r) => r.date));
+  for (const d of [...state.dailySel]) if (!inRange.has(d)) state.dailySel.delete(d);
+  const limit = dailyLimit();
+  const shownRows = limit > 0 ? allRows.slice(0, limit) : allRows;
+  const sig = JSON.stringify([shownRows, [...state.dailySel].sort(), ids.length, state.range]);
+  if (sig === state.dailySig) { syncDailyBar(shownRows); return; }
+  state.dailySig = sig;
+  els.chBody.innerHTML = shownRows.map((r) => {
+    const sel = state.dailySel.has(r.date);
+    const prod = r.score === null
+      ? '<span class="prod-pct prod-empty">—</span>'
+      : '<span class="prod-pct">' + r.score + '%</span><span class="prod-bar" role="img" aria-label="Produktivitas ' +
+        r.score + ' persen"><i style="width:' + r.score + '%"></i></span>';
+    return '<tr data-date="' + r.date + '"' + (sel ? ' class="sel"' : "") + '>' +
+      '<td><input class="ch-check ch-row" type="checkbox" data-date="' + r.date + '"' +
+      (sel ? " checked" : "") + ' aria-label="Pilih ' + esc(r.weekday) + " " + esc(r.label) + '"></td>' +
+      "<td><b>" + esc(r.label) + '</b><span class="ch-day">' + esc(r.weekday) + "</span></td>" +
+      "<td>" + (r.hasData ? fmtDur(r.activeSec) : "—") + "</td>" +
+      '<td class="prod">' + prod + "</td>" +
+      "<td>" + (r.hasData ? fmtDur(r.idleSec) : "—") + "</td>" +
+      "<td>" + esc(r.topApp) + "</td>" +
+      '<td><span class="st-badge' + (r.hasData ? "" : " none") + '"><i></i>' + esc(r.status) + "</span></td></tr>";
+  }).join("");
+  if (els.chEmpty) els.chEmpty.hidden = shownRows.length > 0;
+  syncDailyBar(shownRows);
+}
+function pickedDaily() {
+  return state.dailyRows.filter((r) => state.dailySel.has(r.date))
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+function syncDailyBar(shownRows) {
+  const p = pickedDaily();
+  const vis = shownRows || [];
+  const visSel = vis.filter((r) => state.dailySel.has(r.date)).length;
+  if (els.chAll) {
+    els.chAll.checked = vis.length > 0 && visSel === vis.length;
+    els.chAll.indeterminate = visSel > 0 && visSel < vis.length;
+  }
+  for (const b of [els.chClear, els.chPrint, els.chCsv]) if (b) b.disabled = p.length === 0;
+  if (els.chPrint) els.chPrint.textContent = p.length ? "Cetak (" + p.length + " hari)" : "Cetak";
+  if (els.chCsv) els.chCsv.textContent = p.length ? "Unduh CSV (" + p.length + " hari)" : "Unduh CSV";
+  if (els.chInfo) els.chInfo.innerHTML = p.length
+    ? "<b>" + p.length + " hari dipilih</b><br>Yang diunduh atau dicetak: " + p.length +
+      " hari terpilih (" + esc(p[0].label) + " – " + esc(p[p.length - 1].label) + ")."
+    : "<b>Belum ada hari dipilih</b><br>Pilih minimal satu hari untuk mengunduh atau mencetak.";
+}
+
+/* ---------- Pilihan tampilan dan unduhan (prototipe laporan-ringkasan-77b9691c.html) ----------
    Unduh CSV: dibuat di sisi klien dari interval rentang terpilih (semua
    PC), kolom SAMA seperti /admin/export.csv
    (client_id,start,end,dur_seconds,state,app,title) — TIDAK tercatat di
@@ -527,79 +616,88 @@ function render() {
    Cetak: catat dulu lewat POST /admin/record-print (audit "mencetak
    laporan", pola settings.js/detail-pc.js), window.print() HANYA bila
    pencatatan berhasil. */
-const LAPORAN_STATE_STR = ["boot_login_screen", "desktop_idle", "active_app", "locked", "sleep_hibernate", "shutdown"];
-function neutralizeFormula(v) {
-  const s = String(v ?? "");
-  const t = s.replace(/^[ \t]+/, "");
-  if (t.length === 0) return s;
-  const c = t[0];
-  if (c === "=" || c === "+" || c === "-" || c === "@" || c === "|" || c === "\t" || c === "\r")
-    return "'" + s;
-  return s;
-}
-function laporanCsvCell(v) {
-  const s = neutralizeFormula(v === null || v === undefined ? "" : String(v));
-  return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
-}
-function laporanStateStr(st) {
-  const n = Number(st);
-  return Number.isInteger(n) && n >= 0 && n < LAPORAN_STATE_STR.length ? LAPORAN_STATE_STR[n] : String(st ?? "");
-}
 async function recordCsv(kind, name) {
   try {
     const r = await apiFetch("/admin/record-csv", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: kind, name: name || "" }) });
     if (!r.ok) throw new Error("/admin/record-csv -> " + r.status);
   } catch (e) {
-    els.filterMsg.textContent = "Pencatatan unduhan CSV gagal (data tetap diunduh): " + e.message;
+    if (els.chMsg) els.chMsg.textContent = "Pencatatan unduhan CSV gagal (data tetap diunduh): " + e.message;
   }
 }
+/* Unduh CSV Daftar harian: hanya hari terpilih, ringkasan per hari
+   (tanpa judul jendela). Dicatat di audit lewat /admin/record-csv. */
 function downloadCsv() {
-  if (!els.filterMsg) return;
-  const rows = intervalsFor(state.rangeData, rangeDays());
-  if (!rows.length) {
-    els.filterMsg.textContent = "Tidak ada data untuk diunduh pada rentang ini.";
-    return;
-  }
-  const head = "client_id,start,end,dur_seconds,state,app,title";
-  const lines = rows
-    .slice()
-    .sort((a, b) => String(a.start || "").localeCompare(String(b.start || "")) || String(a.client_id || "").localeCompare(String(b.client_id || "")))
-    .map((r) => [r.client_id, r.start, r.end, r.dur, laporanStateStr(r.state), r.app, r.title].map(laporanCsvCell).join(","));
-  const blob = new Blob([[head].concat(lines).join("\r\n")], { type: "text/csv;charset=utf-8" });
+  const p = pickedDaily();
+  if (!p.length) return;
+  const head = "Tanggal,Hari,Waktu aktif (menit),Produktivitas (%),Waktu tidak aktif (menit),Aplikasi paling sering dipakai,Status";
+  const lines = p.map((r) => [r.date, r.weekday, Math.round(r.activeSec / 60),
+    r.score === null ? "" : r.score, Math.round(r.idleSec / 60), r.topApp, r.status]
+    .map(laporanCsvCell).join(","));
+  const blob = new Blob(["\ufeff" + [head].concat(lines).join("\r\n")], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "workpulse-laporan-" + (state.range === "7d" ? "7-hari" : "bulan-ini") + "-" + wibDate() + ".csv";
-  const jenis = state.range === "7d" ? "7 hari terakhir" : "bulan ini";
-  void recordCsv("laporan", jenis);
+  a.download = "laporan-harian_" + p[0].date + "_" + p[p.length - 1].date + ".csv";
+  void recordCsv("laporan", "daftar harian " + p.length + " hari");
   document.body.appendChild(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  els.filterMsg.textContent = "CSV diunduh (" + rows.length + " baris, " + jenis + ").";
+  if (els.chMsg) els.chMsg.textContent = "Berhasil diunduh: " + a.download + " — " + p.length + " hari.";
 }
 async function printReport() {
-  if (!els.filterMsg) return;
-  els.filterMsg.textContent = "Mencatat pencetakan…";
+  const p = pickedDaily();
+  if (!p.length) return;
+  if (els.chMsg) els.chMsg.textContent = "Mencatat pencetakan…";
   try {
     const r = await apiFetch("/admin/record-print", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
     if (!r.ok) throw new Error("/admin/record-print -> " + r.status);
   } catch (e) {
-    els.filterMsg.textContent = "Gagal mencatat pencetakan — laporan tidak dicetak.";
+    if (els.chMsg) els.chMsg.textContent = "Gagal mencatat pencetakan — laporan tidak dicetak.";
     return;
   }
-  els.filterMsg.textContent = "";
+  if (els.chMsg) els.chMsg.textContent = "";
+  document.body.classList.add("print-daily");
+  const done = () => document.body.classList.remove("print-daily");
+  window.addEventListener("afterprint", done, { once: true });
   window.print();
+  setTimeout(done, 1000);
 }
 if (els.rangeSelect) els.rangeSelect.addEventListener("change", () => {
   state.range = els.rangeSelect.value === "7d" ? "7d" : "month";
+  state.dailySel.clear(); state.dailySig = "";
   load();
 });
 if (els.searchPc) els.searchPc.addEventListener("input", () => {
   state.search = els.searchPc.value || "";
+  state.dailySel.clear(); state.dailySig = "";
   render();
 });
-if (els.btnCsv) els.btnCsv.addEventListener("click", downloadCsv);
-if (els.btnPrint) els.btnPrint.addEventListener("click", printReport);
+for (const sel of [els.lapPcLimit, els.lapPcLimitFilter]) {
+  if (sel) sel.addEventListener("change", () => { state.dailySig = ""; render(); });
+}
+if (els.chBody) els.chBody.addEventListener("change", (e) => {
+  const c = e.target.closest(".ch-row");
+  if (!c) return;
+  if (c.checked) state.dailySel.add(c.dataset.date); else state.dailySel.delete(c.dataset.date);
+  state.dailySig = "";
+  render();
+});
+if (els.chAll) els.chAll.addEventListener("change", () => {
+  const limit = dailyLimit();
+  const vis = limit > 0 ? state.dailyRows.slice(0, limit) : state.dailyRows;
+  for (const r of vis) {
+    if (els.chAll.checked) state.dailySel.add(r.date); else state.dailySel.delete(r.date);
+  }
+  state.dailySig = "";
+  render();
+});
+if (els.chClear) els.chClear.addEventListener("click", () => {
+  state.dailySel.clear(); state.dailySig = "";
+  if (els.chMsg) els.chMsg.textContent = "";
+  render();
+});
+if (els.chCsv) els.chCsv.addEventListener("click", downloadCsv);
+if (els.chPrint) els.chPrint.addEventListener("click", printReport);
 
 /* ---------- drawer sidebar di HP + tombol Keluar ---------- */
 function closeDrawer() {

@@ -33,6 +33,51 @@
   adalah tanggal LIVE (laporan.js, dari tanggal sekarang — berubah
   otomatis tiap ganti bulan, bukan hardcode).
 -->
+<style>
+/* Daftar harian (prototipe catatan-harian, disetujui Hoshino 2026-12-30):
+   tambahan di bawah Pilihan tampilan dan unduhan, state final tidak diubah. */
+.daily-panel .ch-scroll{overflow:auto;max-height:420px}
+.daily-panel .ch-scroll table{min-width:860px;width:100%;border-collapse:collapse}
+.daily-panel .ch-scroll th{position:sticky;top:0;background:#161d42;z-index:2;text-align:left}
+.daily-panel .ch-scroll td{font-variant-numeric:tabular-nums}
+.daily-panel .ch-scroll tr.sel td{background:rgba(91,127,255,.12)}
+.ch-check{appearance:none;-webkit-appearance:none;width:24px;height:24px;min-width:24px;min-height:24px;max-width:24px;max-height:24px;aspect-ratio:1;box-sizing:border-box;padding:0;flex:none;margin:0;display:inline-grid;place-content:center;vertical-align:middle;border:2px solid rgba(232,236,255,.45);border-radius:6px!important;background:rgba(11,16,38,.55);cursor:pointer;transition:background .15s,border-color .15s}
+.ch-check::before{content:"";width:14px;height:14px;background:#fff;clip-path:polygon(14% 44%,0 65%,50% 100%,100% 16%,80% 0%,43% 62%);transform:scale(0);transition:transform .12s ease-out}
+.ch-check:hover{border-color:#e8ecff}
+.ch-check:focus-visible{outline:2px solid #5b7fff;outline-offset:2px}
+.ch-check:checked{background:var(--ember);border-color:var(--ember)}
+.ch-check:checked::before{transform:scale(1)}
+.ch-check:indeterminate{background:var(--ember);border-color:var(--ember)}
+.ch-check:indeterminate::before{width:12px;height:3px;border-radius:999px;clip-path:none;transform:scale(1)}
+.daily-panel .prod{width:168px;min-width:168px;max-width:168px}
+.daily-panel .prod-pct{display:block;width:168px;text-align:right;font-weight:600;color:var(--ink);line-height:1.2}
+.daily-panel .prod-bar{display:block;width:168px;height:6px;margin-top:7px;border-radius:999px;background:rgba(232,236,255,.14);overflow:hidden}
+.daily-panel .prod-bar i{display:block;height:100%;border-radius:999px;background:#7ea2ff}
+.daily-panel .prod-empty{text-align:right;color:var(--ink-3)}
+.daily-panel .ch-day{display:block;font-size:12px;color:var(--ink-3)}
+.st-badge{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:600;padding:5px 10px;border-radius:999px;border:1px solid var(--hairline);color:var(--ink-2);white-space:nowrap}
+.st-badge i{width:8px;height:8px;border-radius:50%;background:#5b7fff}
+.st-badge.none{opacity:.6}.st-badge.none i{background:var(--ink-3)}
+.ch-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:16px;padding-top:16px;border-top:1px solid var(--hairline)}
+.ch-bar .info{font-size:13px;color:var(--ink-2)}.ch-bar .info b{color:var(--ink)}
+.ch-actions{display:flex;gap:10px;flex-wrap:wrap}
+.ch-actions .btn[disabled]{opacity:.4;cursor:not-allowed}
+.ch-note{font-size:12px;color:var(--ink-3);margin:10px 0 0}
+@media(max-width:900px){
+.daily-panel .prod-pct,.daily-panel .prod-bar{width:108px}
+.daily-panel .ch-scroll table{min-width:780px}
+.daily-panel .prod{width:108px;min-width:108px;max-width:108px}
+.ch-bar{position:sticky;bottom:96px;background:rgba(22,29,66,.96);border:1px solid var(--hairline);border-radius:20px;padding:14px;z-index:5}
+.ch-actions{width:100%}.ch-actions .btn{flex:1;min-height:48px}}
+@media print{
+body.print-daily .head,body.print-daily .kpis,body.print-daily .cols,
+body.print-daily .pc-panel,body.print-daily .filter-panel,
+body.print-daily .err-banner{display:none!important}
+body.print-daily .daily-panel .ch-bar,body.print-daily .daily-panel .ch-note,
+body.print-daily .daily-panel .ch-check{display:none!important}
+body.print-daily .daily-panel .ch-scroll{max-height:none;overflow:visible}
+body.print-daily .daily-panel tbody tr:not(.sel){display:none!important}}
+</style>
 </head>
 <body class="page-laporan">
 <div class="kontur" aria-hidden="true"></div>
@@ -66,19 +111,19 @@
         <button class="btn btn-sm" type="button" id="btnRetry">Coba lagi</button>
       </div>
       <div class="kpis">
-        <div class="kpi"><p id="kpiMonthScoreLabel">Produktif bulan ini</p><b id="kpiMonthScore">—</b><span id="kpiMonthScoreSub">—</span></div>
+        <div class="kpi"><p id="kpiMonthScoreLabel">Produktivitas bulan ini</p><b id="kpiMonthScore">—</b><span id="kpiMonthScoreSub">—</span></div>
         <div class="kpi"><p>Hari kerja tercatat</p><b id="kpiWorkdays">—</b><span id="kpiWorkdaysSub">—</span></div>
-        <div class="kpi"><p>Rata-rata idle</p><b id="kpiIdleAvg">—</b><span id="kpiIdleAvgSub">per PC per hari</span></div>
+        <div class="kpi"><p>Rata-rata waktu tidak aktif</p><b id="kpiIdleAvg">—</b><span id="kpiIdleAvgSub">per PC per hari</span></div>
         <div class="kpi"><p>PC terdaftar</p><b id="kpiRegistered">—</b><span id="kpiRegisteredSub">—</span></div>
       </div>
       <div class="cols">
         <div class="panel chart-panel">
-          <h2>Produktif per minggu</h2>
+          <h2>Produktivitas per minggu</h2>
           <p class="sub" id="weeklySub">—</p>
           <div class="panel-scroll" id="weeklyRows"><div class="skeleton">Memuat…</div></div>
         </div>
         <div class="panel chart-panel">
-          <h2>Produktif per hari kerja</h2>
+          <h2>Produktivitas per hari kerja</h2>
           <p class="sub" id="dailySub">—</p>
           <div class="panel-scroll" id="dailyRows"><div class="skeleton">Memuat…</div></div>
         </div>
@@ -87,7 +132,7 @@
         <div class="panel-head"><div><h2>Daftar PC</h2><p class="sub" id="lapPcSub">—</p></div><label style="display:flex;gap:8px;align-items:center;font-size:12px;color:var(--ink-3)">Tampilkan <select id="lapPcLimit" aria-label="Jumlah PC yang ditampilkan" style="height:40px;border-radius:8px;background:rgba(22,29,66,.9);color:var(--ink);border:1px solid var(--hairline);padding:0 32px 0 12px;font:inherit"><option value="5">5</option><option value="10" selected>10</option><option value="20">20</option><option value="0">Semua</option></select></label></div>
         <div class="panel-scroll">
           <table>
-            <thead><tr><th>PC</th><th>Status</th><th class="col-app">Aplikasi terdepan</th><th>Produktif</th><th class="col-delta">Perubahan</th></tr></thead>
+            <thead><tr><th>PC</th><th>Status</th><th class="col-app">Aplikasi paling sering dipakai</th><th>Produktivitas</th><th class="col-delta">Perubahan dari periode sebelumnya</th></tr></thead>
             <tbody id="lapPcBody"><tr><td colspan="5"><div class="skeleton">Memuat…</div></td></tr></tbody>
           </table>
         </div>
@@ -97,18 +142,35 @@
            cari PC, Unduh CSV, Cetak. Tombol kapsul bara (.btn-ember);
            select/input gelap tema Banua Wuhu (.form, styles.css). -->
       <div class="panel filter-panel">
-        <h2>Filter dan unduhan</h2>
-        <p class="sub">Rentang tanggal, pilih PC, CSV dan cetak</p>
+        <h2>Pilihan tampilan dan unduhan</h2>
+        <p class="sub">Pilihan ini menentukan hari yang tampil. Yang diunduh atau dicetak adalah hari yang dipilih.</p>
         <div class="form">
-          <label style="display:flex;gap:8px;align-items:center;font-size:12px;color:var(--ink-3)">Tampilkan <select id="lapPcLimitFilter" aria-label="Jumlah daftar yang ditampilkan" style="height:40px;border-radius:8px;background:rgba(22,29,66,.9);color:var(--ink);border:1px solid var(--hairline);padding:0 32px 0 12px;font:inherit"><option value="5">5</option><option value="10" selected>10</option><option value="20">20</option><option value="0">Semua</option></select></label><select id="rangeSelect" aria-label="Rentang tanggal">
+          <label style="display:flex;gap:8px;align-items:center;font-size:12px;color:var(--ink-3)">Tampilkan <select id="lapPcLimitFilter" aria-label="Jumlah daftar yang ditampilkan" style="height:40px;border-radius:8px;background:rgba(22,29,66,.9);color:var(--ink);border:1px solid var(--hairline);padding:0 32px 0 12px;font:inherit"><option value="5">5</option><option value="10" selected>10</option><option value="20">20</option><option value="0">Semua</option></select></label><select id="rangeSelect" aria-label="Pilih periode">
             <option value="month" selected>Bulan ini</option>
             <option value="7d">7 hari</option>
           </select>
           <input id="searchPc" type="search" aria-label="Cari PC" placeholder="Cari PC">
-          <button id="btnCsv" class="btn btn-ember" type="button">Unduh CSV</button>
-          <button id="btnPrint" class="btn btn-ember" type="button">Cetak</button>
         </div>
-        <p class="form-msg" id="filterMsg"></p>
+      </div>
+      <!-- Daftar harian (prototipe catatan-harian, Hoshino 2026-12-30):
+           hari dipilih dengan centang; yang diunduh/dicetak hanya hari
+           terpilih. Data dihitung laporan.js dari timeline per PC per
+           hari yang sudah diambil untuk laporan ini. -->
+      <div class="panel daily-panel" id="daftarHarian">
+        <h2>Daftar harian</h2>
+        <p class="sub">Pilih hari yang mau diunduh atau dicetak.</p>
+        <div class="ch-scroll">
+          <table>
+            <thead><tr><th><input class="ch-check" type="checkbox" id="chAll" aria-label="Pilih semua hari yang tampil"></th><th>Tanggal</th><th>Waktu aktif</th><th>Produktivitas</th><th>Waktu tidak aktif</th><th>Aplikasi paling sering dipakai</th><th>Status</th></tr></thead>
+            <tbody id="chBody"><tr><td colspan="7"><div class="skeleton">Memuat…</div></td></tr></tbody>
+          </table>
+          <p class="ch-note" id="chEmpty" hidden>Tidak ada hari yang sesuai. Ubah periode atau kata pencarian.</p>
+        </div>
+        <div class="ch-bar">
+          <div class="info" id="chInfo"><b>Belum ada hari dipilih</b><br>Pilih minimal satu hari untuk mengunduh atau mencetak.</div>
+          <div class="ch-actions"><button class="btn" id="chClear" type="button" disabled>Hapus pilihan</button><button class="btn" id="chPrint" type="button" disabled>Cetak</button><button class="btn btn-ember" id="chCsv" type="button" disabled>Unduh CSV</button></div>
+        </div>
+        <p class="ch-note" id="chMsg"></p>
       </div>
     </div>
   </div>
@@ -122,7 +184,7 @@
 <div class="backdrop" id="backdrop"></div>
 <script src="/csrf.js"></script>
 <script src="/category.js"></script>
-<script src="/laporan.js"></script>
+<script src="/laporan.js?v=20261230-daftar-harian"></script>
 <script src="/panels.js?v=20261230-navmini"></script>
 <script src="/perbaikan-inspect.js"></script>
 <script>
