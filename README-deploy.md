@@ -98,10 +98,14 @@ sandinya di Pengaturan; sesudah diganti, kata sandi awal tidak berlaku lagi.
 
 ## Zona waktu server
 
-Container server berjalan **UTC** secara default — tidak ada mount
-`/etc/localtime` (keputusan: zona waktu diatur manual lewat dashboard,
-bukan lewat compose). Zona efektif server = override dashboard bila ada,
-kalau tidak zona lokal container (`ServerTime.cs`).
+Template kantor (`docker-compose.yml` di repo root) me-mount
+`/etc/localtime` + `/etc/timezone` dari host ke dalam container, jadi
+server **ikut zona waktu server kantor secara default** (keputusan
+2026-12-30: tetap mount). Zona efektif server = override dashboard bila
+ada, kalau tidak zona lokal container (`ServerTime.cs`) — jadi override
+via dashboard tetap bisa dan menang atas zona host. Server joey memakai
+compose tanpa mount ini: container berjalan **UTC** dan zona diatur
+manual lewat dashboard saja.
 
 **Mengatur zona waktu:** login ke dashboard → **Pengaturan** → kartu
 **"Zona waktu server"** → pilih zona waktu (mis. `Asia/Makassar` / WITA
