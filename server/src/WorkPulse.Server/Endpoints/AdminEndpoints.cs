@@ -12,6 +12,11 @@ namespace WorkPulse.Server.Endpoints;
 /// sesi; mereka hanya memakai identitas sesi (username) untuk menentukan
 /// akun mana yang diubah.
 ///
+/// - POST /admin/accounts/set-main {username} — tunjuk Admin utama baru
+///   (Tugas B): HANYA Admin utama saat ini yang boleh memanggil; sesi
+///   legacy (tanpa username) dan admin biasa → 403 WP-AUTH-011; target
+///   tidak ada → 404. Transfer tidak mengganti kata sandi, jadi sesi tidak
+///   dicabut.
 /// - GET /admin/accounts — daftar akun (tanpa hash).
 /// - POST /admin/accounts {username, password} — buat akun baru.
 /// - POST /admin/account/change-password {current_password, new_password,
@@ -75,10 +80,77 @@ public sealed class AdminEndpoints
         var accounts = _accounts.ListAccounts().Select(a => new
         {
             username = a.Username,
+            is_main_admin = a.IsMainAdmin,
+            first_login = a.FirstLogin,
             created_at = a.CreatedAt.ToString("O"),
             updated_at = a.UpdatedAt.ToString("O"),
         });
         return Results.Ok(new { accounts });
+    }
+
+    /// <summary>
+    /// Tunjuk Admin utama baru (Tugas B) — POST /admin/accounts/set-main
+    /// {username}. HANYA Admin utama saat ini yang boleh memanggil:
+    /// sesi legacy (tanpa username) → 403; akun sesi bukan Admin utama →
+    /// 403; keduanya kode WP-AUTH-011 (kode akun yang sudah ada — WP-AUTH-012
+    /// dicadangkan untuk enforcement wajib-ganti-kata-sandi di middleware).
+    /// Target tidak ada → 404. Transfer tidak mengganti kata sandi, jadi
+    /// tidak ada sesi yang dicabut. Dicatata di Catatan perubahan.
+    /// </summary>
+    public async Task<IResult> SetMainAdminAsync(HttpRequest request, CancellationToken cancellationToken)
+    {
+        string? username;
+        try
+        {
+            using var reader = new StreamReader(request.Body);
+            var body = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
+            using var doc = JsonDocument.Parse(body);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return BadAccount("Body JSON harus berupa object.");
+            }
+
+            username = GetString(doc.RootElement, "username");
+        }
+        catch (JsonException)
+        {
+            return BadAccount("Body JSON tidak valid.");
+        }
+
+        if (string.IsNullOrWhiteSpace(username))
+        {
+            return BadAccount("Field 'username' wajib diisi.");
+        }
+
+        var sessionToken = request.Cookies[AdminAuthService.CookieName];
+        if (!_auth.TryGetSessionUsername(sessionToken, out var sessionUsername)
+            || string.IsNullOrEmpty(sessionUsername))
+        {
+            return Results.Json(
+                new { error = "Sesi legacy tidak bisa menunjuk Admin utama.", code = "WP-AUTH-011" },
+                statusCode: 403);
+        }
+
+        var currentMain = _accounts.GetMainAdmin();
+        if (currentMain is null
+            || !string.Equals(currentMain.Username, sessionUsername, StringComparison.OrdinalIgnoreCase))
+        {
+            return Results.Json(
+                new { error = "Hanya Admin utama yang bisa menunjuk Admin utama lain.", code = "WP-AUTH-011" },
+                statusCode: 403);
+        }
+
+        var normalized = AdminAccountService.NormalizeUsername(username);
+        if (_accounts.GetAccount(normalized) is null)
+        {
+            return Results.Json(new { error = $"Akun '{normalized}' tidak ditemukan.", code = "WP-AUTH-011" }, statusCode: 404);
+        }
+
+        var main = _accounts.SetMainAdmin(normalized);
+        var actor = AuditLog.Actor(_auth, request);
+        _sqlite.AddAuditEntry(actor, $"menunjuk {main.Username} sebagai Admin utama");
+        _logger.LogInformation("Admin utama dipindah ke '{Username}' oleh '{Actor}' (WP-AUTH-011)", main.Username, actor);
+        return Results.Ok(new { ok = true, main_admin = main.Username });
     }
 
     public async Task<IResult> CreateAccountAsync(HttpRequest request, CancellationToken cancellationToken)
@@ -209,7 +281,9 @@ public sealed class AdminEndpoints
     }
 
     /// <summary>
-    /// Hapus akun admin (Settings). Akun terakhir tidak bisa dihapus (409).
+    /// Hapus akun admin (Settings). Akun terakhir tidak bisa dihapus (409)
+    /// dan Admin utama tidak bisa dihapus sebelum menunjuk Admin utama lain
+    /// (409, Tugas B) — kedua guard dilempar service dan diteruskan di sini.
     /// Semua sesi akun yang dihapus dicabut — termasuk bila admin menghapus
     /// akunnya sendiri selagi akun lain masih ada (ia harus login ulang
     /// dengan akun lain). Dicatata di Catatan perubahan.
@@ -251,7 +325,8 @@ public sealed class AdminEndpoints
         }
         catch (InvalidOperationException ex)
         {
-            // Akun terakhir — 409 (konflik dengan keadaan), bukan 400.
+            // Akun terakhir / Admin utama — 409 (konflik dengan keadaan),
+            // bukan 400. Pesan service diteruskan apa adanya.
             return Results.Json(new { error = ex.Message, code = "WP-AUTH-011" }, statusCode: 409);
         }
 

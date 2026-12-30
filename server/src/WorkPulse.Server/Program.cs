@@ -15,6 +15,12 @@ AppBuilder.ConfigureServices(builder, dataRoot, tokensFile);
 
 var app = builder.Build();
 
+// Seed + reset Admin utama (Tugas C): fresh install membuat akun "admin"
+// dari ADMIN_INITIAL_PASSWORD, reset dari ADMIN_RESET_PASSWORD, lalu
+// pastikan selalu ada satu Admin utama. Sesudah Build (butuh DI) dan
+// sebelum Run. Kata sandi TIDAK PERNAH masuk log — lihat helper.
+AppBuilder.SeedMainAdminOnStartup(app);
+
 // Jaring pengaman global (T3) — PALING AWAL supaya menangkap exception
 // dari middleware/endpoint mana pun.
 AppBuilder.UseGlobalExceptionHandler(app);
@@ -156,6 +162,38 @@ public static class AppBuilder
     }
 
     /// <summary>
+    /// Seed + reset Admin utama saat startup (Tugas C), dipanggil sekali
+    /// dari Program.cs sesudah Build, sebelum Run — dan dipakai tes startup
+    /// tanpa menjalankan server. Urutan: (1) seed bila belum ada akun dan
+    /// ADMIN_INITIAL_PASSWORD diset; (2) reset bila ADMIN_RESET_PASSWORD
+    /// diset dan Admin utama ada; (3) EnsureMainAdmin supaya selalu ada
+    /// satu Admin utama. Kata sandi TIDAK PERNAH masuk log — hanya statusnya.
+    /// </summary>
+    public static void SeedMainAdminOnStartup(WebApplication app)
+    {
+        var accounts = app.Services.GetRequiredService<AdminAccountService>();
+        var logger = app.Logger;
+        var initial = Environment.GetEnvironmentVariable(AdminAccountService.InitialPasswordEnvVar);
+        if (accounts.SeedMainAdminIfNeeded(initial) is not null)
+        {
+            logger.LogInformation("Seed Admin utama dibuat (akun 'admin', wajib ganti kata sandi saat login pertama)");
+        }
+
+        var reset = Environment.GetEnvironmentVariable(AdminAccountService.ResetPasswordEnvVar);
+        if (!string.IsNullOrWhiteSpace(reset) && accounts.GetMainAdmin() is not null)
+        {
+            accounts.ResetMainAdminPassword(reset);
+            logger.LogWarning("ADMIN_RESET_PASSWORD sedang diset: kata sandi Admin utama direset — hapus env var ini sesudah restart");
+        }
+
+        var main = accounts.EnsureMainAdmin();
+        if (main is not null)
+        {
+            logger.LogInformation("Admin utama: {Username}", main.Username);
+        }
+    }
+
+    /// <summary>
     /// Jaring pengaman global (T3): exception yang lolos dari endpoint mana
     /// pun dijawab 500 generik + correlation_id, dan dicatat server-side.
     /// </summary>
@@ -283,6 +321,11 @@ public static class AppBuilder
             LoginEndpoints endpoints,
             CancellationToken ct) => await endpoints.HandleLoginAsync(request, ct));
 
+        // GET /login/first-login (Tugas C): publik, tanpa sesi — halaman
+        // login membaca kredensial awal dari sini saat login pertama.
+        app.MapGet("/login/first-login", () =>
+            app.Services.GetRequiredService<LoginEndpoints>().HandleFirstLogin());
+
         // Logout admin: cabut sesi di sisi server (H-D2). Dijaga CSRF oleh
         // middleware — butuh cookie sesi + header X-CSRF-Token.
         app.MapPost("/logout", (HttpRequest request) =>
@@ -384,6 +427,13 @@ public static class AppBuilder
             HttpRequest request,
             AdminEndpoints endpoints,
             CancellationToken ct) => await endpoints.ResetPasswordAsync(request, ct));
+
+        // Tunjuk Admin utama baru (Tugas B): hanya Admin utama saat ini
+        // yang boleh memanggil (dicek di handler, bukan middleware).
+        app.MapPost("/admin/accounts/set-main", async (
+            HttpRequest request,
+            AdminEndpoints endpoints,
+            CancellationToken ct) => await endpoints.SetMainAdminAsync(request, ct));
 
         // Settings (spesifikasi Ziko/Hoshino 2026-12-28): identitas sesi,
         // Catatan perubahan, meta retensi, ekspor CSV, rekam cetak.
