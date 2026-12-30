@@ -624,6 +624,19 @@ async function recordCsv(kind, name) {
     if (els.chMsg) els.chMsg.textContent = "Pencatatan unduhan CSV gagal (data tetap diunduh): " + e.message;
   }
 }
+function neutralizeFormula(v) {
+  const s = String(v ?? "");
+  const t = s.replace(/^[ \t]+/, "");
+  if (t.length === 0) return s;
+  const c = t[0];
+  if (c === "=" || c === "+" || c === "-" || c === "@" || c === "|" || c === "\t" || c === "\r")
+    return "'" + s;
+  return s;
+}
+function laporanCsvCell(v) {
+  const s = neutralizeFormula(v === null || v === undefined ? "" : String(v));
+  return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
 /* Unduh CSV Daftar harian: hanya hari terpilih, ringkasan per hari
    (tanpa judul jendela). Dicatat di audit lewat /admin/record-csv. */
 function downloadCsv() {
