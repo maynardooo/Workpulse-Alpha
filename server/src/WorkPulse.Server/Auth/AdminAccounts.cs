@@ -267,6 +267,42 @@ public sealed class AdminAccountService
     }
 
     /// <summary>
+    /// Ubah nama akun admin (rename): nama baru divalidasi seperti
+    /// pembuatan akun; sumber harus ada; nama baru belum dipakai akun
+    /// lain. Rename ke nama sendiri (sesudah normalisasi) adalah no-op
+    /// yang mengembalikan akun apa adanya. Hash, CreatedAt, FirstLogin,
+    /// dan IsMainAdmin ikut akun — penanda Admin utama pindah bersama
+    /// nama karena flag tersimpan di baris yang sama. Melempar bila
+    /// sumber tidak ada atau nama baru sudah dipakai
+    /// (InvalidOperationException), atau nama baru tidak valid
+    /// (ArgumentException).
+    /// </summary>
+    public AdminAccount RenameAccount(string username, string newUsername)
+    {
+        ValidateUsername(newUsername);
+        var oldNormalized = NormalizeUsername(username);
+        var newNormalized = NormalizeUsername(newUsername);
+        var account = _storage.GetAdminAccount(oldNormalized)
+            ?? throw new InvalidOperationException($"Akun '{oldNormalized}' tidak ditemukan.");
+        if (string.Equals(newNormalized, oldNormalized, StringComparison.Ordinal))
+        {
+            return account;
+        }
+
+        if (_storage.GetAdminAccount(newNormalized) is not null)
+        {
+            throw new InvalidOperationException($"Akun '{newNormalized}' sudah ada.");
+        }
+
+        if (!_storage.RenameAdminAccount(oldNormalized, newNormalized))
+        {
+            throw new InvalidOperationException($"Akun '{oldNormalized}' tidak ditemukan.");
+        }
+
+        return _storage.GetAdminAccount(newNormalized)!;
+    }
+
+    /// <summary>
     /// Tunjuk akun sebagai Admin utama (Tugas B). Melempar bila akun tidak
     /// ada. Kembalikan akun yang kini menjadi Admin utama.
     /// </summary>

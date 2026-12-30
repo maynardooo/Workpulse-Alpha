@@ -423,6 +423,11 @@ public static class AppBuilder
             AdminEndpoints endpoints,
             CancellationToken ct) => await endpoints.DeleteAccountAsync(request, ct));
 
+        app.MapPost("/admin/accounts/rename", async (
+            HttpRequest request,
+            AdminEndpoints endpoints,
+            CancellationToken ct) => await endpoints.RenameAccountAsync(request, ct));
+
         app.MapPost("/admin/accounts/reset-password", async (
             HttpRequest request,
             AdminEndpoints endpoints,

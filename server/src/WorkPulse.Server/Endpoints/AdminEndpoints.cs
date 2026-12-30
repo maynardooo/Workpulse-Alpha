@@ -24,6 +24,10 @@ namespace WorkPulse.Server.Endpoints;
 ///   memigrasi ke akun DB + mematikan login legacy (Fase 2.3).
 /// - POST /admin/accounts/delete {username} — hapus akun (Settings);
 ///   akun terakhir tidak bisa dihapus; sesi akun itu dicabut.
+/// - POST /admin/accounts/rename {username, new_username} — ubah nama
+///   akun (Settings); sumber tidak ada → 404, nama baru sudah dipakai →
+///   409; penanda Admin utama ikut pindah bersama nama; sesi akun yang
+///   di-rename dicabut (rename diri → requires_relogin=true).
 /// - POST /admin/accounts/reset-password {username, new_password} — reset
 ///   kata sandi akun LAIN oleh admin (Settings); akun sendiri wajib lewat
 ///   change-password (butuh kata sandi lama).
@@ -335,6 +339,89 @@ public sealed class AdminEndpoints
         _sqlite.AddAuditEntry(actor, $"menghapus akun {normalized}");
         _logger.LogInformation("Akun admin '{Username}' dihapus oleh '{Actor}' (WP-AUTH-011)", normalized, actor);
         return Results.Ok(new { ok = true, username = normalized });
+    }
+
+    /// <summary>
+    /// Ubah nama akun admin (Settings) — POST /admin/accounts/rename
+    /// {username, new_username}. Admin mana pun yang login boleh
+    /// me-rename akun mana pun (pola yang sama dengan reset/delete);
+    /// rename akun sendiri diizinkan. Sumber tidak ada → 404; nama baru
+    /// sudah dipakai → 409; nama baru tidak valid → 400. Penanda Admin
+    /// utama ikut pindah bersama nama (flag di baris yang sama). Semua
+    /// sesi akun yang di-rename dicabut — bila me-rename akun sendiri,
+    /// respons membawa requires_relogin=true. Dicatata di Catatan
+    /// perubahan. Aktor dihitung SEBELUM sesi dicabut supaya entri audit
+    /// tetap membawa nama pelaku yang benar bila ia me-rename dirinya
+    /// sendiri.
+    /// </summary>
+    public async Task<IResult> RenameAccountAsync(HttpRequest request, CancellationToken cancellationToken)
+    {
+        string? username;
+        string? newUsername;
+        try
+        {
+            using var reader = new StreamReader(request.Body);
+            var body = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
+            using var doc = JsonDocument.Parse(body);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return BadAccount("Body JSON harus berupa object.");
+            }
+
+            username = GetString(doc.RootElement, "username");
+            newUsername = GetString(doc.RootElement, "new_username");
+        }
+        catch (JsonException)
+        {
+            return BadAccount("Body JSON tidak valid.");
+        }
+
+        if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(newUsername))
+        {
+            return BadAccount("Field 'username' dan 'new_username' wajib diisi.");
+        }
+
+        var oldNormalized = AdminAccountService.NormalizeUsername(username);
+        var newNormalized = AdminAccountService.NormalizeUsername(newUsername);
+        if (_accounts.GetAccount(oldNormalized) is null)
+        {
+            return Results.Json(new { error = $"Akun '{oldNormalized}' tidak ditemukan.", code = "WP-AUTH-011" }, statusCode: 404);
+        }
+
+        if (!string.Equals(newNormalized, oldNormalized, StringComparison.Ordinal)
+            && _accounts.GetAccount(newNormalized) is not null)
+        {
+            return Results.Json(new { error = $"Akun '{newNormalized}' sudah ada.", code = "WP-AUTH-011" }, statusCode: 409);
+        }
+
+        try
+        {
+            var renamed = _accounts.RenameAccount(oldNormalized, newNormalized);
+            var actor = AuditLog.Actor(_auth, request);
+            var sessionToken = request.Cookies[AdminAuthService.CookieName];
+            _auth.TryGetSessionUsername(sessionToken, out var sessionUsername);
+            var self = !string.IsNullOrEmpty(sessionUsername)
+                && string.Equals(sessionUsername, oldNormalized, StringComparison.OrdinalIgnoreCase);
+            _auth.RevokeSessionsForUser(oldNormalized);
+            _sqlite.AddAuditEntry(actor, $"mengubah nama akun {oldNormalized} menjadi {renamed.Username}");
+            _logger.LogInformation("Nama akun admin diubah '{Old}' menjadi '{New}' oleh '{Actor}' (WP-AUTH-011)", oldNormalized, renamed.Username, actor);
+            return Results.Ok(new { ok = true, username = renamed.Username, old_username = oldNormalized, requires_relogin = self });
+        }
+        catch (ArgumentException ex)
+        {
+            return BadAccount(ex.Message);
+        }
+        catch (InvalidOperationException ex)
+        {
+            // Balapan dengan hapus/rename lain sesudah pre-check di atas:
+            // sumber hilang → 404, selebihnya konflik nama → 409.
+            if (_accounts.GetAccount(oldNormalized) is null)
+            {
+                return Results.Json(new { error = ex.Message, code = "WP-AUTH-011" }, statusCode: 404);
+            }
+
+            return Results.Json(new { error = ex.Message, code = "WP-AUTH-011" }, statusCode: 409);
+        }
     }
 
     /// <summary>

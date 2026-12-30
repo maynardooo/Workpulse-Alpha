@@ -1385,6 +1385,27 @@ public sealed class SqliteStorage : IDisposable
         }
     }
 
+    /// <summary>
+    /// Ganti username akun admin (rename). Satu UPDATE — atomik; flag
+    /// is_main_admin / first_login, hash, dan created_at ikut baris yang
+    /// sama, jadi penanda Admin utama pindah otomatis bersama nama.
+    /// True bila ada baris yang diubah. TIDAK ada FK ke
+    /// admin_accounts.username di skema ini (audit menyimpan teks bebas),
+    /// jadi tidak ada referensi lain yang perlu di-cascade.
+    /// </summary>
+    public bool RenameAdminAccount(string oldUsername, string newUsername)
+    {
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "UPDATE admin_accounts SET username = @new, updated_at = @updated WHERE username = @old";
+            cmd.Parameters.AddWithValue("@new", newUsername);
+            cmd.Parameters.AddWithValue("@updated", DateTimeOffset.UtcNow.ToString("O"));
+            cmd.Parameters.AddWithValue("@old", oldUsername);
+            return cmd.ExecuteNonQuery() > 0;
+        }
+    }
+
     // ================= Catatan perubahan (audit log Settings) =================
 
     /// <summary>Tambah satu entri audit (aktor + teks perubahan, bahasa umum).</summary>

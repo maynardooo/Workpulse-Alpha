@@ -265,6 +265,124 @@ public class MainAdminTests
         }
     }
 
+    // ================= Rename akun admin =================
+
+    [Fact]
+    public void RenameAccount_Success_PreservesPasswordHashAndTimestamps()
+    {
+        var s = NewService();
+        try
+        {
+            var created = s.Accounts.CreateAccount("operator1", "KataSandiOperator123");
+            var renamed = s.Accounts.RenameAccount("operator1", "operator2");
+            Assert.Equal("operator2", renamed.Username);
+            Assert.Equal(created.CreatedAt, renamed.CreatedAt);
+            Assert.Equal(created.PasswordHash, renamed.PasswordHash);
+            Assert.False(renamed.IsMainAdmin);
+            Assert.False(renamed.FirstLogin);
+            Assert.Null(s.Accounts.GetAccount("operator1"));
+            var stored = s.Accounts.GetAccount("operator2");
+            Assert.NotNull(stored);
+            Assert.True(PasswordHasher.Verify("KataSandiOperator123", stored!.PasswordHash));
+        }
+        finally
+        {
+            Cleanup(s);
+        }
+    }
+
+    [Fact]
+    public void RenameAccount_MainAdmin_FlagMovesWithName()
+    {
+        var s = NewService();
+        try
+        {
+            s.Accounts.CreateAccount("alice1", "KataSandiAlice123");
+            s.Accounts.CreateAccount("bob1", "KataSandiBob123");
+            s.Accounts.SetMainAdmin("alice1");
+            var renamed = s.Accounts.RenameAccount("alice1", "kepala1");
+            Assert.True(renamed.IsMainAdmin);
+            var main = s.Accounts.GetMainAdmin();
+            Assert.NotNull(main);
+            Assert.Equal("kepala1", main!.Username);
+            Assert.Null(s.Accounts.GetAccount("alice1"));
+        }
+        finally
+        {
+            Cleanup(s);
+        }
+    }
+
+    [Fact]
+    public void RenameAccount_UnknownSource_Throws()
+    {
+        var s = NewService();
+        try
+        {
+            var ex = Assert.Throws<InvalidOperationException>(() => s.Accounts.RenameAccount("tidak-ada", "baru1"));
+            Assert.Contains("tidak ditemukan", ex.Message);
+        }
+        finally
+        {
+            Cleanup(s);
+        }
+    }
+
+    [Fact]
+    public void RenameAccount_TargetExists_Throws()
+    {
+        var s = NewService();
+        try
+        {
+            s.Accounts.CreateAccount("alice1", "KataSandiAlice123");
+            s.Accounts.CreateAccount("bob1", "KataSandiBob123");
+            var ex = Assert.Throws<InvalidOperationException>(() => s.Accounts.RenameAccount("alice1", "bob1"));
+            Assert.Contains("sudah ada", ex.Message);
+            Assert.NotNull(s.Accounts.GetAccount("alice1"));
+            Assert.NotNull(s.Accounts.GetAccount("bob1"));
+        }
+        finally
+        {
+            Cleanup(s);
+        }
+    }
+
+    [Fact]
+    public void RenameAccount_InvalidNewName_Throws()
+    {
+        var s = NewService();
+        try
+        {
+            s.Accounts.CreateAccount("alice1", "KataSandiAlice123");
+            Assert.Throws<ArgumentException>(() => s.Accounts.RenameAccount("alice1", "ab"));
+            Assert.Throws<ArgumentException>(() => s.Accounts.RenameAccount("alice1", "nama dengan spasi"));
+            Assert.NotNull(s.Accounts.GetAccount("alice1"));
+        }
+        finally
+        {
+            Cleanup(s);
+        }
+    }
+
+    [Fact]
+    public void RenameAccount_SameName_ReturnsAccountUnchanged()
+    {
+        var s = NewService();
+        try
+        {
+            var created = s.Accounts.CreateAccount("alice1", "KataSandiAlice123");
+            var renamed = s.Accounts.RenameAccount("alice1", "ALICE1");
+            Assert.Equal("alice1", renamed.Username);
+            Assert.Equal(created.CreatedAt, renamed.CreatedAt);
+            Assert.Equal(created.UpdatedAt, renamed.UpdatedAt);
+            Assert.NotNull(s.Accounts.GetAccount("alice1"));
+        }
+        finally
+        {
+            Cleanup(s);
+        }
+    }
+
     [Fact]
     public void Storage_MigratesOldDatabase_AddsColumnsPreservingData()
     {

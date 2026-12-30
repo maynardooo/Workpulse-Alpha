@@ -117,6 +117,187 @@ public class AdminAccountTests : IClassFixture<TestFixture>
         Assert.Contains("WP-AUTH-011", await second.Content.ReadAsStringAsync());
     }
 
+    // ================= Rename akun admin =================
+
+    [Fact]
+    public async Task RenameAccount_Success_OldLoginFails_NewLoginWorks()
+    {
+        var oldUsername = UniqueUsername("lama");
+        var newUsername = UniqueUsername("baru");
+        const string password = "KataSandiRename123";
+
+        var (cookie, csrf) = await Phase2TestHelpers.LoginAsync(
+            _fixture.AnonymousHttpClient, _fixture.TestAdminPassword);
+        using var admin = Phase2TestHelpers.AuthedClient(
+            _fixture.AnonymousHttpClient.BaseAddress, cookie, csrf);
+        var created = await admin.PostAsJsonAsync("/admin/accounts",
+            new { username = oldUsername, password });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+
+        var renamed = await admin.PostAsJsonAsync("/admin/accounts/rename",
+            new { username = oldUsername, new_username = newUsername });
+        Assert.Equal(HttpStatusCode.OK, renamed.StatusCode);
+        using (var doc = JsonDocument.Parse(await renamed.Content.ReadAsStringAsync()))
+        {
+            Assert.Equal(newUsername, doc.RootElement.GetProperty("username").GetString());
+            Assert.Equal(oldUsername, doc.RootElement.GetProperty("old_username").GetString());
+        }
+
+        // Daftar akun memuat nama baru, bukan nama lama.
+        var listResp = await admin.GetAsync("/admin/accounts");
+        Assert.Equal(HttpStatusCode.OK, listResp.StatusCode);
+        var listBody = await listResp.Content.ReadAsStringAsync();
+        Assert.Contains(newUsername, listBody);
+        Assert.DoesNotContain(oldUsername, listBody);
+
+        // Login nama lama ditolak, nama baru diterima dengan kata sandi sama.
+        using var badClient = new HttpClient { BaseAddress = _fixture.AnonymousHttpClient.BaseAddress };
+        var badLogin = await badClient.PostAsJsonAsync("/login",
+            new { username = oldUsername, password });
+        Assert.Equal(HttpStatusCode.Unauthorized, badLogin.StatusCode);
+
+        var (cookie2, _) = await Phase2TestHelpers.LoginAsync(
+            _fixture.AnonymousHttpClient, password, newUsername);
+        using var asRenamed = Phase2TestHelpers.AuthedClient(
+            _fixture.AnonymousHttpClient.BaseAddress, cookie2, csrfToken: null);
+        Assert.Equal(HttpStatusCode.OK, (await asRenamed.GetAsync("/clients")).StatusCode);
+    }
+
+    [Fact]
+    public async Task RenameAccount_Unknown_Returns404()
+    {
+        var (cookie, csrf) = await Phase2TestHelpers.LoginAsync(
+            _fixture.AnonymousHttpClient, _fixture.TestAdminPassword);
+        using var admin = Phase2TestHelpers.AuthedClient(
+            _fixture.AnonymousHttpClient.BaseAddress, cookie, csrf);
+        var resp = await admin.PostAsJsonAsync("/admin/accounts/rename",
+            new { username = "tidak-ada-xyz", new_username = UniqueUsername("baru") });
+        Assert.Equal(HttpStatusCode.NotFound, resp.StatusCode);
+        Assert.Contains("WP-AUTH-011", await resp.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task RenameAccount_Duplicate_Returns409()
+    {
+        var first = UniqueUsername("satu");
+        var second = UniqueUsername("dua");
+        var (cookie, csrf) = await Phase2TestHelpers.LoginAsync(
+            _fixture.AnonymousHttpClient, _fixture.TestAdminPassword);
+        using var admin = Phase2TestHelpers.AuthedClient(
+            _fixture.AnonymousHttpClient.BaseAddress, cookie, csrf);
+        var created1 = await admin.PostAsJsonAsync("/admin/accounts",
+            new { username = first, password = "KataSandiSatu123" });
+        Assert.Equal(HttpStatusCode.Created, created1.StatusCode);
+        var created2 = await admin.PostAsJsonAsync("/admin/accounts",
+            new { username = second, password = "KataSandiDua123" });
+        Assert.Equal(HttpStatusCode.Created, created2.StatusCode);
+
+        var resp = await admin.PostAsJsonAsync("/admin/accounts/rename",
+            new { username = first, new_username = second });
+        Assert.Equal(HttpStatusCode.Conflict, resp.StatusCode);
+        Assert.Contains("WP-AUTH-011", await resp.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task RenameAccount_InvalidName_Returns400()
+    {
+        var username = UniqueUsername("valid");
+        var (cookie, csrf) = await Phase2TestHelpers.LoginAsync(
+            _fixture.AnonymousHttpClient, _fixture.TestAdminPassword);
+        using var admin = Phase2TestHelpers.AuthedClient(
+            _fixture.AnonymousHttpClient.BaseAddress, cookie, csrf);
+        var created = await admin.PostAsJsonAsync("/admin/accounts",
+            new { username, password = "KataSandiValid123" });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+
+        var resp = await admin.PostAsJsonAsync("/admin/accounts/rename",
+            new { username, new_username = "ab" });
+        Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
+        Assert.Contains("WP-AUTH-011", await resp.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task RenameAccount_SelfRename_RevokesOwnSession()
+    {
+        var username = UniqueUsername("diri");
+        var newUsername = UniqueUsername("diri-baru");
+        const string password = "KataSandiDiri123";
+
+        var (cookie, csrf) = await Phase2TestHelpers.LoginAsync(
+            _fixture.AnonymousHttpClient, _fixture.TestAdminPassword);
+        using var admin = Phase2TestHelpers.AuthedClient(
+            _fixture.AnonymousHttpClient.BaseAddress, cookie, csrf);
+        var created = await admin.PostAsJsonAsync("/admin/accounts",
+            new { username, password });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+
+        var (cookie2, csrf2) = await Phase2TestHelpers.LoginAsync(
+            _fixture.AnonymousHttpClient, password, username);
+        using var asUser = Phase2TestHelpers.AuthedClient(
+            _fixture.AnonymousHttpClient.BaseAddress, cookie2, csrf2);
+        var renamed = await asUser.PostAsJsonAsync("/admin/accounts/rename",
+            new { username, new_username = newUsername });
+        Assert.Equal(HttpStatusCode.OK, renamed.StatusCode);
+        using (var doc = JsonDocument.Parse(await renamed.Content.ReadAsStringAsync()))
+        {
+            Assert.True(doc.RootElement.GetProperty("requires_relogin").GetBoolean());
+        }
+
+        // Sesi lama (nama lama) sudah dicabut.
+        var stale = await asUser.GetAsync("/clients");
+        Assert.Equal(HttpStatusCode.Unauthorized, stale.StatusCode);
+
+        // Login ulang dengan nama baru + kata sandi sama berhasil.
+        var (cookie3, _) = await Phase2TestHelpers.LoginAsync(
+            _fixture.AnonymousHttpClient, password, newUsername);
+        using var asRenamed = Phase2TestHelpers.AuthedClient(
+            _fixture.AnonymousHttpClient.BaseAddress, cookie3, csrfToken: null);
+        Assert.Equal(HttpStatusCode.OK, (await asRenamed.GetAsync("/clients")).StatusCode);
+    }
+
+    [Fact]
+    public async Task RenameAccount_MainAdmin_KeepsMainAdminFlag()
+    {
+        // Fixture INLINE: seed Admin utama langsung di storage supaya tidak
+        // mengganggu fixture class lain.
+        var fixture = new TestFixture();
+        await fixture.InitializeAsync();
+        try
+        {
+            const string password = "KataSandiKepala123";
+            var now = DateTimeOffset.UtcNow;
+            fixture.SqliteStorage.UpsertAdminAccount(new AdminAccount(
+                "kepala1", PasswordHasher.Hash(password), now, now, IsMainAdmin: true));
+
+            var (cookie, csrf) = await Phase2TestHelpers.LoginAsync(
+                fixture.AnonymousHttpClient, password, "kepala1");
+            using var admin = Phase2TestHelpers.AuthedClient(
+                fixture.AnonymousHttpClient.BaseAddress, cookie, csrf);
+            var renamed = await admin.PostAsJsonAsync("/admin/accounts/rename",
+                new { username = "kepala1", new_username = "kepala2" });
+            Assert.Equal(HttpStatusCode.OK, renamed.StatusCode);
+
+            // Sesi sendiri dicabut (rename diri) — login ulang dengan nama baru.
+            var (cookie2, _) = await Phase2TestHelpers.LoginAsync(
+                fixture.AnonymousHttpClient, password, "kepala2");
+            using var asRenamed = Phase2TestHelpers.AuthedClient(
+                fixture.AnonymousHttpClient.BaseAddress, cookie2, csrfToken: null);
+            var list = await asRenamed.GetAsync("/admin/accounts");
+            Assert.Equal(HttpStatusCode.OK, list.StatusCode);
+            using var doc = JsonDocument.Parse(await list.Content.ReadAsStringAsync());
+            var accounts = doc.RootElement.GetProperty("accounts");
+            var renamedEntry = accounts.EnumerateArray()
+                .First(e => e.GetProperty("username").GetString() == "kepala2");
+            Assert.True(renamedEntry.GetProperty("is_main_admin").GetBoolean());
+            Assert.DoesNotContain(accounts.EnumerateArray(),
+                e => e.GetProperty("username").GetString() == "kepala1");
+        }
+        finally
+        {
+            await fixture.DisposeAsync();
+        }
+    }
+
     [Fact]
     public async Task CreateAccount_ShortPassword_Returns400()
     {
