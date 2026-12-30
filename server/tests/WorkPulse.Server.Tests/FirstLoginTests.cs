@@ -307,8 +307,8 @@ public class FirstLoginTests
             // data.password, spesifikasi menyebut initial_password).
             // Assert.True tanpa pesan supaya nilai kata sandi tidak
             // tercetak bila gagal.
-            Assert.True(string.Equals(doc.RootElement.GetProperty("password").GetString(), initial, StringComparison.Ordinal));
-            Assert.True(string.Equals(doc.RootElement.GetProperty("initial_password").GetString(), initial, StringComparison.Ordinal));
+            Assert.Equal(initial, doc.RootElement.GetProperty("password").GetString());
+            Assert.Equal(initial, doc.RootElement.GetProperty("initial_password").GetString());
         }
         finally
         {
@@ -334,8 +334,8 @@ public class FirstLoginTests
             using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
             Assert.True(doc.RootElement.GetProperty("first_login").GetBoolean());
             Assert.Equal("admin", doc.RootElement.GetProperty("username").GetString());
-            Assert.True(string.Equals(doc.RootElement.GetProperty("password").GetString(), AdminAccountService.DefaultInitialPassword, StringComparison.Ordinal));
-            Assert.True(string.Equals(doc.RootElement.GetProperty("initial_password").GetString(), AdminAccountService.DefaultInitialPassword, StringComparison.Ordinal));
+            Assert.Equal(AdminAccountService.DefaultInitialPassword, doc.RootElement.GetProperty("password").GetString());
+            Assert.Equal(AdminAccountService.DefaultInitialPassword, doc.RootElement.GetProperty("initial_password").GetString());
         }
         finally
         {
