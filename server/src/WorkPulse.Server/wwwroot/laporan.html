@@ -77,8 +77,13 @@
 .daily-panel .ch-scroll th:nth-child(4),.daily-panel .ch-scroll td:nth-child(4){width:150px}
 .daily-panel .prod{width:150px;min-width:150px;max-width:150px;padding-right:24px!important}
 .daily-panel .idle-col{padding-left:20px!important}
-.ch-bar{position:sticky;bottom:96px;background:rgba(22,29,66,.96);border:1px solid var(--hairline);border-radius:20px;padding:14px;z-index:5}
-.ch-actions{width:100%}.ch-actions .btn{flex:1;min-height:48px}}
+.daily-panel{height:auto!important;min-height:0!important;max-height:none!important;flex:none!important}
+.daily-panel .ch-scroll{flex:none!important}
+.ch-bar{position:static;background:#161d42;border:1px solid var(--hairline);border-radius:20px;padding:14px}
+.ch-bar .info{width:100%}
+.ch-actions{display:grid;grid-template-columns:1.35fr .8fr 1.15fr;gap:8px;width:100%}
+.ch-actions .btn{min-height:48px;width:100%;min-width:0;padding:0 6px;white-space:nowrap;font-size:14px}
+.ch-note:empty{display:none}}
 @media print{
 body.print-daily .head,body.print-daily .kpis,body.print-daily .cols,
 body.print-daily .pc-panel,body.print-daily .filter-panel,
