@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <title>WorkPulse — Detail PC</title>
-<link rel="stylesheet" href="/styles.css?v=20261230-navmini3">
+<link rel="stylesheet" href="/styles.css?v=20261230-kartu">
 <link rel="stylesheet" href="/font-paksa-inter.css">
 <!--
   Detail PC WorkPulse — tema Banua Wuhu (DESIGN-3c57be77.md), diterapkan
@@ -100,6 +100,11 @@ try {
           </table>
         </div>
       </div>
+      <div class="panel" id="jamPcCard" hidden>
+        <h2>Jam PC</h2>
+        <p class="sub">Selisih jam PC ini terhadap jam server</p>
+        <table><tbody id="jamPcBody"></tbody></table>
+      </div>
       <div class="panel history-panel">
         <h2>Riwayat aktivitas</h2>
         <p class="sub">Judul jendela hanya tampil di detail ini</p>
@@ -124,6 +129,7 @@ try {
 <script src="/category.js"></script>
 <script src="/detail-pc.js"></script>
 <script src="/panels.js?v=20261230-navmini"></script>
+<script src="/kartu-baru.js?v=20261230-jampc"></script>
 <script src="/perbaikan-inspect.js"></script>
 </body>
 </html>

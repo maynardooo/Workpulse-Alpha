@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <title>WorkPulse — PC &amp; Agent</title>
-<link rel="stylesheet" href="/styles.css?v=20261230-navmini3">
+<link rel="stylesheet" href="/styles.css?v=20261230-kartu">
 <link rel="stylesheet" href="/font-paksa-inter.css">
 <!--
   PC &amp; Agent WorkPulse — tema Banua Wuhu (DESIGN-3c57be77.md, disetujui
@@ -84,6 +84,12 @@
           </select>
         </div>
       </div>
+      <div class="panel">
+        <h2>Update Agent</h2>
+        <p class="sub" id="updateOffered">Muat ulang manifest untuk melihat versi yang ditawarkan</p>
+        <div class="form"><button class="btn btn-ember" type="button" id="btnReloadManifest">Muat ulang manifest</button></div>
+        <div class="settings-msg" id="updateMsg" role="status"></div>
+      </div>
       <div class="panel pc-panel">
         <div class="panel-head"><div><h2>Daftar PC</h2><p class="sub" id="paSub">—</p></div></div>
         <div class="panel-scroll">
@@ -118,6 +124,7 @@
 <script src="/category.js"></script>
 <script src="/pc-agent.js"></script>
 <script src="/panels.js?v=20261230-navmini"></script>
+<script src="/kartu-baru.js?v=20261230-jampc"></script>
 <script src="/perbaikan-inspect.js"></script>
 </body>
 </html>

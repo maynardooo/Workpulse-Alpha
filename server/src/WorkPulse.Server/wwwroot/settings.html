@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <title>WorkPulse — Pengaturan</title>
-<link rel="stylesheet" href="/styles.css?v=20261230-navmini3">
+<link rel="stylesheet" href="/styles.css?v=20261230-kartu">
 <link rel="stylesheet" href="/font-paksa-inter.css">
 <style id="settings-fix-ziko">
 /* Perbaikan Settings — putaran revisi Ziko (28 Des 2026, cek cepat + 6 keputusan).
@@ -49,19 +49,27 @@
   .panel-settings .app-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .panel-settings .app-name.expanded { white-space: normal; overflow-wrap: anywhere; }
 }
+.akun-name{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.akun-badge{display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;border:1px solid rgba(255,122,69,.45);background:rgba(255,122,69,.12);color:var(--ember);font-size:11px;font-weight:700;letter-spacing:.02em;white-space:nowrap}
+.akun-row-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px 16px}
+body.page-settings td.num .akun-row-actions .btn-link+.btn-link{margin-left:0}
+.akun-last-note{margin-top:12px;padding:12px 14px;border-radius:12px;border:1px solid rgba(242,193,78,.35);background:rgba(242,193,78,.08);color:var(--ink-2);font-size:13px;line-height:1.5}
+.akun-last-note b{color:var(--idle)}
+.akun-last-note[hidden]{display:none}
 </style>
 <style id="pairing-panel-ziko">
 /* Panel token enrollment — dari prototipe Ziko
    token-enrollment-54fb9bed.html (28 Des 2026), diterapkan apa adanya;
    warna memakai token live (bukan hex mentah). */
+#tokenCard .card-title { font-size: 16px; font-weight: 700; }
 #tokenCard .pair-label { font-size: 12px; color: var(--label); }
-#tokenCard .pair-input { width: 100%; height: 40px; margin: 8px 0 16px; border-radius: 8px; border: 1px solid rgba(232, 236, 255, .16); background: var(--sea); color: #fff; padding: 0 12px; }
+#tokenCard .pair-input { font: inherit; font-size: 14px; width: 100%; height: 40px; margin: 8px 0 16px; border-radius: 8px; border: 1px solid rgba(232, 236, 255, .16); background: var(--sea); color: #fff; padding: 0 12px; }
 #tokenCard .pair-input:disabled { opacity: .6; }
 #tokenCard .pair-code { font-size: 48px; font-weight: 800; letter-spacing: .18em; text-align: center; padding: 16px; border: 1px solid rgba(232, 236, 255, .16); border-radius: 8px; }
 #tokenCard .pair-meta { text-align: center; color: var(--ink-2); }
 #tokenCard .pair-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }
-#tokenCard .pair-primary { width: 100%; height: 44px; border-radius: 8px; border: 0; font-weight: 700; background: var(--ember); color: #1c130a; margin-top: 16px; cursor: pointer; }
-#tokenCard .pair-ghost { height: 44px; border-radius: 8px; border: 0; font-weight: 700; background: transparent; color: var(--text); border: 1px solid rgba(232, 236, 255, .2); cursor: pointer; }
+#tokenCard .pair-primary { font: inherit; font-size: 14px; width: 100%; height: 44px; border-radius: 8px; border: 0; font-weight: 700; background: var(--ember); color: #1c130a; margin-top: 16px; cursor: pointer; }
+#tokenCard .pair-ghost { font: inherit; font-size: 14px; height: 44px; border-radius: 8px; border: 0; font-weight: 700; background: transparent; color: var(--text); border: 1px solid rgba(232, 236, 255, .2); cursor: pointer; }
 </style>
 <!--
   Settings WorkPulse — tema Banua Wuhu, diterapkan dari prototipe
@@ -142,6 +150,16 @@
               </table>
             </div>
           </div>
+          <div class="panel panel-settings">
+            <h2>Zona waktu server</h2>
+            <p class="sub" id="tzActive">Zona aktif: —</p>
+            <p class="sub" id="tzClock"></p>
+            <div class="form">
+              <select id="tzSelect" aria-label="Zona waktu"></select>
+              <button class="btn btn-ember" type="button" id="tzSave">Simpan</button>
+            </div>
+            <div class="settings-msg" id="tzMsg" role="status"></div>
+          </div>
         </div>
         <div class="stack">
           <!-- Token enrollment PC — PINDAH dari Dashboard ke sini
@@ -183,7 +201,7 @@
                Terukur ulang 28 Des 2026 ~04:2x WIB. -->
           <div class="panel panel-settings panel-settings--scroll">
             <h2>Akun admin</h2>
-            <p class="sub">Akun yang bisa membuka dashboard ini</p>
+            <p class="sub">Akun yang bisa membuka dashboard ini. Admin bebas menambah dan menghapus akun admin lain, dan admin utama memilih akun mana yang jadi admin utama.</p>
             <div id="legacyHint" class="settings-hint" hidden>Login masih memakai kata sandi lama. Ganti kata sandi untuk memakai akun ber-hash aman.</div>
             <div class="panel-scroll">
               <table>
@@ -191,11 +209,12 @@
                 <tbody id="accountsBody"><tr><td colspan="2"><div class="skeleton">Memuat…</div></td></tr></tbody>
               </table>
             </div>
+            <div class="akun-last-note" id="akunLastNote" hidden><b>Admin terakhir tidak bisa dihapus</b> agar tidak kehilangan akses ke dashboard. Tambah akun admin lain dulu bila ingin menghapus akun ini.</div>
             <div class="settings-editor" id="passwordEditor" hidden></div>
             <form class="form" id="accountAddForm" autocomplete="off">
-              <input id="accountName" aria-label="Nama pengguna baru" placeholder="Nama pengguna baru">
-              <input id="accountPass" type="password" aria-label="Kata sandi" placeholder="Kata sandi">
-              <button class="btn btn-ember" type="submit">Buat akun</button>
+              <input id="accountName" aria-label="Nama pengguna admin baru" placeholder="Nama pengguna admin baru">
+              <input id="accountPass" type="password" aria-label="Kata sandi admin baru" placeholder="Kata sandi admin baru">
+              <button class="btn btn-ember" type="submit">Tambah akun admin</button>
             </form>
             <div class="settings-msg" id="accountAddMsg" role="status"></div>
             <h2 class="settings-subhead">Data</h2>
@@ -231,9 +250,10 @@
 </nav>
 <div class="backdrop" id="backdrop"></div>
 <script src="/csrf.js"></script>
-<script src="/settings.js"></script>
+<script src="/settings.js?v=20261230-akun-utama"></script>
 <script src="/akun.js"></script>
 <script src="/panels.js?v=20261230-navmini"></script>
+<script src="/kartu-baru.js?v=20261230-jampc"></script>
 <script src="/perbaikan-inspect.js"></script>
 </body>
 </html>
