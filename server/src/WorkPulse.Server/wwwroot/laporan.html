@@ -37,9 +37,17 @@
 /* Daftar harian (prototipe catatan-harian, disetujui Hoshino 2026-12-30):
    tambahan di bawah Pilihan tampilan dan unduhan, state final tidak diubah. */
 .daily-panel .ch-scroll{overflow:auto;max-height:420px}
-.daily-panel .ch-scroll table{min-width:860px;width:100%;border-collapse:collapse}
+.daily-panel .ch-scroll table{min-width:1040px;width:100%;border-collapse:collapse;table-layout:fixed}
 .daily-panel .ch-scroll th{position:sticky;top:0;background:#161d42;z-index:2;text-align:left}
+.daily-panel .ch-scroll th,.daily-panel .ch-scroll td{padding:12px 14px}
 .daily-panel .ch-scroll td{font-variant-numeric:tabular-nums}
+.daily-panel .ch-scroll th:nth-child(1),.daily-panel .ch-scroll td:nth-child(1){width:52px}
+.daily-panel .ch-scroll th:nth-child(2),.daily-panel .ch-scroll td:nth-child(2){width:150px}
+.daily-panel .ch-scroll th:nth-child(3),.daily-panel .ch-scroll td:nth-child(3){width:130px}
+.daily-panel .ch-scroll th:nth-child(4),.daily-panel .ch-scroll td:nth-child(4){width:204px}
+.daily-panel .ch-scroll th:nth-child(5),.daily-panel .ch-scroll td:nth-child(5){width:158px}
+.daily-panel .ch-scroll th:nth-child(7),.daily-panel .ch-scroll td:nth-child(7){width:196px}
+.daily-panel .idle-col{padding-left:24px!important;white-space:nowrap}
 .daily-panel .ch-scroll tr.sel td{background:rgba(91,127,255,.12)}
 .ch-check{appearance:none;-webkit-appearance:none;width:24px;height:24px;min-width:24px;min-height:24px;max-width:24px;max-height:24px;aspect-ratio:1;box-sizing:border-box;padding:0;flex:none;margin:0;display:inline-grid;place-content:center;vertical-align:middle;border:2px solid rgba(232,236,255,.45);border-radius:6px!important;background:rgba(11,16,38,.55);cursor:pointer;transition:background .15s,border-color .15s}
 .ch-check::before{content:"";width:14px;height:14px;background:#fff;clip-path:polygon(14% 44%,0 65%,50% 100%,100% 16%,80% 0%,43% 62%);transform:scale(0);transition:transform .12s ease-out}
@@ -49,9 +57,9 @@
 .ch-check:checked::before{transform:scale(1)}
 .ch-check:indeterminate{background:var(--ember);border-color:var(--ember)}
 .ch-check:indeterminate::before{width:12px;height:3px;border-radius:999px;clip-path:none;transform:scale(1)}
-.daily-panel .prod{width:168px;min-width:168px;max-width:168px}
-.daily-panel .prod-pct{display:block;width:168px;text-align:right;font-weight:600;color:var(--ink);line-height:1.2}
-.daily-panel .prod-bar{display:block;width:168px;height:6px;margin-top:7px;border-radius:999px;background:rgba(232,236,255,.14);overflow:hidden}
+.daily-panel .prod{width:204px;min-width:204px;max-width:204px;padding-right:30px!important}
+.daily-panel .prod-pct{display:block;width:100%;text-align:right;font-weight:600;color:var(--ink);line-height:1.2}
+.daily-panel .prod-bar{display:block;width:100%;height:6px;margin-top:7px;border-radius:999px;background:rgba(232,236,255,.14);overflow:hidden}
 .daily-panel .prod-bar i{display:block;height:100%;border-radius:999px;background:#7ea2ff}
 .daily-panel .prod-empty{text-align:right;color:var(--ink-3)}
 .daily-panel .ch-day{display:block;font-size:12px;color:var(--ink-3)}
@@ -65,9 +73,10 @@
 .ch-actions .btn[disabled]{opacity:.4;cursor:not-allowed}
 .ch-note{font-size:12px;color:var(--ink-3);margin:10px 0 0}
 @media(max-width:900px){
-.daily-panel .prod-pct,.daily-panel .prod-bar{width:108px}
-.daily-panel .ch-scroll table{min-width:780px}
-.daily-panel .prod{width:108px;min-width:108px;max-width:108px}
+.daily-panel .ch-scroll table{min-width:900px}
+.daily-panel .ch-scroll th:nth-child(4),.daily-panel .ch-scroll td:nth-child(4){width:150px}
+.daily-panel .prod{width:150px;min-width:150px;max-width:150px;padding-right:24px!important}
+.daily-panel .idle-col{padding-left:20px!important}
 .ch-bar{position:sticky;bottom:96px;background:rgba(22,29,66,.96);border:1px solid var(--hairline);border-radius:20px;padding:14px;z-index:5}
 .ch-actions{width:100%}.ch-actions .btn{flex:1;min-height:48px}}
 @media print{
@@ -162,7 +171,7 @@ body.print-daily .daily-panel tbody tr:not(.sel){display:none!important}}
         <p class="sub">Pilih hari yang mau diunduh atau dicetak.</p>
         <div class="ch-scroll">
           <table>
-            <thead><tr><th><input class="ch-check" type="checkbox" id="chAll" aria-label="Pilih semua hari yang tampil"></th><th>Tanggal</th><th>Waktu aktif</th><th>Produktivitas</th><th>Waktu tidak aktif</th><th>Aplikasi paling sering dipakai</th><th>Status</th></tr></thead>
+            <thead><tr><th><input class="ch-check" type="checkbox" id="chAll" aria-label="Pilih semua hari yang tampil"></th><th>Tanggal</th><th>Waktu aktif</th><th>Produktivitas</th><th class="idle-col">Waktu tidak aktif</th><th>Aplikasi paling sering dipakai</th><th>Status</th></tr></thead>
             <tbody id="chBody"><tr><td colspan="7"><div class="skeleton">Memuat…</div></td></tr></tbody>
           </table>
           <p class="ch-note" id="chEmpty" hidden>Tidak ada hari yang sesuai. Ubah periode atau kata pencarian.</p>
@@ -185,7 +194,7 @@ body.print-daily .daily-panel tbody tr:not(.sel){display:none!important}}
 <div class="backdrop" id="backdrop"></div>
 <script src="/csrf.js"></script>
 <script src="/category.js"></script>
-<script src="/laporan.js?v=20261230-banyak-tidak-aktif"></script>
+<script src="/laporan.js?v=20261230-daftar-harian-clip"></script>
 <script src="/panels.js?v=20261230-navmini"></script>
 <script src="/perbaikan-inspect.js"></script>
 <script>

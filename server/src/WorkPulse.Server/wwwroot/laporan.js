@@ -549,15 +549,89 @@ function dailyStatus(isToday, hasData, activeSec, idleSec) {
     return { label: "Banyak tidak aktif", cls: " idle" };
   return isToday ? { label: "Hari ini", cls: "" } : { label: "Aktif", cls: "" };
 }
+/* Interval timeline dipilih backend berdasarkan waktu MULAI pada tanggal
+   yang diminta, sedangkan durasinya bisa melewati tengah malam. Karena itu
+   agregat harian tidak boleh menjumlahkan dur mentah: setiap interval
+   dipotong tepat pada batas hari WIB, termasuk potongan interval yang
+   mulai pada hari sebelumnya (diambil dari data rentang + rentang
+   pembanding yang sudah dimuat). Tumpang tindih pada PC yang sama juga
+   dibuang, sehingga total tercatat per PC per hari tidak melewati 24 jam.
+   Bila beberapa PC ditampilkan, totalnya adalah gabungan PC tersebut. */
+function dailyCandidates(ids) {
+  const seen = new Set();
+  const out = [];
+  for (const id of ids) {
+    for (const source of [state.rangeData, state.prevRangeData]) {
+      const perDate = (source && source[id]) || {};
+      for (const list of Object.values(perDate)) {
+        for (const r of list || []) {
+          const key = [id, r.start || "", r.end || "", r.state, r.app || "", r.title || ""].join("\u0000");
+          if (seen.has(key)) continue;
+          seen.add(key);
+          const start = new Date(r.start).getTime();
+          let end = new Date(r.end).getTime();
+          if (!Number.isFinite(start)) continue;
+          if (!Number.isFinite(end) || end <= start) {
+            const dur = Number(r.dur);
+            if (!Number.isFinite(dur) || dur <= 0) continue;
+            end = start + dur * 1000;
+          }
+          out.push({ ...r, client_id: id, _start: start, _end: end });
+        }
+      }
+    }
+  }
+  return out;
+}
+function dailyClippedRows(candidates, date) {
+  const dayStart = dateOf(date).getTime();
+  const dayEnd = Math.min(dayStart + 86400000, Date.now());
+  if (!(dayEnd > dayStart)) return [];
+  const clipped = [];
+  for (const r of candidates) {
+    const a = Math.max(r._start, dayStart);
+    const b = Math.min(r._end, dayEnd);
+    if (!(b > a)) continue;
+    clipped.push({ ...r,
+      start: new Date(a).toISOString(), end: new Date(b).toISOString(),
+      dur: Math.round((b - a) / 1000), _a: a, _b: b });
+  }
+  /* Satu PC hanya punya satu keadaan pada satu waktu. Potongan yang sudah
+     tercakup interval sebelumnya tidak dihitung lagi; ini juga membuang
+     duplikat dan tumpang tindih aktif/tidak aktif. */
+  clipped.sort((x, y) => x.client_id.localeCompare(y.client_id) || x._a - y._a || y._b - x._b);
+  const kept = [];
+  const coveredByClient = new Map();
+  for (const r of clipped) {
+    let parts = [[r._a, r._b]];
+    for (const [ca, cb] of coveredByClient.get(r.client_id) || []) {
+      const next = [];
+      for (const [a, b] of parts) {
+        if (cb <= a || ca >= b) { next.push([a, b]); continue; }
+        if (ca > a) next.push([a, Math.min(ca, b)]);
+        if (cb < b) next.push([Math.max(cb, a), b]);
+      }
+      parts = next;
+      if (!parts.length) break;
+    }
+    const covered = coveredByClient.get(r.client_id) || [];
+    for (const [a, b] of parts) {
+      if (b - a < 500) continue;
+      kept.push({ ...r, start: new Date(a).toISOString(),
+        end: new Date(b).toISOString(), dur: Math.round((b - a) / 1000) });
+      covered.push([a, b]);
+    }
+    coveredByClient.set(r.client_id, covered);
+  }
+  for (const r of kept) { delete r._a; delete r._b; delete r._start; delete r._end; }
+  return kept;
+}
 function renderDaily(days, pcsShown, perDay) {
   if (!els.chBody) return;
   const ids = pcsShown.map((c) => c.client_id);
+  const candidates = dailyCandidates(ids);
   const allRows = days.slice().reverse().map((date) => {
-    const rows = [];
-    for (const id of ids) {
-      const list = (state.rangeData[id] && state.rangeData[id][date]) || [];
-      for (const r of list) rows.push(r);
-    }
+    const rows = dailyClippedRows(candidates, date);
     let activeSec = 0, idleSec = 0;
     for (const r of rows) {
       if (Number(r.state) === 2) activeSec += (r.dur || 0);
@@ -591,7 +665,7 @@ function renderDaily(days, pcsShown, perDay) {
       "<td><b>" + esc(r.label) + '</b><span class="ch-day">' + esc(r.weekday) + "</span></td>" +
       "<td>" + (r.hasData ? fmtDur(r.activeSec) : "—") + "</td>" +
       '<td class="prod">' + prod + "</td>" +
-      "<td>" + (r.hasData ? fmtDur(r.idleSec) : "—") + "</td>" +
+      '<td class="idle-col">' + (r.hasData ? fmtDur(r.idleSec) : "—") + "</td>" +
       "<td>" + esc(r.topApp) + "</td>" +
       '<td><span class="st-badge' + r.statusCls + '"><i></i>' + esc(r.status) + "</span></td></tr>";
   }).join("");
