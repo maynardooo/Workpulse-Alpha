@@ -2,9 +2,9 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using WorkPulse.Server.Auth;
+using WorkPulse.Server.Endpoints;
 using WorkPulse.Server.Models;
 using WorkPulse.Server.Storage;
-using WorkPulse.Server.Endpoints;
 using Xunit;
 
 namespace WorkPulse.Server.Tests;

@@ -201,41 +201,41 @@ public sealed class PairingEndpoints
         switch (hasil.Hasil)
         {
             case PairingStore.StatusVerifikasi.Berhasil:
-            {
-                var clientId = hasil.ClientId!.Value;
-                string token;
-                try
                 {
-                    // Kredensial panjang diterbitkan SEKALI di respons ini —
-                    // agent harus menyimpannya sekarang (token.dat).
-                    token = _tokenStore.Register(clientId.ToString("D"));
-                }
-                catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
-                {
-                    _logger.LogError(ex, "Pairing '{NamaPc}' berhasil diverifikasi tapi token tidak bisa diterbitkan", pcName);
-                    return Results.Json(
-                        new { error = "Pairing berhasil tapi token tidak bisa diterbitkan: file token server tidak bisa ditulis.", code = "WP-PAIR-001" },
-                        statusCode: 500);
-                }
+                    var clientId = hasil.ClientId!.Value;
+                    string token;
+                    try
+                    {
+                        // Kredensial panjang diterbitkan SEKALI di respons ini —
+                        // agent harus menyimpannya sekarang (token.dat).
+                        token = _tokenStore.Register(clientId.ToString("D"));
+                    }
+                    catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+                    {
+                        _logger.LogError(ex, "Pairing '{NamaPc}' berhasil diverifikasi tapi token tidak bisa diterbitkan", pcName);
+                        return Results.Json(
+                            new { error = "Pairing berhasil tapi token tidak bisa diterbitkan: file token server tidak bisa ditulis.", code = "WP-PAIR-001" },
+                            statusCode: 500);
+                    }
 
-                try
-                {
-                    _names.Register(pcName, clientId);
-                }
-                catch (IOException ex)
-                {
-                    // Nama tidak tercatat tapi enrollment sudah berhasil —
-                    // token tetap dikembalikan; nama bisa didaftarkan ulang
-                    // lewat pairing berikutnya (tidak memblokir agent).
-                    _logger.LogWarning(ex, "Nama PC '{NamaPc}' tidak tercatat setelah pairing berhasil", pcName);
-                }
+                    try
+                    {
+                        _names.Register(pcName, clientId);
+                    }
+                    catch (IOException ex)
+                    {
+                        // Nama tidak tercatat tapi enrollment sudah berhasil —
+                        // token tetap dikembalikan; nama bisa didaftarkan ulang
+                        // lewat pairing berikutnya (tidak memblokir agent).
+                        _logger.LogWarning(ex, "Nama PC '{NamaPc}' tidak tercatat setelah pairing berhasil", pcName);
+                    }
 
-                _sqlite.AddAuditEntry("pairing", $"PC {pcName} berhasil pairing (client {clientId:D})");
-                _logger.LogInformation("Pairing PC '{NamaPc}' berhasil (WP-PAIR-001)", pcName);
-                // Verify berhasil — hapus hitungan gagal IP ini (seperti login).
-                _limiter.ResetFailures(ip);
-                return Results.Ok(new { client_id = clientId.ToString("D"), token });
-            }
+                    _sqlite.AddAuditEntry("pairing", $"PC {pcName} berhasil pairing (client {clientId:D})");
+                    _logger.LogInformation("Pairing PC '{NamaPc}' berhasil (WP-PAIR-001)", pcName);
+                    // Verify berhasil — hapus hitungan gagal IP ini (seperti login).
+                    _limiter.ResetFailures(ip);
+                    return Results.Ok(new { client_id = clientId.ToString("D"), token });
+                }
             case PairingStore.StatusVerifikasi.KodeSalah:
                 // Satu-satunya hasil yang dihitung ke batas per IP (M-1):
                 // menebak kode pada sesi aktif. TidakDitemukan/Kadaluwarsa
