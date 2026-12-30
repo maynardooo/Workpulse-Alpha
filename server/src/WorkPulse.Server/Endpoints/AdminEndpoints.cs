@@ -29,8 +29,9 @@ namespace WorkPulse.Server.Endpoints;
 ///   409; penanda Admin utama ikut pindah bersama nama; sesi akun yang
 ///   di-rename dicabut (rename diri → requires_relogin=true).
 /// - POST /admin/accounts/reset-password {username, new_password} — reset
-///   kata sandi akun LAIN oleh admin (Settings); akun sendiri wajib lewat
-///   change-password (butuh kata sandi lama).
+///   kata sandi akun LAIN, HANYA oleh Admin utama (keputusan Toshi
+///   2026-12-30; sesi legacy / admin biasa → 403); akun sendiri wajib
+///   lewat change-password (butuh kata sandi lama).
 /// - GET /admin/tokens — daftar client_id terdaftar.
 /// - POST /admin/tokens/issue {client_id?} — terbitkan token untuk
 ///   client BARU (Fase 3.2); client_id kosong → GUID baru; duplikat → 409.
@@ -425,10 +426,13 @@ public sealed class AdminEndpoints
     }
 
     /// <summary>
-    /// Reset kata sandi akun LAIN oleh admin (Settings) — tanpa kata sandi
-    /// lama, karena admin sudah terautentikasi lewat sesi. Akun sendiri
-    /// TIDAK bisa direset lewat sini (pakai change-password yang butuh kata
-    /// sandi lama). Sesi akun target dicabut; dicatat di Catatan perubahan.
+    /// Reset kata sandi akun LAIN oleh Admin utama (Settings) — tanpa kata
+    /// sandi lama, karena admin sudah terautentikasi lewat sesi. HANYA
+    /// Admin utama yang boleh memanggil (keputusan Toshi 2026-12-30):
+    /// sesi legacy (tanpa username) dan admin biasa → 403 WP-AUTH-011.
+    /// Akun sendiri TIDAK bisa direset lewat sini (pakai change-password
+    /// yang butuh kata sandi lama). Sesi akun target dicabut; dicatat di
+    /// Catatan perubahan.
     /// </summary>
     public async Task<IResult> ResetPasswordAsync(HttpRequest request, CancellationToken cancellationToken)
     {
@@ -464,6 +468,25 @@ public sealed class AdminEndpoints
             && string.Equals(sessionUsername, normalized, StringComparison.Ordinal))
         {
             return BadAccount("Ganti kata sandi akun sendiri lewat 'Ganti kata sandi' (butuh kata sandi saat ini).");
+        }
+
+        // Hanya Admin utama yang boleh mereset kata sandi akun lain
+        // (keputusan Toshi 2026-12-30): sesi legacy (tanpa username) dan
+        // admin biasa → 403. Pemeriksaan diri di atas tetap didahulukan
+        // supaya pesan pengarah ke change-password tidak berubah.
+        if (string.IsNullOrEmpty(sessionUsername))
+        {
+            return Results.Json(
+                new { error = "Sesi legacy tidak bisa mereset kata sandi akun lain.", code = "WP-AUTH-011" },
+                statusCode: 403);
+        }
+
+        var caller = _accounts.GetAccount(sessionUsername);
+        if (caller is null || !caller.IsMainAdmin)
+        {
+            return Results.Json(
+                new { error = "Hanya Admin utama yang bisa mereset kata sandi akun lain.", code = "WP-AUTH-011" },
+                statusCode: 403);
         }
 
         try

@@ -298,6 +298,162 @@ public class AdminAccountTests : IClassFixture<TestFixture>
         }
     }
 
+    // ================= Reset kata sandi hanya Admin utama =================
+
+    private static async Task<(TestFixture Fixture, string Main, string Other)> NewResetFixtureAsync()
+    {
+        var fixture = new TestFixture();
+        await fixture.InitializeAsync();
+        var now = DateTimeOffset.UtcNow;
+        fixture.SqliteStorage.UpsertAdminAccount(new AdminAccount(
+            "kepala1", PasswordHasher.Hash("KataSandiKepala123"), now, now, IsMainAdmin: true));
+        fixture.SqliteStorage.UpsertAdminAccount(new AdminAccount(
+            "operator1", PasswordHasher.Hash("KataSandiOperator123"), now, now));
+        fixture.SqliteStorage.UpsertAdminAccount(new AdminAccount(
+            "operator2", PasswordHasher.Hash("KataSandiOperator123"), now, now));
+        return (fixture, "kepala1", "operator1");
+    }
+
+    [Fact]
+    public async Task ResetPassword_ByMainAdmin_Succeeds()
+    {
+        var (fixture, main, other) = await NewResetFixtureAsync();
+        try
+        {
+            var (cookie, csrf) = await Phase2TestHelpers.LoginAsync(
+                fixture.AnonymousHttpClient, "KataSandiKepala123", main);
+            using var asMain = Phase2TestHelpers.AuthedClient(
+                fixture.AnonymousHttpClient.BaseAddress, cookie, csrf);
+            var reset = await asMain.PostAsJsonAsync("/admin/accounts/reset-password",
+                new { username = other, new_password = "KataSandiBaru123" });
+            Assert.Equal(HttpStatusCode.OK, reset.StatusCode);
+
+            // Kata sandi lama ditolak, baru diterima.
+            using var badClient = new HttpClient { BaseAddress = fixture.AnonymousHttpClient.BaseAddress };
+            Assert.Equal(HttpStatusCode.Unauthorized,
+                (await badClient.PostAsJsonAsync("/login", new { username = other, password = "KataSandiOperator123" })).StatusCode);
+            var (cookie2, _) = await Phase2TestHelpers.LoginAsync(
+                fixture.AnonymousHttpClient, "KataSandiBaru123", other);
+            using var asUser = Phase2TestHelpers.AuthedClient(
+                fixture.AnonymousHttpClient.BaseAddress, cookie2, csrfToken: null);
+            Assert.Equal(HttpStatusCode.OK, (await asUser.GetAsync("/clients")).StatusCode);
+        }
+        finally
+        {
+            await fixture.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task ResetPassword_ByRegularAdmin_Returns403_AndPasswordUnchanged()
+    {
+        var (fixture, _, _) = await NewResetFixtureAsync();
+        try
+        {
+            var (cookie, csrf) = await Phase2TestHelpers.LoginAsync(
+                fixture.AnonymousHttpClient, "KataSandiOperator123", "operator1");
+            using var asRegular = Phase2TestHelpers.AuthedClient(
+                fixture.AnonymousHttpClient.BaseAddress, cookie, csrf);
+            var reset = await asRegular.PostAsJsonAsync("/admin/accounts/reset-password",
+                new { username = "operator2", new_password = "KataSandiBaru123" });
+            Assert.Equal(HttpStatusCode.Forbidden, reset.StatusCode);
+            Assert.Contains("WP-AUTH-011", await reset.Content.ReadAsStringAsync());
+
+            // Kata sandi target tidak berubah.
+            var (cookie2, _) = await Phase2TestHelpers.LoginAsync(
+                fixture.AnonymousHttpClient, "KataSandiOperator123", "operator2");
+            using var asTarget = Phase2TestHelpers.AuthedClient(
+                fixture.AnonymousHttpClient.BaseAddress, cookie2, csrfToken: null);
+            Assert.Equal(HttpStatusCode.OK, (await asTarget.GetAsync("/clients")).StatusCode);
+        }
+        finally
+        {
+            await fixture.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task ResetPassword_MainAdminTarget_ByRegularAdmin_Returns403()
+    {
+        var (fixture, main, _) = await NewResetFixtureAsync();
+        try
+        {
+            var (cookie, csrf) = await Phase2TestHelpers.LoginAsync(
+                fixture.AnonymousHttpClient, "KataSandiOperator123", "operator1");
+            using var asRegular = Phase2TestHelpers.AuthedClient(
+                fixture.AnonymousHttpClient.BaseAddress, cookie, csrf);
+            var reset = await asRegular.PostAsJsonAsync("/admin/accounts/reset-password",
+                new { username = main, new_password = "KataSandiBaru123" });
+            Assert.Equal(HttpStatusCode.Forbidden, reset.StatusCode);
+            Assert.Contains("WP-AUTH-011", await reset.Content.ReadAsStringAsync());
+
+            // Kata sandi Admin utama tidak berubah.
+            var (cookie2, _) = await Phase2TestHelpers.LoginAsync(
+                fixture.AnonymousHttpClient, "KataSandiKepala123", main);
+            using var asMain = Phase2TestHelpers.AuthedClient(
+                fixture.AnonymousHttpClient.BaseAddress, cookie2, csrfToken: null);
+            Assert.Equal(HttpStatusCode.OK, (await asMain.GetAsync("/clients")).StatusCode);
+        }
+        finally
+        {
+            await fixture.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task ResetPassword_ByLegacySession_Returns403()
+    {
+        var (fixture, _, _) = await NewResetFixtureAsync();
+        try
+        {
+            var (cookie, csrf) = await Phase2TestHelpers.LoginAsync(
+                fixture.AnonymousHttpClient, fixture.TestAdminPassword);
+            using var legacy = Phase2TestHelpers.AuthedClient(
+                fixture.AnonymousHttpClient.BaseAddress, cookie, csrf);
+            var reset = await legacy.PostAsJsonAsync("/admin/accounts/reset-password",
+                new { username = "operator1", new_password = "KataSandiBaru123" });
+            Assert.Equal(HttpStatusCode.Forbidden, reset.StatusCode);
+            Assert.Contains("WP-AUTH-011", await reset.Content.ReadAsStringAsync());
+        }
+        finally
+        {
+            await fixture.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task ChangePassword_Self_StillWorks_ForRegularAdmin()
+    {
+        // Penjaga: pembatasan reset tidak mengubah change-password —
+        // admin biasa tetap bisa ganti kata sandi sendiri dengan
+        // verifikasi kata sandi saat ini.
+        var username = UniqueUsername("ganti-sendiri");
+        const string oldPassword = "KataSandiLama123";
+        const string newPassword = "KataSandiBaru123";
+
+        var (cookie, csrf) = await Phase2TestHelpers.LoginAsync(
+            _fixture.AnonymousHttpClient, _fixture.TestAdminPassword);
+        using var admin = Phase2TestHelpers.AuthedClient(
+            _fixture.AnonymousHttpClient.BaseAddress, cookie, csrf);
+        var created = await admin.PostAsJsonAsync("/admin/accounts",
+            new { username, password = oldPassword });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+
+        var (cookie2, csrf2) = await Phase2TestHelpers.LoginAsync(
+            _fixture.AnonymousHttpClient, oldPassword, username);
+        using var asUser = Phase2TestHelpers.AuthedClient(
+            _fixture.AnonymousHttpClient.BaseAddress, cookie2, csrf2);
+        var changed = await asUser.PostAsJsonAsync("/admin/account/change-password",
+            new { current_password = oldPassword, new_password = newPassword });
+        Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+
+        var (cookie3, _) = await Phase2TestHelpers.LoginAsync(
+            _fixture.AnonymousHttpClient, newPassword, username);
+        using var asUserNew = Phase2TestHelpers.AuthedClient(
+            _fixture.AnonymousHttpClient.BaseAddress, cookie3, csrfToken: null);
+        Assert.Equal(HttpStatusCode.OK, (await asUserNew.GetAsync("/clients")).StatusCode);
+    }
+
     [Fact]
     public async Task CreateAccount_ShortPassword_Returns400()
     {

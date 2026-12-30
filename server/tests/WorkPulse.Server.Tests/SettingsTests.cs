@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using WorkPulse.Server.Auth;
 using WorkPulse.Server.Models;
 using WorkPulse.Server.Storage;
 using WorkPulse.Server.Endpoints;
@@ -180,29 +181,47 @@ public class SettingsTests : IClassFixture<TestFixture>
         var username = UniqueUsername("reset");
         const string oldPassword = "KataSandiLama123";
         const string newPassword = "KataSandiBaru123";
-        using var admin = await AdminClientAsync();
+        // Fixture INLINE: reset hanya boleh oleh Admin utama — sesi legacy
+        // tidak bisa lagi (keputusan Toshi 2026-12-30).
+        var fixture = new TestFixture();
+        await fixture.InitializeAsync();
+        try
+        {
+            const string mainPassword = "KataSandiKepala123";
+            var now = DateTimeOffset.UtcNow;
+            fixture.SqliteStorage.UpsertAdminAccount(new AdminAccount(
+                "kepala1", PasswordHasher.Hash(mainPassword), now, now, IsMainAdmin: true));
+            var (cookie, csrf) = await Phase2TestHelpers.LoginAsync(
+                fixture.AnonymousHttpClient, mainPassword, "kepala1");
+            using var admin = Phase2TestHelpers.AuthedClient(
+                fixture.AnonymousHttpClient.BaseAddress, cookie, csrf);
 
-        var created = await admin.PostAsJsonAsync("/admin/accounts",
-            new { username, password = oldPassword });
-        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+            var created = await admin.PostAsJsonAsync("/admin/accounts",
+                new { username, password = oldPassword });
+            Assert.Equal(HttpStatusCode.Created, created.StatusCode);
 
-        var reset = await admin.PostAsJsonAsync("/admin/accounts/reset-password",
-            new { username, new_password = newPassword });
-        Assert.Equal(HttpStatusCode.OK, reset.StatusCode);
+            var reset = await admin.PostAsJsonAsync("/admin/accounts/reset-password",
+                new { username, new_password = newPassword });
+            Assert.Equal(HttpStatusCode.OK, reset.StatusCode);
 
-        // Kata sandi lama ditolak, kata sandi baru diterima.
-        using var badClient = new HttpClient { BaseAddress = _fixture.AnonymousHttpClient.BaseAddress };
-        Assert.Equal(HttpStatusCode.Unauthorized,
-            (await badClient.PostAsJsonAsync("/login", new { username, password = oldPassword })).StatusCode);
+            // Kata sandi lama ditolak, kata sandi baru diterima.
+            using var badClient = new HttpClient { BaseAddress = fixture.AnonymousHttpClient.BaseAddress };
+            Assert.Equal(HttpStatusCode.Unauthorized,
+                (await badClient.PostAsJsonAsync("/login", new { username, password = oldPassword })).StatusCode);
 
-        var (cookie2, _) = await Phase2TestHelpers.LoginAsync(
-            _fixture.AnonymousHttpClient, newPassword, username);
-        using var asUser = Phase2TestHelpers.AuthedClient(
-            _fixture.AnonymousHttpClient.BaseAddress, cookie2, csrfToken: null);
-        Assert.Equal(HttpStatusCode.OK, (await asUser.GetAsync("/clients")).StatusCode);
+            var (cookie2, _) = await Phase2TestHelpers.LoginAsync(
+                fixture.AnonymousHttpClient, newPassword, username);
+            using var asUser = Phase2TestHelpers.AuthedClient(
+                fixture.AnonymousHttpClient.BaseAddress, cookie2, csrfToken: null);
+            Assert.Equal(HttpStatusCode.OK, (await asUser.GetAsync("/clients")).StatusCode);
 
-        var entries = await AuditEntriesAsync(admin);
-        Assert.Contains(entries, e => e.Action == $"mereset kata sandi akun {username}");
+            var entries = await AuditEntriesAsync(admin);
+            Assert.Contains(entries, e => e.Action == $"mereset kata sandi akun {username}");
+        }
+        finally
+        {
+            await fixture.DisposeAsync();
+        }
     }
 
     [Fact]
