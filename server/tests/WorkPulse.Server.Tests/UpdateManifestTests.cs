@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using WorkPulse.Server.Services;
 using Xunit;
 
 namespace WorkPulse.Server.Tests;
@@ -40,6 +41,24 @@ public class UpdateManifestTests : IClassFixture<TestFixture>
             + "\"size_bytes\":48},"
             + "\"service\":{\"version\":\"" + version + "\",\"requires_msi\":true},"
             + "\"min_service_version\":\"1.0.39\"}";
+    }
+
+    // Manifest minimal untuk tes aturan min_service_version (WP-UPD-005):
+    // agent.version boleh dihilangkan (bila tidak ada, versi Agent yang
+    // ditawarkan = versi manifest), begitu pula min_service_version.
+    private static string ManifestJsonWithMin(string version, string? agentVersion, string? minServiceVersion)
+    {
+        var agentVersionPart = agentVersion is null
+            ? string.Empty
+            : ",\"version\":\"" + agentVersion + "\"";
+        var minPart = minServiceVersion is null
+            ? string.Empty
+            : ",\"min_service_version\":\"" + minServiceVersion + "\"";
+        return "{\"version\":\"" + version + "\","
+            + "\"agent\":{\"url\":\"/client/updates/package/" + version + "\","
+            + "\"sha256\":\"" + TestSha256 + "\""
+            + agentVersionPart + "}"
+            + minPart + "}";
     }
 
     private static void WriteManifest(TestFixture fixture, string json)
@@ -331,5 +350,85 @@ public class UpdateManifestTests : IClassFixture<TestFixture>
             _fixture.AnonymousHttpClient.BaseAddress, cookie, csrfToken: null);
         var resp = await admin.PostAsync("/admin/updates/reload", null);
         Assert.Equal(HttpStatusCode.Forbidden, resp.StatusCode);
+    }
+
+    // Aturan WP-UPD-005 (blocker 6, rilis v1.0.0): min_service_version
+    // tidak boleh di atas versi Agent yang ditawarkan — bila tidak, client
+    // Service 1.0.0 menolak update selamanya (ServiceVersion < minService).
+    // Versi Agent yang ditawarkan = agent.version bila ada, bila tidak
+    // versi manifest. Validasi ini jalan di Parse, sehingga Muat ulang
+    // manifest (POST /admin/updates/reload) menolaknya dengan 500 WP-UPD-007.
+
+    [Fact]
+    public void Parse_MinServiceVersionAboveAgentVersion_Throws()
+    {
+        // Kasus persis WP-UPD-005: Agent 1.0.0 ditawarkan dengan
+        // min_service_version 1.0.39 (manifest pra-rilis).
+        var ex = Assert.Throws<InvalidDataException>(() =>
+            UpdateManifestStore.Parse(ManifestJsonWithMin("1.0.0", "1.0.0", "1.0.39")));
+        Assert.Contains("min_service_version", ex.Message);
+    }
+
+    [Fact]
+    public void Parse_MinServiceVersionEqualAgentVersion_Ok()
+    {
+        // Manifest rilis 1.0.0 yang sudah di-reset: min == Agent.
+        var manifest = UpdateManifestStore.Parse(ManifestJsonWithMin("1.0.0", "1.0.0", "1.0.0"));
+        Assert.Equal("1.0.0", manifest.MinServiceVersion);
+        Assert.Equal("1.0.0", manifest.Agent.Version);
+    }
+
+    [Fact]
+    public void Parse_MinServiceVersionBelowAgentVersion_Ok()
+    {
+        var manifest = UpdateManifestStore.Parse(ManifestJsonWithMin("1.0.40", "1.0.40", "1.0.39"));
+        Assert.Equal("1.0.39", manifest.MinServiceVersion);
+    }
+
+    [Fact]
+    public void Parse_MinServiceVersionAboveAgentVersion_WhenAgentVersionDiffers_Throws()
+    {
+        // min_service_version == versi manifest TAPI di atas agent.version:
+        // yang dibandingkan adalah versi Agent yang ditawarkan, bukan
+        // versi manifest.
+        Assert.Throws<InvalidDataException>(() =>
+            UpdateManifestStore.Parse(ManifestJsonWithMin("1.0.1", "1.0.0", "1.0.1")));
+    }
+
+    [Fact]
+    public void Parse_MinServiceVersionAboveManifestVersion_WhenAgentVersionAbsent_Throws()
+    {
+        // Tanpa agent.version, versi Agent yang ditawarkan = versi manifest.
+        Assert.Throws<InvalidDataException>(() =>
+            UpdateManifestStore.Parse(ManifestJsonWithMin("1.0.0", null, "1.0.1")));
+    }
+
+    [Fact]
+    public void Parse_MinServiceVersionAbsent_Ok()
+    {
+        var manifest = UpdateManifestStore.Parse(ManifestJsonWithMin("1.0.0", "1.0.0", null));
+        Assert.Null(manifest.MinServiceVersion);
+    }
+
+    [Fact]
+    public async Task Manifest_MinServiceVersionAboveAgentVersion_ReloadReturns500_WpUpd007()
+    {
+        var fixture = await NewFixtureAsync();
+        try
+        {
+            WriteManifest(fixture, ManifestJsonWithMin("1.0.0", "1.0.0", "1.0.39"));
+
+            var reload = await fixture.HttpClient.PostAsync("/admin/updates/reload", null);
+            Assert.Equal(HttpStatusCode.InternalServerError, reload.StatusCode);
+            Assert.Contains("WP-UPD-007", await reload.Content.ReadAsStringAsync());
+
+            var get = await fixture.HttpClient.GetAsync("/client/updates/manifest");
+            Assert.Equal(HttpStatusCode.InternalServerError, get.StatusCode);
+            Assert.Contains("WP-UPD-007", await get.Content.ReadAsStringAsync());
+        }
+        finally
+        {
+            await fixture.DisposeAsync();
+        }
     }
 }

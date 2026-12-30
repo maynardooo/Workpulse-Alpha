@@ -155,7 +155,9 @@ public sealed class UpdateManifestStore
 
     /// <summary>Parse + validasi skema minimal (Fase-3-Scoping §6.1):
     /// `version` + `agent.sha256` (64 hex) + `agent.url`. Field lain
-    /// opsional; bila ada, tipenya ikut divalidasi. Melempar
+    /// opsional; bila ada, tipenya ikut divalidasi. Aturan silang
+    /// (WP-UPD-005, rilis v1.0.0): `min_service_version` tidak boleh di atas
+    /// versi Agent yang ditawarkan. Melempar
     /// JsonException / InvalidDataException bila tidak valid.</summary>
     internal static UpdateManifest Parse(string rawJson)
     {
@@ -272,6 +274,19 @@ public sealed class UpdateManifestStore
             }
 
             minServiceVersion = minProp.GetString();
+        }
+
+        // WP-UPD-005 (rilis v1.0.0): min_service_version tidak boleh di atas
+        // versi Agent yang ditawarkan — bila tidak, client Service menolak
+        // update selamanya (ServiceVersion < minService). Versi Agent yang
+        // ditawarkan adalah agent.version bila ada, bila tidak versi manifest.
+        if (minServiceVersion is not null
+            && Version.TryParse(minServiceVersion, out var minService)
+            && Version.TryParse(agentVersion ?? version, out var offeredAgent)
+            && minService > offeredAgent)
+        {
+            throw new InvalidDataException(
+                $"manifest.json: 'min_service_version' ({minServiceVersion}) tidak boleh di atas versi Agent yang ditawarkan ({agentVersion ?? version}).");
         }
 
         return new UpdateManifest(
