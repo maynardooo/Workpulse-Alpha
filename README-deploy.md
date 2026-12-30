@@ -89,6 +89,30 @@ atau chat.
   kata sandi env aktif kembali. Kata sandi yang sudah dibagikan di
   chat harus diganti (audit M-S4).
 
+## Zona waktu server
+
+Container server berjalan **UTC** secara default — tidak ada mount
+`/etc/localtime` (keputusan: zona waktu diatur manual lewat dashboard,
+bukan lewat compose). Zona efektif server = override dashboard bila ada,
+kalau tidak zona lokal container (`ServerTime.cs`).
+
+**Mengatur zona waktu:** login ke dashboard → **Pengaturan** → kartu
+**"Zona waktu server"** → pilih zona waktu (mis. `Asia/Makassar` / WITA
+untuk kantor Tahuna) → simpan. Override tersimpan di `timezone.json`
+(data root server) dan berlaku **tanpa restart** — tampilan waktu
+dashboard mengikuti zona yang dipilih. Pilih "auto" (kosongkan override)
+untuk kembali ke deteksi zona lokal. Endpoint yang sama:
+`POST /admin/timezone` (butuh sesi admin + CSRF).
+
+- **Jam PC client mengikuti jam server secara otomatis:** Agent
+  membandingkan jam lokalnya dengan `server_time` dari server; bila
+  selisihnya melewati ambang, jam client diatur ke jam server
+  (Windows, `SetSystemTime`).
+- **Ambang selisih jam default 60 detik** — bila selisih jam PC vs
+  server melewati ambang ini, dashboard menandainya (badge di Daftar PC
+  + kartu Jam PC di Detail PC). Ambang bisa diubah admin lewat
+  `POST /admin/clock-threshold` (1–3600 detik).
+
 ## Build & tes (sebelum deploy)
 
 Deploy hanya dari commit bertag dan CI hijau (`.github/workflows/ci.yml`:
