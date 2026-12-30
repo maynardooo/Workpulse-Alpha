@@ -52,7 +52,7 @@ public static class ClientHealthEvaluator
     /// <summary>Ketiga sinyal basi: PC mati/tidur (atau tak terjangkau).</summary>
     public const string PcOff = "pc_off";
 
-    /// <summary>Ada di discovery tapi tidak ada token/enrolled.</summary>
+    /// <summary>Ada di discovery tapi belum terdaftar (tidak ada token).</summary>
     public const string NotEnrolled = "not_enrolled";
 
     public static ClientHealth Evaluate(ClientHealthSignals signals, DateTimeOffset now)
@@ -67,14 +67,14 @@ public static class ClientHealthEvaluator
             return new ClientHealth(Online, $"Live {FormatAge(liveAge.Value)} lalu");
         }
 
-        // Belum enroll: tidak ada token, jadi tidak akan pernah ada live/upload.
+        // Belum terdaftar: tidak ada token, jadi tidak akan pernah ada live/upload.
         // Diperiksa sebelum upload/discovery supaya status ini selalu menang
-        // untuk client tanpa token (alasan tampilannya soal enroll, bukan soal mati).
+        // untuk client tanpa token (alasan tampilannya soal pendaftaran, bukan soal mati).
         if (!signals.Enrolled)
         {
             return discoveryAge.HasValue
-                ? new ClientHealth(NotEnrolled, $"Belum enroll — terakhir terlihat di LAN {FormatAge(discoveryAge.Value)} lalu")
-                : new ClientHealth(NotEnrolled, "Belum enroll — belum pernah terlihat di LAN");
+                ? new ClientHealth(NotEnrolled, $"Belum terdaftar — terakhir terlihat di LAN {FormatAge(discoveryAge.Value)} lalu")
+                : new ClientHealth(NotEnrolled, "Belum terdaftar — belum pernah terlihat di LAN");
         }
 
         // Upload segar tapi live basi: agent masih mengunggah interval, hanya
@@ -83,7 +83,7 @@ public static class ClientHealthEvaluator
         if (uploadAge.HasValue && uploadAge.Value.TotalSeconds <= ClientHealthThresholds.UploadStaleSeconds)
         {
             return liveAge.HasValue
-                ? new ClientHealth(Online, $"Upload {FormatAge(uploadAge.Value)} lalu · live tidak ada {FormatAge(liveAge.Value)}")
+                ? new ClientHealth(Online, $"Upload {FormatAge(uploadAge.Value)} lalu · live terakhir {FormatAge(liveAge.Value)} lalu")
                 : new ClientHealth(Online, $"Upload {FormatAge(uploadAge.Value)} lalu · belum ada live");
         }
 
@@ -91,7 +91,7 @@ public static class ClientHealthEvaluator
         if (discoveryAge.HasValue && discoveryAge.Value.TotalSeconds <= ClientHealthThresholds.DiscoveryStaleSeconds)
         {
             var silentAge = MinAge(liveAge, uploadAge);
-            var silent = silentAge.HasValue ? FormatAge(silentAge.Value) : "tidak pernah ada";
+            var silent = silentAge.HasValue ? $"selama {FormatAge(silentAge.Value)}" : "sama sekali";
             return new ClientHealth(AgentIssue,
                 $"PC terlihat di LAN {FormatAge(discoveryAge.Value)} lalu tapi tidak ada live/upload {silent}");
         }

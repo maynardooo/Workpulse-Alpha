@@ -53,7 +53,7 @@ public class ClientHealthTests : IClassFixture<TestFixture>
         // Agent masih mengunggah interval, hanya kanal live-nya yang diam.
         var health = ClientHealthEvaluator.Evaluate(Signals(300, 45, 300), Now);
         Assert.Equal(ClientHealthEvaluator.Online, health.Status);
-        Assert.Equal("Upload 45 dtk lalu · live tidak ada 5 mnt", health.StatusReason);
+        Assert.Equal("Upload 45 dtk lalu · live terakhir 5 mnt lalu", health.StatusReason);
     }
 
     [Fact]
@@ -69,7 +69,7 @@ public class ClientHealthTests : IClassFixture<TestFixture>
     {
         var health = ClientHealthEvaluator.Evaluate(Signals(300, 300, 30), Now);
         Assert.Equal(ClientHealthEvaluator.AgentIssue, health.Status);
-        Assert.Equal("PC terlihat di LAN 30 dtk lalu tapi tidak ada live/upload 5 mnt", health.StatusReason);
+        Assert.Equal("PC terlihat di LAN 30 dtk lalu tapi tidak ada live/upload selama 5 mnt", health.StatusReason);
     }
 
     [Fact]
@@ -77,7 +77,7 @@ public class ClientHealthTests : IClassFixture<TestFixture>
     {
         var health = ClientHealthEvaluator.Evaluate(Signals(null, null, 20), Now);
         Assert.Equal(ClientHealthEvaluator.AgentIssue, health.Status);
-        Assert.Equal("PC terlihat di LAN 20 dtk lalu tapi tidak ada live/upload tidak pernah ada", health.StatusReason);
+        Assert.Equal("PC terlihat di LAN 20 dtk lalu tapi tidak ada live/upload sama sekali", health.StatusReason);
     }
 
     [Fact]
@@ -101,7 +101,7 @@ public class ClientHealthTests : IClassFixture<TestFixture>
     {
         var health = ClientHealthEvaluator.Evaluate(Signals(null, null, 30, enrolled: false), Now);
         Assert.Equal(ClientHealthEvaluator.NotEnrolled, health.Status);
-        Assert.Equal("Belum enroll — terakhir terlihat di LAN 30 dtk lalu", health.StatusReason);
+        Assert.Equal("Belum terdaftar — terakhir terlihat di LAN 30 dtk lalu", health.StatusReason);
     }
 
     [Fact]
@@ -109,7 +109,7 @@ public class ClientHealthTests : IClassFixture<TestFixture>
     {
         var health = ClientHealthEvaluator.Evaluate(Signals(null, null, null, enrolled: false), Now);
         Assert.Equal(ClientHealthEvaluator.NotEnrolled, health.Status);
-        Assert.Equal("Belum enroll — belum pernah terlihat di LAN", health.StatusReason);
+        Assert.Equal("Belum terdaftar — belum pernah terlihat di LAN", health.StatusReason);
     }
 
     [Fact]
@@ -217,7 +217,7 @@ public class ClientHealthTests : IClassFixture<TestFixture>
         Assert.True(found.HasValue, $"client '{clientId}' tidak ada di /clients/discovered");
         Assert.False(found!.Value.GetProperty("enrolled").GetBoolean());
         Assert.Equal(ClientHealthEvaluator.NotEnrolled, found.Value.GetProperty("status").GetString());
-        Assert.Contains("Belum enroll", found.Value.GetProperty("status_reason").GetString());
+        Assert.Contains("Belum terdaftar", found.Value.GetProperty("status_reason").GetString());
     }
 
     [Fact]
