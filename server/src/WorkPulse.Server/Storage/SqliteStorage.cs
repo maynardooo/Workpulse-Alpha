@@ -431,6 +431,9 @@ public sealed class SqliteStorage : IDisposable
     {
         var result = new List<ActivityLine>();
         // Jendela WIB — lihat komentar di GetLatestToday (S6).
+        // Overlap, bukan start-based: interval yang mulai hari sebelumnya dan
+        // berlanjut melewati tengah malam harus ikut kembali — frontend
+        // (laporan.js, dailyClippedRows) memotongnya di batas hari.
         var startOfDay = $"{date}T00:00:00.0000000+07:00";
         var endOfDay = $"{date}T23:59:59.9999999+07:00";
 
@@ -439,7 +442,7 @@ public sealed class SqliteStorage : IDisposable
             using var cmd = _connection.CreateCommand();
             cmd.CommandText = @"
                 SELECT start, end, dur, state, app, title FROM activity_lines
-                WHERE client_id = @client_id AND start >= @start_of_day AND start <= @end_of_day
+                WHERE client_id = @client_id AND start <= @end_of_day AND end >= @start_of_day
                 ORDER BY start ASC";
             cmd.Parameters.AddWithValue("@client_id", clientId);
             cmd.Parameters.AddWithValue("@start_of_day", startOfDay);
