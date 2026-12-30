@@ -148,7 +148,9 @@ public sealed class SqliteStorage : IDisposable
                 username TEXT PRIMARY KEY,
                 password_hash TEXT NOT NULL,
                 created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL
+                updated_at TEXT NOT NULL,
+                is_main_admin INTEGER NOT NULL DEFAULT 0,
+                first_login INTEGER NOT NULL DEFAULT 0
             );
 
             -- Catatan perubahan Settings (audit log): siapa mengubah apa,
@@ -182,6 +184,55 @@ public sealed class SqliteStorage : IDisposable
                 ON activity_lines (app, client_id, dur, end);
         ";
         cmd.ExecuteNonQuery();
+
+        // Migrasi kolom admin_accounts untuk DB lama (Tugas B): kolom baru
+        // tidak ada di CREATE TABLE IF NOT EXISTS di atas bila tabelnya
+        // sudah dibuat sebelum Tugas B.
+        EnsureAdminAccountColumns();
+    }
+
+    /// <summary>
+    /// Migrasi aman kolom admin_accounts untuk DB lama (Tugas B): DB yang
+    /// dibuat sebelum kolom is_main_admin / first_login ada tetap jalan —
+    /// kolom ditambah bila belum ada, data TIDAK dihapus. Dipanggil dari
+    /// EnsureSchema (konstruktor). Error "duplicate column" diabaikan
+    /// (kolom sudah ditambah proses lain di antara PRAGMA dan ALTER).
+    /// </summary>
+    private void EnsureAdminAccountColumns()
+    {
+        var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using (var pragma = _connection.CreateCommand())
+        {
+            pragma.CommandText = "PRAGMA table_info(admin_accounts)";
+            using var reader = pragma.ExecuteReader();
+            while (reader.Read())
+            {
+                existing.Add(reader.GetString(1));
+            }
+        }
+
+        foreach (var (column, definition) in new[]
+        {
+            ("is_main_admin", "is_main_admin INTEGER NOT NULL DEFAULT 0"),
+            ("first_login", "first_login INTEGER NOT NULL DEFAULT 0"),
+        })
+        {
+            if (existing.Contains(column))
+            {
+                continue;
+            }
+
+            try
+            {
+                using var alter = _connection.CreateCommand();
+                alter.CommandText = $"ALTER TABLE admin_accounts ADD COLUMN {definition}";
+                alter.ExecuteNonQuery();
+            }
+            catch (SqliteException ex) when (ex.Message.Contains("duplicate column", StringComparison.OrdinalIgnoreCase))
+            {
+                // Kolom sudah ditambah proses lain — aman diabaikan.
+            }
+        }
     }
 
     public bool LineExists(string clientId, ActivityLine line)
@@ -1086,7 +1137,7 @@ public sealed class SqliteStorage : IDisposable
         {
             using var cmd = _connection.CreateCommand();
             cmd.CommandText = @"
-                SELECT username, password_hash, created_at, updated_at
+                SELECT username, password_hash, created_at, updated_at, is_main_admin, first_login
                 FROM admin_accounts WHERE username = @username";
             cmd.Parameters.AddWithValue("@username", username);
             using var reader = cmd.ExecuteReader();
@@ -1099,7 +1150,9 @@ public sealed class SqliteStorage : IDisposable
                 reader.GetString(0),
                 reader.GetString(1),
                 DateTimeOffset.Parse(reader.GetString(2)),
-                DateTimeOffset.Parse(reader.GetString(3)));
+                DateTimeOffset.Parse(reader.GetString(3)),
+                reader.GetInt64(4) != 0,
+                reader.GetInt64(5) != 0);
         }
     }
 
@@ -1110,7 +1163,7 @@ public sealed class SqliteStorage : IDisposable
             var result = new List<AdminAccount>();
             using var cmd = _connection.CreateCommand();
             cmd.CommandText = @"
-                SELECT username, password_hash, created_at, updated_at
+                SELECT username, password_hash, created_at, updated_at, is_main_admin, first_login
                 FROM admin_accounts ORDER BY username";
             using var reader = cmd.ExecuteReader();
             while (reader.Read())
@@ -1119,7 +1172,9 @@ public sealed class SqliteStorage : IDisposable
                     reader.GetString(0),
                     reader.GetString(1),
                     DateTimeOffset.Parse(reader.GetString(2)),
-                    DateTimeOffset.Parse(reader.GetString(3))));
+                    DateTimeOffset.Parse(reader.GetString(3)),
+                    reader.GetInt64(4) != 0,
+                    reader.GetInt64(5) != 0));
             }
 
             return result;
@@ -1132,16 +1187,82 @@ public sealed class SqliteStorage : IDisposable
         {
             using var cmd = _connection.CreateCommand();
             cmd.CommandText = @"
-                INSERT INTO admin_accounts (username, password_hash, created_at, updated_at)
-                VALUES (@username, @hash, @created, @updated)
+                INSERT INTO admin_accounts (username, password_hash, created_at, updated_at, is_main_admin, first_login)
+                VALUES (@username, @hash, @created, @updated, @main, @first)
                 ON CONFLICT(username) DO UPDATE SET
                     password_hash = excluded.password_hash,
-                    updated_at = excluded.updated_at";
+                    updated_at = excluded.updated_at,
+                    is_main_admin = excluded.is_main_admin,
+                    first_login = excluded.first_login";
             cmd.Parameters.AddWithValue("@username", account.Username);
             cmd.Parameters.AddWithValue("@hash", account.PasswordHash);
             cmd.Parameters.AddWithValue("@created", account.CreatedAt.ToString("O"));
             cmd.Parameters.AddWithValue("@updated", account.UpdatedAt.ToString("O"));
+            cmd.Parameters.AddWithValue("@main", account.IsMainAdmin ? 1 : 0);
+            cmd.Parameters.AddWithValue("@first", account.FirstLogin ? 1 : 0);
             cmd.ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>
+    /// Jadikan satu akun sebagai Admin utama (dan cabut flag dari semua
+    /// akun lain) — atomik dalam satu transaksi. False bila akun tidak ada
+    /// (tidak ada yang diubah).
+    /// </summary>
+    public bool SetMainAdmin(string username)
+    {
+        lock (_gate)
+        {
+            using var transaction = _connection.BeginTransaction();
+            using (var clear = _connection.CreateCommand())
+            {
+                clear.Transaction = transaction;
+                clear.CommandText = "UPDATE admin_accounts SET is_main_admin = 0";
+                clear.ExecuteNonQuery();
+            }
+
+            int affected;
+            using (var set = _connection.CreateCommand())
+            {
+                set.Transaction = transaction;
+                set.CommandText = "UPDATE admin_accounts SET is_main_admin = 1 WHERE username = @username";
+                set.Parameters.AddWithValue("@username", username);
+                affected = set.ExecuteNonQuery();
+            }
+
+            if (affected == 0)
+            {
+                transaction.Rollback();
+                return false;
+            }
+
+            transaction.Commit();
+            return true;
+        }
+    }
+
+    /// <summary>Akun dengan is_main_admin=1, atau null bila belum ada.</summary>
+    public AdminAccount? GetMainAdmin()
+    {
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"
+                SELECT username, password_hash, created_at, updated_at, is_main_admin, first_login
+                FROM admin_accounts WHERE is_main_admin = 1 LIMIT 1";
+            using var reader = cmd.ExecuteReader();
+            if (!reader.Read())
+            {
+                return null;
+            }
+
+            return new AdminAccount(
+                reader.GetString(0),
+                reader.GetString(1),
+                DateTimeOffset.Parse(reader.GetString(2)),
+                DateTimeOffset.Parse(reader.GetString(3)),
+                reader.GetInt64(4) != 0,
+                reader.GetInt64(5) != 0);
         }
     }
 

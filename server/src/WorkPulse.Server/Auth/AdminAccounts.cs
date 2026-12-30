@@ -7,8 +7,12 @@ namespace WorkPulse.Server.Auth;
 /// Satu akun admin di SQLite (tabel admin_accounts, Fase 2.3/2.9).
 /// PasswordHash memakai format PBKDF2 ber-salt (lihat <see cref="PasswordHasher"/>),
 /// BUKAN SHA-256 polos seperti hash env lama (M-S4).
+/// IsMainAdmin: hanya satu akun yang menjadi Admin utama (Tugas B) —
+/// hanya dia yang boleh menunjuk Admin utama lain, dan dia tidak bisa
+/// dihapus sebelum menunjuk pengganti. FirstLogin: true hanya untuk akun
+/// seed dari ADMIN_INITIAL_PASSWORD (Tugas C) sampai kata sandinya diganti.
 /// </summary>
-public sealed record AdminAccount(string Username, string PasswordHash, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
+public sealed record AdminAccount(string Username, string PasswordHash, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, bool IsMainAdmin = false, bool FirstLogin = false);
 
 /// <summary>
 /// Hash kata sandi admin ber-salt: PBKDF2-HMAC-SHA256 via Rfc2898DeriveBytes
@@ -98,6 +102,12 @@ public sealed class AdminAccountService
     /// <summary>Kunci productivity_settings: login legacy dimatikan ("1").</summary>
     public const string LegacyDisabledKey = "admin.legacy_disabled";
 
+    /// <summary>Env var kata sandi awal untuk seed Admin utama (Tugas C).</summary>
+    public const string InitialPasswordEnvVar = "ADMIN_INITIAL_PASSWORD";
+
+    /// <summary>Env var reset kata sandi Admin utama (Tugas C).</summary>
+    public const string ResetPasswordEnvVar = "ADMIN_RESET_PASSWORD";
+
     public const int MinPasswordLength = 8;
     public const int MaxPasswordLength = 256;
     public const int MinUsernameLength = 3;
@@ -156,6 +166,9 @@ public sealed class AdminAccountService
         return _storage.GetAdminAccount(NormalizeUsername(username));
     }
 
+    /// <summary>Admin utama saat ini, atau null bila belum ada yang ditunjuk.</summary>
+    public AdminAccount? GetMainAdmin() => _storage.GetMainAdmin();
+
     public IReadOnlyList<AdminAccount> ListAccounts() => _storage.ListAdminAccounts();
 
     /// <summary>Buat akun baru (hash ber-salt). Melempar bila nama sudah ada.</summary>
@@ -191,7 +204,7 @@ public sealed class AdminAccountService
             throw new InvalidOperationException("Kata sandi saat ini salah.");
         }
 
-        var updated = account with { PasswordHash = PasswordHasher.Hash(newPassword), UpdatedAt = DateTimeOffset.UtcNow };
+        var updated = account with { PasswordHash = PasswordHasher.Hash(newPassword), UpdatedAt = DateTimeOffset.UtcNow, FirstLogin = false };
         _storage.UpsertAdminAccount(updated);
     }
 
@@ -199,7 +212,8 @@ public sealed class AdminAccountService
     /// Reset kata sandi akun DB lain oleh admin (dipakai Settings, tanpa
     /// kata sandi lama — admin sudah terautentikasi lewat sesi). Kata sandi
     /// baru disimpan ber-salt. Melempar bila akun tidak ada. TIDAK menyentuh
-    /// flag legacy (reset bukan migrasi).
+    /// flag legacy (reset bukan migrasi). Kata sandi sudah bukan default
+    /// lagi — FirstLogin dimatikan (Tugas B/C).
     /// </summary>
     public void ResetAccountPassword(string username, string newPassword)
     {
@@ -207,21 +221,41 @@ public sealed class AdminAccountService
         var normalized = NormalizeUsername(username);
         var account = _storage.GetAdminAccount(normalized)
             ?? throw new InvalidOperationException($"Akun '{normalized}' tidak ditemukan.");
-        var updated = account with { PasswordHash = PasswordHasher.Hash(newPassword), UpdatedAt = DateTimeOffset.UtcNow };
+        var updated = account with { PasswordHash = PasswordHasher.Hash(newPassword), UpdatedAt = DateTimeOffset.UtcNow, FirstLogin = false };
+        _storage.UpsertAdminAccount(updated);
+    }
+
+    /// <summary>
+    /// Reset kata sandi Admin utama lewat env var ADMIN_RESET_PASSWORD
+    /// (Tugas C, dipakai startup): kata sandi baru disimpan ber-salt dan
+    /// FirstLogin DINYALAKAN lagi — admin wajib ganti kata sandi itu saat
+    /// login pertama sesudah reset. Melempar bila belum ada Admin utama.
+    /// </summary>
+    public void ResetMainAdminPassword(string newPassword)
+    {
+        ValidatePassword(newPassword);
+        var main = _storage.GetMainAdmin()
+            ?? throw new InvalidOperationException("Belum ada Admin utama.");
+        var updated = main with { PasswordHash = PasswordHasher.Hash(newPassword), UpdatedAt = DateTimeOffset.UtcNow, FirstLogin = true };
         _storage.UpsertAdminAccount(updated);
     }
 
     /// <summary>
     /// Hapus akun DB. Akun terakhir TIDAK boleh dihapus (InvalidOperationException)
     /// — selalu sisakan satu akun supaya admin tidak mengunci diri keluar.
-    /// Melempar bila akun tidak ada. True bila ada baris yang dihapus.
+    /// Admin utama juga TIDAK boleh dihapus sebelum menunjuk Admin utama
+    /// lain (Tugas B). Melempar bila akun tidak ada. True bila ada baris
+    /// yang dihapus.
     /// </summary>
     public bool DeleteAccount(string username)
     {
         var normalized = NormalizeUsername(username);
-        if (_storage.GetAdminAccount(normalized) is null)
+        var account = _storage.GetAdminAccount(normalized)
+            ?? throw new InvalidOperationException($"Akun '{normalized}' tidak ditemukan.");
+
+        if (account.IsMainAdmin)
         {
-            throw new InvalidOperationException($"Akun '{normalized}' tidak ditemukan.");
+            throw new InvalidOperationException("Admin utama tidak bisa dihapus sebelum menunjuk Admin utama lain.");
         }
 
         if (_storage.ListAdminAccounts().Count <= 1)
@@ -230,6 +264,78 @@ public sealed class AdminAccountService
         }
 
         return _storage.DeleteAdminAccount(normalized);
+    }
+
+    /// <summary>
+    /// Tunjuk akun sebagai Admin utama (Tugas B). Melempar bila akun tidak
+    /// ada. Kembalikan akun yang kini menjadi Admin utama.
+    /// </summary>
+    public AdminAccount SetMainAdmin(string username)
+    {
+        var normalized = NormalizeUsername(username);
+        if (_storage.GetAdminAccount(normalized) is null)
+        {
+            throw new InvalidOperationException($"Akun '{normalized}' tidak ditemukan.");
+        }
+
+        _storage.SetMainAdmin(normalized);
+        return _storage.GetAdminAccount(normalized)!;
+    }
+
+    /// <summary>
+    /// Pastikan selalu ada satu Admin utama (Tugas B/C, dipakai startup):
+    /// bila sudah ada, kembalikan dia; bila belum ada, tunjuk satu —
+    /// utamakan akun "admin" bila ada, kalau tidak yang paling tua
+    /// (CreatedAt, lalu username bila seri). Null bila belum ada akun.
+    /// </summary>
+    public AdminAccount? EnsureMainAdmin()
+    {
+        var existing = _storage.GetMainAdmin();
+        if (existing is not null)
+        {
+            return existing;
+        }
+
+        var accounts = _storage.ListAdminAccounts();
+        if (accounts.Count == 0)
+        {
+            return null;
+        }
+
+        var chosen = accounts.FirstOrDefault(a => a.Username == "admin")
+            ?? accounts.OrderBy(a => a.CreatedAt).ThenBy(a => a.Username, StringComparer.Ordinal).First();
+        _storage.SetMainAdmin(chosen.Username);
+        return _storage.GetAdminAccount(chosen.Username)!;
+    }
+
+    /// <summary>
+    /// Seed Admin utama untuk fresh install (Tugas C): bila belum ada akun
+    /// SAMA SEKALI dan kata sandi awal tidak kosong, buat akun "admin"
+    /// dengan kata sandi itu (hash PBKDF2), IsMainAdmin=true,
+    /// FirstLogin=true. Kembalikan akun yang dibuat, atau null bila tidak
+    /// seed (sudah ada akun / kata sandi kosong). Idempotent. TIDAK
+    /// menonaktifkan login legacy — migrasi legacy tetap lewat jalur yang
+    /// sudah ada. Kata sandi awal divalidasi panjangnya seperti kata sandi
+    /// lain (terlalu pendek → ArgumentException, startup gagal lantang
+    /// daripada membuat Admin utama dengan kata sandi lemah).
+    /// </summary>
+    public AdminAccount? SeedMainAdminIfNeeded(string? initialPassword)
+    {
+        if (string.IsNullOrWhiteSpace(initialPassword))
+        {
+            return null;
+        }
+
+        if (_storage.ListAdminAccounts().Count > 0)
+        {
+            return null;
+        }
+
+        ValidatePassword(initialPassword);
+        var now = DateTimeOffset.UtcNow;
+        var account = new AdminAccount("admin", PasswordHasher.Hash(initialPassword), now, now, IsMainAdmin: true, FirstLogin: true);
+        _storage.UpsertAdminAccount(account);
+        return account;
     }
 
     /// <summary>
@@ -248,7 +354,9 @@ public sealed class AdminAccountService
             normalized,
             PasswordHasher.Hash(newPassword),
             existing?.CreatedAt ?? now,
-            now);
+            now,
+            IsMainAdmin: existing?.IsMainAdmin ?? false,
+            FirstLogin: false);
         _storage.UpsertAdminAccount(account);
         DisableLegacyLogin();
         return account;
