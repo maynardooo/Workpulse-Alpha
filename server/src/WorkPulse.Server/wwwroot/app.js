@@ -65,6 +65,13 @@ function fmtDur(sec) {
   if (h === 0) return m + " mnt";
   return h + "j " + (m % 60) + "m";
 }
+/* Badge Jam PC (tambahan): format selisih Indonesia, sama kartu-baru.js. */
+function fmtSelisihJam(s) {
+  const a = Math.abs(Math.round(s));
+  if (a < 60) return a + " detik";
+  if (a < 3600) return Math.round(a / 60) + " menit";
+  return (a / 3600).toFixed(1).replace(".", ",") + " jam";
+}
 function esc(s) {
   return String(s ?? "").replace(/[&<>\"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
@@ -173,6 +180,8 @@ function mergedClients() {
       const cur = map.get(c.client_id) || { client_id: c.client_id, hostname: c.client_id.slice(0, 8), lan_ip: "—", version: "—", enrolled: true };
       cur.last_seen = c.last_seen; cur.hasData = true; cur.status = c.status; cur.status_reason = c.status_reason;
       if (c.display_name != null) cur.display_name = c.display_name;
+      cur.clock_offset_seconds = c.clock_offset_seconds;
+      cur.clock_exceeds_threshold = c.clock_exceeds_threshold;
       map.set(c.client_id, cur);
     } catch (e) { console.warn("Entri client dilewati:", c && c.client_id, e); }
   }
@@ -399,7 +408,9 @@ function render() {
     const appSub = (c.enrolled && top !== "—") ? '<div class="sub2 pc-sub-mobile">' + esc(top) + "</div>" : "";
     const nameSub = hostSub + appSub;
     /* Nama PC menaut ke halaman Detail PC (Fase 2). */
-    return '<tr><td><a class="pc-link" href="/detail-pc.html?id=' + encodeURIComponent(c.client_id) + '"><b>' + esc(effName(c)) + "</b></a>" + nameSub + "</td>" +
+    const jamBadge = (c.clock_exceeds_threshold === true && typeof c.clock_offset_seconds === "number")
+      ? '<span class="badge-jam">Jam selisih ' + fmtSelisihJam(c.clock_offset_seconds) + "</span>" : "";
+    return '<tr><td><a class="pc-link" href="/detail-pc.html?id=' + encodeURIComponent(c.client_id) + '"><b>' + esc(effName(c)) + "</b></a>" + jamBadge + nameSub + "</td>" +
       "<td>" + statusCell(s) + "</td>" +
       '<td class="col-app">' + esc(top) + "</td>" +
       '<td class="num">' + (sc === null ? "—" : sc + "%") + "</td>" +
