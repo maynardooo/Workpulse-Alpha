@@ -62,3 +62,8 @@ src/Extension/dev/
 # Installer WiX (Fase 3.1): hasil generate wix heat - dibuat ulang tiap build CI, jangan commit
 installer/WorkPulse/ServiceFiles.wxs
 installer/WorkPulse/AgentFiles.wxs
+
+# .env — jangan pernah commit (berisi kredensial mesin server)
+.env
+.env.*
+!.env.example
