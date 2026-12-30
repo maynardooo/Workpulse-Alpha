@@ -92,7 +92,7 @@ atau chat.
 **Login pertama (install baru):** bila belum ada akun admin sama sekali,
 server membuat akun `admin` sebagai Admin utama saat start pertama —
 kata sandi awal dari `ADMIN_INITIAL_PASSWORD` bila di-set di `.env`, bila
-tidak kata sandi awal default `banuawuhu`. Halaman login menampilkan kotak
+tidak kata sandi awal default (lihat konstanta DefaultInitialPassword di kode server). Halaman login menampilkan kotak
 LOGIN PERTAMA (username + kata sandi awal) dan admin wajib mengganti kata
 sandinya di Pengaturan; sesudah diganti, kata sandi awal tidak berlaku lagi.
 

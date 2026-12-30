@@ -6,9 +6,9 @@
 #   1. Buat folder data + tokens di mesin server (./data, ./tokens).
 #   2. Buat .env berisi:
 #        WORKPULSE_ADMIN_PASSWORD_HASH=<sha256 hex 64 karakter dari kata sandi admin>
-#        ADMIN_INITIAL_PASSWORD=<kata sandi awal akun Admin utama "admin">
+#        ADMIN_INITIAL_PASSWORD=<kata sandi awal kustom, opsional>
 #          (opsional -- bila tidak di-set, dipakai kata sandi awal default
-#          "banuawuhu")
+#          yang ditetapkan di kode server, lihat konstanta DefaultInitialPassword)
 #      (ADMIN_INITIAL_PASSWORD dipakai seed akun Admin utama saat install pertama;
 #       sesudah login pertama dan ganti kata sandi, nilainya tidak dipakai lagi.)
 #      Untuk reset kata sandi Admin utama yang lupa: isi ADMIN_RESET_PASSWORD=<baru>
