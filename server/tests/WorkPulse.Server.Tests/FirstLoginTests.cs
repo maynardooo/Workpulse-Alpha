@@ -305,8 +305,11 @@ public class FirstLoginTests
             Assert.Equal("admin", doc.RootElement.GetProperty("username").GetString());
             // BOTH field harus ada dan sama nilainya (frontend baca
             // data.password, spesifikasi menyebut initial_password).
-            // Assert.True tanpa pesan supaya nilai kata sandi tidak
-            // tercetak bila gagal.
+            // Assert.Equal sesuai xUnit2010 (expected dulu): bila gagal,
+            // xUnit mencetak kedua nilai yang dibandingkan. Bisa diterima
+            // karena yang dibandingkan hanya kata sandi awal (literal tes
+            // / konstanta default yang sudah dipublikasikan), bukan kata
+            // sandi admin yang sebenarnya.
             Assert.Equal(initial, doc.RootElement.GetProperty("password").GetString());
             Assert.Equal(initial, doc.RootElement.GetProperty("initial_password").GetString());
         }
