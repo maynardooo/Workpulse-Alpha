@@ -30,7 +30,7 @@ AppBuilder.UseSecurityHeaders(app);
 
 // Header anti-cache dokumen + API (fix8-C): no-store supaya tombol kembali
 // setelah logout tidak menampilkan dashboard lama dari cache/bfcache.
-// SEBELUM auth + file statis agar menempel di SEMUA respons (401/302
+// SEBELUM auth + file statis agar diterapkan ke SEMUA respons (401/302
 // middleware, halaman, JSON API) — bukan hanya file statis.
 AppBuilder.UseNoStoreCacheHeaders(app);
 
@@ -59,7 +59,7 @@ try
 }
 catch (Exception ex)
 {
-    app.Logger.LogError(ex, "RebuildFromJsonl gagal; server tetap start dengan data yang ada");
+    app.Logger.LogError(ex, "RebuildFromJsonl gagal; server tetap berjalan dengan data yang ada");
 }
 
 AppBuilder.MapEndpoints(app);

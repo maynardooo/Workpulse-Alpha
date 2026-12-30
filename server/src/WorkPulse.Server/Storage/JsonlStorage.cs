@@ -148,7 +148,7 @@ public sealed class JsonlStorage : IDisposable
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                _logger.LogWarning(ex, "Hapus JSONL klien gagal dilewati: {Path}", path);
+                _logger.LogWarning(ex, "Gagal menghapus JSONL klien, dilewati: {Path}", path);
             }
         }
 
@@ -160,7 +160,7 @@ public sealed class JsonlStorage : IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _logger.LogWarning(ex, "Hapus direktori klien gagal dilewati: {Dir}", clientDir);
+            _logger.LogWarning(ex, "Gagal menghapus direktori klien, dilewati: {Dir}", clientDir);
         }
 
         return filesDeleted;

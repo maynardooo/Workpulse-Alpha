@@ -39,7 +39,7 @@ namespace WorkPulse.Service.Update;
 /// (SHA-256 berbeda).
 ///
 /// Kode error dicatat ke log dengan pola yang sama seperti kode lain di
-/// Service (mis. "… (WP-SRVC-001)"): kode menempel di akhir pesan log.
+/// Service (mis. "… (WP-SRVC-001)"): kode dicantumkan di akhir pesan log.
 /// </summary>
 public sealed class ClientUpdateService : IDisposable
 {

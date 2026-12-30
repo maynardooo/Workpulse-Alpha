@@ -74,7 +74,7 @@ public sealed class RetentionService : BackgroundService
             {
                 var result = await SweepAsync(DateTimeOffset.UtcNow, stoppingToken).ConfigureAwait(false);
                 _logger.LogInformation(
-                    "Retensi: sweep selesai — SQLite {SqliteRowsDeleted} baris dihapus, JSONL {JsonlFilesDeleted} berkas dihapus, {JsonlFilesRewritten} berkas ditulis ulang, {JsonlLinesDeleted} baris dihapus ({JsonlLinesKeptUnparseable} baris tak terparse dipertahankan).",
+                    "Retensi: sweep selesai — SQLite {SqliteRowsDeleted} baris dihapus, JSONL {JsonlFilesDeleted} berkas dihapus, {JsonlFilesRewritten} berkas ditulis ulang, {JsonlLinesDeleted} baris dihapus ({JsonlLinesKeptUnparseable} baris gagal diparsing dipertahankan).",
                     result.SqliteRowsDeleted,
                     result.JsonlFilesDeleted,
                     result.JsonlFilesRewritten,
