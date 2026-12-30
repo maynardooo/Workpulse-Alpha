@@ -238,7 +238,7 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
 
             // Temuan 5: Jika timestamp event lebih awal dari state start,
             // gunakan waktu event sebagai timestamp (bukan TTL waktu WTSLogonTime yang mungkin basi).
-            // Namun, jangan biarkan state mundur - abaikan event jika waktunya secara fatal konsisten.
+            // Namun, jangan biarkan state mundur - abaikan event jika waktunya tidak konsisten.
             // PENGECEKAN: transisi pertama setelah Service start (BootLoginScreen) boleh menerima
             // timestamp basi (mis. idle lama dari Temuan 7). Kita clamp ke waktu terima event.
             if (timestamp < _stateStart)
@@ -387,7 +387,7 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
             {
                 var delta = (lockTime - _stateStart).Duration();
                 _logger.LogWarning(
-                    "StateMachine: timestamp lock {Ts:O} lebih awal dari state start {Start:O} (delta={Delta}). Event diabaikan - tidak mundurkan _stateStart.",
+                    "StateMachine: timestamp lock {Ts:O} lebih awal dari state start {Start:O} (delta={Delta}). Event diabaikan - _stateStart tidak dimundurkan.",
                     lockTime, _stateStart, delta);
                 return;
             }
@@ -438,7 +438,7 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
             {
                 var delta = (unlockTime - _stateStart).Duration();
                 _logger.LogWarning(
-                    "StateMachine: timestamp unlock {Ts:O} lebih awal dari state start {Start:O} (delta={Delta}). Event diabaikan - tidak mundurkan _stateStart.",
+                    "StateMachine: timestamp unlock {Ts:O} lebih awal dari state start {Start:O} (delta={Delta}). Event diabaikan - _stateStart tidak dimundurkan.",
                     unlockTime, _stateStart, delta);
                 return;
             }
@@ -484,7 +484,7 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
             {
                 var delta = (sleepTime - _stateStart).Duration();
                 _logger.LogWarning(
-                    "StateMachine: timestamp sleep {Ts:O} lebih awal dari state start {Start:O} (delta={Delta}). Event diabaikan - tidak mundurkan _stateStart.",
+                    "StateMachine: timestamp sleep {Ts:O} lebih awal dari state start {Start:O} (delta={Delta}). Event diabaikan - _stateStart tidak dimundurkan.",
                     sleepTime, _stateStart, delta);
                 return;
             }
@@ -521,7 +521,7 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
             {
                 var delta = (wakeTime - _stateStart).Duration();
                 _logger.LogWarning(
-                    "StateMachine: timestamp wake {Ts:O} lebih awal dari state start {Start:O} (delta={Delta}). Event diabaikan - tidak mundurkan _stateStart.",
+                    "StateMachine: timestamp wake {Ts:O} lebih awal dari state start {Start:O} (delta={Delta}). Event diabaikan - _stateStart tidak dimundurkan.",
                     wakeTime, _stateStart, delta);
                 return;
             }
@@ -724,7 +724,7 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
             else
             {
                 _logger.LogDebug(
-                    "StateMachine: melewati periode nol (end <= start), tidak menulis transisi.");
+                    "StateMachine: mengabaikan periode nol (end <= start), tidak menulis transisi.");
             }
             return;
         }

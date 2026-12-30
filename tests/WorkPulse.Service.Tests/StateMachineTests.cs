@@ -422,7 +422,7 @@ public sealed class StateMachineTests
         }
 
         /// <summary>
-        /// Temuan 5: Event sleep dengan timestamp basi → ditolak, tidak mundurkan _stateStart.
+        /// Temuan 5: Event sleep dengan timestamp basi → ditolak, _stateStart tidak dimundurkan.
         /// Sleep valid sesudahnya harus jalan normal.
         /// Catatan: transisi yang ditulis adalah state yang BERAKHIR (ActiveApp),
         /// bukan state yang baru dimulai (SleepHibernate).
