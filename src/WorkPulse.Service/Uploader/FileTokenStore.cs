@@ -4,7 +4,7 @@ namespace WorkPulse.Service.Uploader;
 
 /// <summary>
 /// Penyimpan token client: berkas berisi blob terproteksi
-/// (ditulis enrollment, dibaca uploader). Tidak pernah menyimpan
+/// (ditulis saat pendaftaran, dibaca uploader). Tidak pernah menyimpan
 /// token plaintext di disk.
 /// </summary>
 public interface ITokenStore

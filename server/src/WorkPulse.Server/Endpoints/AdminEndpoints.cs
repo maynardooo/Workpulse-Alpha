@@ -27,7 +27,7 @@ namespace WorkPulse.Server.Endpoints;
 /// - POST /admin/accounts/reset-password {username, new_password} — reset
 ///   kata sandi akun LAIN oleh admin (Settings); akun sendiri wajib lewat
 ///   change-password (butuh kata sandi lama).
-/// - GET /admin/tokens — daftar client_id ter-enroll.
+/// - GET /admin/tokens — daftar client_id terdaftar.
 /// - POST /admin/tokens/issue {client_id?} — terbitkan token untuk
 ///   client BARU (Fase 3.2); client_id kosong → GUID baru; duplikat → 409.
 /// - POST /admin/tokens/rotate {client_id} — token baru (ditampilkan
@@ -399,7 +399,7 @@ public sealed class AdminEndpoints
         return Results.Ok(new { ok = true, username = normalized });
     }
 
-    // ================= Token enrollment (M-O7, Fase 2.4) =================
+    // ================= Token pendaftaran (M-O7, Fase 2.4) =================
 
     public IResult ListTokens()
     {

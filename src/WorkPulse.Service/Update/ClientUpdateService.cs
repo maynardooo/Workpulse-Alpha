@@ -222,7 +222,7 @@ public sealed class ClientUpdateService : IDisposable
 
         if (!IsConfigured())
         {
-            _logger.LogWarning("Update Agent {Version} dilewati: client belum di-enroll (ServerBaseUrl/ClientId kosong).", info.Version);
+            _logger.LogWarning("Update Agent {Version} dilewati: client belum terdaftar (ServerBaseUrl/ClientId kosong).", info.Version);
             return false;
         }
 
@@ -735,7 +735,7 @@ public sealed class ClientUpdateService : IDisposable
         var token = ReadTokenOrNull();
         if (string.IsNullOrWhiteSpace(token))
         {
-            _logger.LogWarning("Update Agent {Version}: token belum ada (client belum di-enroll).", info.Version);
+            _logger.LogWarning("Update Agent {Version}: token belum ada (client belum terdaftar).", info.Version);
             return null;
         }
 

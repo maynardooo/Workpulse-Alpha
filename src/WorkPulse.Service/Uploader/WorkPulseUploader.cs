@@ -100,7 +100,7 @@ public sealed class WorkPulseUploader
         if (string.IsNullOrWhiteSpace(token))
         {
             return new UploadCycleResult(UploadCycleOutcome.NotConfigured, Cadence(), 0,
-                "Token belum ada (client belum di-enroll).");
+                "Token belum ada (client belum terdaftar).");
         }
 
         var today = DateOnly.FromDateTime(DateTime.Now);

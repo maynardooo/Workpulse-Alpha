@@ -45,7 +45,7 @@ public sealed class LiveStateWorker : BackgroundService
 
         if (!_reporter.IsConfigured)
         {
-            _logger.LogWarning("Live state belum dikonfigurasi (ServerBaseUrl / ClientId kosong). Jalankan enrollment, lalu restart Service.");
+            _logger.LogWarning("Live state belum dikonfigurasi (ServerBaseUrl / ClientId kosong). Jalankan pendaftaran, lalu restart Service.");
             return;
         }
 

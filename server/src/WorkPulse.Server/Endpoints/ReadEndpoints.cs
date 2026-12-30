@@ -135,9 +135,9 @@ public sealed class ReadEndpoints
     }
 
     /// <summary>
-    /// Daftar PC &amp; Agent: semua client yang pernah mengunggah (enrolled)
+    /// Daftar PC &amp; Agent: semua client yang pernah mengunggah (terdaftar)
     /// DIGABUNG dengan semua client yang terlihat di discovery (termasuk yang
-    /// belum enroll). Satu panggilan untuk halaman pc-agent.html (polling 2 dtk).
+    /// belum terdaftar). Satu panggilan untuk halaman pc-agent.html (polling 2 dtk).
     /// </summary>
     public IResult GetAgents()
     {
@@ -340,7 +340,7 @@ public sealed class ReadEndpoints
     }
 
     /// <summary>
-    /// Client yang terdeteksi lewat discovery LAN (sudah/belum enroll).
+    /// Client yang terdeteksi lewat discovery LAN (sudah/belum terdaftar).
     /// `enrolled` true kalau client_id ada di tokens.json.
     /// </summary>
     public IResult GetDiscovered()

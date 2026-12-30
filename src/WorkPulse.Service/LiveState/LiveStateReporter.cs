@@ -117,7 +117,7 @@ public sealed class LiveStateReporter
         _currentIntervalMs = ClampInterval(_liveOptions.DefaultIntervalMs);
     }
 
-    /// <summary>True bila ServerBaseUrl + ClientId terisi (sudah di-enroll).</summary>
+    /// <summary>True bila ServerBaseUrl + ClientId terisi (sudah terdaftar).</summary>
     public bool IsConfigured =>
         !string.IsNullOrWhiteSpace(_uploaderOptions.ServerBaseUrl)
         && !string.IsNullOrWhiteSpace(_uploaderOptions.ClientId);
@@ -378,7 +378,7 @@ public sealed class LiveStateReporter
         {
             if (!_tokenMissingLogged)
             {
-                _logger.LogWarning("Live state: token belum ada (client belum di-enroll).");
+                _logger.LogWarning("Live state: token belum ada (client belum terdaftar).");
                 _tokenMissingLogged = true;
             }
 

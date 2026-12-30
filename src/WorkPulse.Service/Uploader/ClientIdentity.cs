@@ -5,7 +5,7 @@ namespace WorkPulse.Service.Uploader;
 /// <summary>
 /// Identitas stabil client ini (GUID), disimpan di satu berkas JSON.
 /// Dibuat sekali saat pertama jalan; dipakai discovery (dan diselaraskan
-/// dengan client_id enrollment — enroll menimpa berkas ini dengan id
+/// dengan client_id dari pendaftaran — perintah enroll menimpa berkas ini dengan id
 /// yang dibuat admin, supaya server hanya melihat SATU identitas per PC).
 /// </summary>
 public sealed class ClientIdentityStore
@@ -43,7 +43,7 @@ public sealed class ClientIdentityStore
     }
 
     /// <summary>
-    /// Menetapkan identitas ke id tertentu (dipakai enrollment).
+    /// Menetapkan identitas ke id tertentu (dipakai saat pendaftaran).
     /// Id harus GUID yang valid.
     /// </summary>
     public void Set(string clientId)

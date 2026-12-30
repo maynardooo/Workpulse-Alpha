@@ -16,7 +16,7 @@ using WorkPulse.Core.Privacy;
 using WorkPulse.Core.Storage;
 
 
-// Verb enrollment (dua mode):
+// Verb enroll (dua mode):
 //   WorkPulseService.exe enroll --server-url <url> --client-id <id> --token <token>
 //   WorkPulseService.exe enroll --server-url <url> --pc-name <nama> --code <6 digit>
 // (dijalankan admin sekali saat instalasi; menulis token DPAPI + mengaktifkan uploader)
@@ -204,12 +204,12 @@ static int RunEnroll(string[] args)
             var hasil = PairingEnrollment.EnrollWithCodeAsync(
                 serverUrl, pcName, code, authDir, appsettingsPath,
                 new DpapiTokenProtector(), http).GetAwaiter().GetResult();
-            Console.WriteLine($"PC {pcName} ter-enroll (client {hasil.ClientId:D}). Restart Service untuk mengaktifkan uploader.");
+            Console.WriteLine($"PC {pcName} terdaftar (client {hasil.ClientId:D}). Restart Service untuk mengaktifkan uploader.");
             return 0;
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Enrollment gagal: {ex.GetType().Name}: {ex.Message}");
+            Console.WriteLine($"Pendaftaran gagal: {ex.GetType().Name}: {ex.Message}");
             return 1;
         }
     }
@@ -234,12 +234,12 @@ static int RunEnroll(string[] args)
         UploaderEnrollment.Enroll(
             new EnrollRequest(serverUrl, clientId, token, authDir, appsettingsPath),
             new DpapiTokenProtector());
-        Console.WriteLine($"Client {clientId} ter-enroll. Restart Service untuk mengaktifkan uploader.");
+        Console.WriteLine($"Client {clientId} terdaftar. Restart Service untuk mengaktifkan uploader.");
         return 0;
     }
     catch (Exception ex)
     {
-        Console.WriteLine($"Enrollment gagal: {ex.GetType().Name}: {ex.Message}");
+        Console.WriteLine($"Pendaftaran gagal: {ex.GetType().Name}: {ex.Message}");
         return 1;
     }
 }

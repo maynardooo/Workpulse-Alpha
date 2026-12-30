@@ -11,7 +11,7 @@ public sealed class UploaderOptions
 
     /// <summary>
     /// Uploader aktif atau tidak. Default false — Service tetap merekam
-    /// lokal tanpa server sampai admin meng-enroll client ini.
+    /// lokal tanpa server sampai admin mendaftarkan client ini.
     /// </summary>
     public bool Enabled { get; set; }
 
@@ -23,7 +23,7 @@ public sealed class UploaderOptions
     public string ServerBaseUrl { get; set; } = string.Empty;
 
     /// <summary>
-    /// Identitas client ini (GUID, dibuat admin saat enrollment).
+    /// Identitas client ini (GUID, dibuat admin saat pendaftaran).
     /// Kosong = belum dikonfigurasi, uploader tidak jalan.
     /// </summary>
     public string ClientId { get; set; } = string.Empty;

@@ -64,14 +64,14 @@ public sealed class UploaderWorker : BackgroundService
 
             if (result.Outcome is UploadCycleOutcome.NotConfigured && !_notConfiguredLogged)
             {
-                _logger.LogWarning("Uploader belum dikonfigurasi ({Detail}). Jalankan enrollment, lalu restart Service.", result.Detail);
+                _logger.LogWarning("Uploader belum dikonfigurasi ({Detail}). Jalankan pendaftaran, lalu restart Service.", result.Detail);
                 _notConfiguredLogged = true;
                 return;
             }
 
             if (result.Outcome is UploadCycleOutcome.AuthProblem)
             {
-                _logger.LogWarning("Uploader: token bermasalah ({Detail}). Perbaiki enrollment.", result.Detail);
+                _logger.LogWarning("Uploader: token bermasalah ({Detail}). Perbaiki pendaftaran.", result.Detail);
             }
 
             try

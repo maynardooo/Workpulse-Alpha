@@ -8,8 +8,8 @@ namespace WorkPulse.Service.Uploader;
 
 /// <summary>
 /// Hosted service discovery: mengumumkan client ini di LAN setiap interval,
-/// supaya server menemukannya tanpa enrollment dulu. Jalan terpisah dari
-/// uploader — client yang belum di-enroll tetap mengumumkan dirinya.
+/// supaya server menemukannya tanpa pendaftaran dulu. Jalan terpisah dari
+/// uploader — client yang belum terdaftar tetap mengumumkan dirinya.
 /// Tidak pernah menjatuhkan Service: semua exception ditangkap per iterasi.
 /// </summary>
 public sealed class DiscoveryWorker : BackgroundService

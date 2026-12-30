@@ -403,7 +403,7 @@ public static class AppBuilder
         app.MapGet("/clients/{client_id}/timeline", (string client_id, string? date) =>
             app.Services.GetRequiredService<ReadEndpoints>().GetTimeline(client_id, date));
 
-        // Admin: akun (Fase 2.3/2.9) + token enrollment (M-O7, Fase 2.4).
+        // Admin: akun (Fase 2.3/2.9) + token pendaftaran (M-O7, Fase 2.4).
         // Semua di balik middleware sesi admin + CSRF (AdminAuthMiddleware).
         app.MapGet("/admin/accounts", () =>
             app.Services.GetRequiredService<AdminEndpoints>().ListAccounts());

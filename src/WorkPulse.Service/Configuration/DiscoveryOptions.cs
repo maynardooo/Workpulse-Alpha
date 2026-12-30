@@ -5,7 +5,7 @@ namespace WorkPulse.Service.Configuration;
 
 /// <summary>
 /// Konfigurasi discovery LAN WorkPulse (v2): client mengumumkan dirinya
-/// lewat UDP broadcast supaya server menemukannya tanpa enrollment dulu.
+/// lewat UDP broadcast supaya server menemukannya tanpa pendaftaran dulu.
 /// </summary>
 public sealed class DiscoveryOptions
 {
