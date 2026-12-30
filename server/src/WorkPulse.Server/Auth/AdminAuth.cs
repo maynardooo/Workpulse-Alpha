@@ -284,16 +284,26 @@ public sealed class AdminAuthService
 /// header X-CSRF-Token yang cocok dengan token sesi (H-D2) — hilang/salah
 /// → 403 JSON. POST /ingest dan POST /live tidak kena CSRF: mereka memakai
 /// auth Bearer, bukan cookie.
+/// Sesi akun DB yang masih FirstLogin=true (Tugas C, seed Admin utama)
+/// HANYA boleh: POST /login, GET /login/first-login, GET /login.html +
+/// aset login (sudah publik), POST /admin/account/change-password,
+/// POST /logout, GET /csrf — sisanya → 403 JSON WP-AUTH-012 sampai kata
+/// sandi default diganti. Sesi legacy (tanpa username) tidak kena aturan
+/// ini; bila AdminAccountService tidak disuntikkan (null), enforcement
+/// ini dilewati supaya tes yang membangun middleware langsung tanpa
+/// service itu tidak rusak.
 /// </summary>
 public sealed class AdminAuthMiddleware
 {
     private readonly RequestDelegate _next;
     private readonly AdminAuthService _auth;
+    private readonly AdminAccountService? _accounts;
 
-    public AdminAuthMiddleware(RequestDelegate next, AdminAuthService auth)
+    public AdminAuthMiddleware(RequestDelegate next, AdminAuthService auth, AdminAccountService? accounts = null)
     {
         _next = next;
         _auth = auth;
+        _accounts = accounts;
     }
 
     public async Task InvokeAsync(HttpContext context)
@@ -338,7 +348,69 @@ public sealed class AdminAuthMiddleware
             return;
         }
 
+        // Tugas C: sesi akun DB yang masih FirstLogin=true wajib ganti kata
+        // sandi default dulu — hanya jalur ganti kata sandi (dan logout /
+        // csrf) yang diizinkan. GET /csrf HARUS diizinkan supaya frontend
+        // bisa mengambil token CSRF untuk memanggil change-password; tanpa
+        // ini admin terkunci (tidak bisa ganti kata sandi).
+        if (_accounts is not null
+            && _auth.TryGetSessionUsername(sessionToken, out var sessionUsername)
+            && !string.IsNullOrEmpty(sessionUsername)
+            && _accounts.GetAccount(sessionUsername) is { FirstLogin: true }
+            && !IsAllowedDuringFirstLogin(path, method))
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            context.Response.ContentType = "application/json";
+            await context.Response.WriteAsync("""{"error":"Wajib ganti kata sandi default terlebih dahulu.","code":"WP-AUTH-012"}""");
+            return;
+        }
+
         await _next(context);
+    }
+
+    /// <summary>Jalur yang tetap diizinkan untuk sesi FirstLogin (Tugas C):
+    /// ganti kata sandi, logout, ambil CSRF, dan jalur login yang memang
+    /// sudah publik (tercantum di sini supaya aturannya eksplisit walau
+    /// IsPublic sudah membebaskannya sebelum sesi diperiksa).</summary>
+    private static bool IsAllowedDuringFirstLogin(string path, string method)
+    {
+        if (path.Equals("/login", StringComparison.OrdinalIgnoreCase)
+            && HttpMethods.IsPost(method))
+        {
+            return true;
+        }
+
+        if (path.Equals("/login/first-login", StringComparison.OrdinalIgnoreCase)
+            && HttpMethods.IsGet(method))
+        {
+            return true;
+        }
+
+        if (path.Equals("/login.html", StringComparison.OrdinalIgnoreCase)
+            && HttpMethods.IsGet(method))
+        {
+            return true;
+        }
+
+        if (path.Equals("/csrf", StringComparison.OrdinalIgnoreCase)
+            && HttpMethods.IsGet(method))
+        {
+            return true;
+        }
+
+        if (path.Equals("/logout", StringComparison.OrdinalIgnoreCase)
+            && HttpMethods.IsPost(method))
+        {
+            return true;
+        }
+
+        if (path.Equals("/admin/account/change-password", StringComparison.OrdinalIgnoreCase)
+            && HttpMethods.IsPost(method))
+        {
+            return true;
+        }
+
+        return false;
     }
 
     private static bool IsApiPath(string path)
@@ -411,6 +483,16 @@ public sealed class AdminAuthMiddleware
 
         if (path.Equals("/login", StringComparison.OrdinalIgnoreCase)
             && (HttpMethods.IsGet(method) || HttpMethods.IsPost(method)))
+        {
+            return true;
+        }
+
+        // GET /login/first-login (Tugas C): publik, tanpa sesi — halaman
+        // login belum login; handler sendiri yang memutuskan apakah
+        // kredensial awal boleh dikembalikan (Admin utama + FirstLogin +
+        // ADMIN_INITIAL_PASSWORD diset).
+        if (path.Equals("/login/first-login", StringComparison.OrdinalIgnoreCase)
+            && HttpMethods.IsGet(method))
         {
             return true;
         }

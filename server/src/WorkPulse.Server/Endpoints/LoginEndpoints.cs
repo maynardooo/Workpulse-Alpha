@@ -24,6 +24,10 @@ public sealed record AdminCookieOptions(bool Secure = false);
 ///   halaman login password-only tetap jalan sesudah ganti kata sandi).
 /// - GET /csrf → token CSRF milik sesi saat ini (butuh cookie sesi valid).
 /// - POST /logout → cabut sesi (cookie tidak lagi berlaku) + hapus cookie.
+/// - GET /login/first-login → publik (Tugas C): kredensial awal hanya bila
+///   Admin utama masih FirstLogin dan ADMIN_INITIAL_PASSWORD diset.
+/// - POST /login akun DB yang FirstLogin=true → respons membawa
+///   requires_password_change: true (enforcement di AdminAuthMiddleware).
 /// Login berhasil/gagal, logout, dan IP terkunci dicatat (audit log, M-S6).
 /// </summary>
 public sealed class LoginEndpoints
@@ -90,6 +94,11 @@ public sealed class LoginEndpoints
         // Pesan gagal dibuat sama di semua cabang supaya tidak bisa
         // dibedakan apakah yang salah username, kata sandi, atau jalur.
         string? sessionUsername;
+        // Tugas C: akun DB yang masih FirstLogin=true wajib ganti kata
+        // sandi default — flag ini dibawa di respons login supaya frontend
+        // tahu; enforcement-nya di AdminAuthMiddleware (WP-AUTH-012).
+        // Sesi legacy tidak mendapat flag ini.
+        var requiresPasswordChange = false;
         if (!string.IsNullOrWhiteSpace(username))
         {
             var normalized = AdminAccountService.NormalizeUsername(username);
@@ -102,6 +111,7 @@ public sealed class LoginEndpoints
             }
 
             sessionUsername = normalized;
+            requiresPasswordChange = account.FirstLogin;
         }
         else
         {
@@ -116,6 +126,7 @@ public sealed class LoginEndpoints
                 }
 
                 sessionUsername = "admin";
+                requiresPasswordChange = admin.FirstLogin;
             }
             else
             {
@@ -147,8 +158,40 @@ public sealed class LoginEndpoints
             // lewat HTTP. Aktifkan hanya bila TLS sudah berjalan.
             Secure = _cookieOptions.Secure,
         };
-        return Results.Json(new { ok = true, csrfToken, username = sessionUsername }, statusCode: 200)
+        return Results.Json(new { ok = true, csrfToken, username = sessionUsername, requires_password_change = requiresPasswordChange }, statusCode: 200)
             .AddCookie(AdminAuthService.CookieName, token, options);
+    }
+
+    /// <summary>
+    /// GET /login/first-login (PUBLIK, tanpa sesi — halaman login belum
+    /// login): kembalikan kredensial awal hanya bila Admin utama ada DAN
+    /// FirstLogin=true DAN env var ADMIN_INITIAL_PASSWORD tidak kosong.
+    /// Selain itu { first_login: false } tanpa kredensial.
+    /// Kembalikan BOTH `password` dan `initial_password` dengan nilai yang
+    /// sama: frontend live (login.html, sudah di-deploy Ziko) membaca
+    /// `data.password`, sedangkan spesifikasi tugas menyebut
+    /// `initial_password` — mengembalikan keduanya memenuhi keduanya.
+    /// Env var dibaca langsung di handler tiap request (bukan disuntik
+    /// lewat opsi): nilainya hanya relevan saat first-login dan tidak
+    /// boleh di-cache di memori server; tes mengatur env var di sekitar
+    /// request. Kata sandi TIDAK PERNAH masuk log di sini.
+    /// </summary>
+    public IResult HandleFirstLogin()
+    {
+        var main = _accounts.GetMainAdmin();
+        var initial = Environment.GetEnvironmentVariable(AdminAccountService.InitialPasswordEnvVar);
+        if (main is null || !main.FirstLogin || string.IsNullOrWhiteSpace(initial))
+        {
+            return Results.Ok(new { first_login = false });
+        }
+
+        return Results.Ok(new
+        {
+            first_login = true,
+            username = main.Username,
+            password = initial,
+            initial_password = initial,
+        });
     }
 
     /// <summary>
