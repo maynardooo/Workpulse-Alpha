@@ -18,16 +18,18 @@ if(tzSel){
   const zones=["Asia/Jakarta","Asia/Makassar","Asia/Jayapura","Asia/Pontianak","UTC"];
   tzSel.innerHTML='<option value="">Otomatis (deteksi lokal)</option>'+zones.map(z=>`<option value="${z}">${z}</option>`).join("");
   const show=d=>{
-    const zona=d.timezone||d.time_zone||d.zone||d.active_timezone||"";
+    const zona=d.zone_id||d.timezone||d.time_zone||d.zone||d.active_timezone||"";
     const jam=d.server_time||d.serverTime||d.now||d.current_time;
-    $("tzActive").textContent=zona?("Zona aktif: "+zona):"Zona aktif: otomatis";
+    const overridden=d.is_overridden===true;
+    $("tzActive").textContent=overridden&&zona?("Zona aktif: "+zona):"Zona aktif: otomatis";
     $("tzClock").textContent=jam?("Jam server: "+fmtWaktu(new Date(jam))):"";
-    if(zona&&zones.includes(zona))tzSel.value=zona;
+    if(overridden&&zona&&zones.includes(zona))tzSel.value=zona;
+    else if(!overridden)tzSel.value="";
   };
   getJSON("/admin/timezone").then(show).catch(()=>{$("tzMsg").textContent="Pengaturan zona waktu belum tersedia di server.";});
   $("tzSave").addEventListener("click",async()=>{
     $("tzMsg").textContent="Menyimpan…";
-    try{const d=await postJSON("/admin/timezone",{timezone:tzSel.value||null});show(d);$("tzMsg").textContent="Tersimpan.";}
+    try{const d=await postJSON("/admin/timezone",{zone_id:tzSel.value||null});show(d);$("tzMsg").textContent="Tersimpan.";}
     catch(e){$("tzMsg").textContent="Gagal menyimpan: "+e.message;}
   });
 }
