@@ -57,6 +57,12 @@ body.page-settings td.num .akun-row-actions .btn-link+.btn-link{margin-left:0}
 .akun-last-note{margin-top:12px;padding:12px 14px;border-radius:12px;border:1px solid rgba(242,193,78,.35);background:rgba(242,193,78,.08);color:var(--ink-2);font-size:13px;line-height:1.5}
 .akun-last-note b{color:var(--idle)}
 .akun-last-note[hidden]{display:none}
+/* Daftar akun harus selalu terlihat: aturan umum styles.css
+   (.panel .panel-scroll{min-height:0}, lebih akhir) menimpa
+   .panel-settings--scroll .panel-scroll{min-height:96px} sehingga
+   tabel akun menyusut ke 0px dan akun yang baru ditambah tidak
+   terlihat. Aturan ini lebih spesifik dan hanya halaman ini. */
+body.page-settings .panel-settings--scroll .panel-scroll{flex:none;min-height:96px;max-height:220px}
 </style>
 <style id="pairing-panel-ziko">
 /* Panel token enrollment — dari prototipe Ziko
