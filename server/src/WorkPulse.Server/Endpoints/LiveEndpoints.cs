@@ -242,7 +242,7 @@ public sealed class LiveEndpoints
             return Results.Json(new { error }, statusCode: 400);
         }
 
-        // S-3/WP-AUTH-010: client_id di route harus terdaftar (ter-enroll).
+        // S-3/WP-AUTH-010: client_id di route harus terdaftar.
         // Tanpa ini siapa pun (admin yang salah ketik sekalipun) bisa
         // membuat baris live_config untuk client yang tidak ada.
         if (!_tokenStore.IsKnownClient(clientId))

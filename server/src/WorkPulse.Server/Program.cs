@@ -242,7 +242,7 @@ public static class AppBuilder
     /// OnPrepareResponse hanya menjangkau file statis, sementara yang
     /// sensitif juga mencakup respons JSON API (/clients, /rules, ...),
     /// redirect 302 ke /login, dan 401 dari middleware auth. Middleware
-    /// di posisi ini menempelkan header sebelum next() sehingga bertahan
+    /// di posisi ini menambahkan header sebelum next() sehingga bertahan
     /// di respons apa pun yang dihasilkan di hilir (file statis maupun
     /// endpoint tidak pernah menimpa Cache-Control).
     ///

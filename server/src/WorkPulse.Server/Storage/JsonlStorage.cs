@@ -253,7 +253,7 @@ public sealed class JsonlStorage : IDisposable
             var start = TryParseStart(raw);
             if (start is null)
             {
-                // Konservatif: baris tak terparse dipertahankan.
+                // Konservatif: baris gagal diparsing dipertahankan.
                 kept.Add(raw);
                 linesKeptUnparseable++;
                 continue;
