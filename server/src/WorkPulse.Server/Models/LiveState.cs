@@ -20,4 +20,13 @@ public sealed record LiveState
     /// Null bila client lama tidak mengirimkannya.
     /// </summary>
     public string? AgentVersion { get; init; }
+
+    /// <summary>
+    /// Selisih jam terakhir yang dilaporkan client di POST /live
+    /// (field clock_*). Null bila client belum pernah melaporkannya
+    /// (atau field-nya tidak valid — diabaikan, bukan error).
+    /// Persistensi di SQLite, bukan di sini (lihat
+    /// <see cref="ClockOffset"/>).
+    /// </summary>
+    public ClockOffset? ClockOffset { get; init; }
 }

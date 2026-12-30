@@ -479,5 +479,10 @@ public static class AppBuilder
 
         app.MapPost("/admin/timezone", async (HttpRequest request) =>
             await app.Services.GetRequiredService<TimeEndpoints>().SetTimezoneAsync(request));
+
+        // Ambang selisih jam (TimeSync): POST ubah threshold (admin + CSRF
+        // via middleware, seperti endpoint /admin/... lain).
+        app.MapPost("/admin/clock-threshold", async (HttpRequest request) =>
+            await app.Services.GetRequiredService<TimeEndpoints>().SetClockThresholdAsync(request));
     }
 }

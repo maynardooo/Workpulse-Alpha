@@ -89,6 +89,7 @@ public sealed class ReadEndpoints
             .ToDictionary(r => r.ClientId, r => r.LastSeen, StringComparer.Ordinal);
         var displayNames = _sqliteStorage.GetDisplayNames();
         var agentVersions = _sqliteStorage.GetAgentVersions();
+        var clockOffsets = _sqliteStorage.GetClockOffsets();
         var result = clients.Select(c =>
         {
             var uploadLastSeen = Parse(c.LastSeen);
@@ -99,6 +100,9 @@ public sealed class ReadEndpoints
                 discLastSeen,
                 _tokenStore.IsKnownClient(c.ClientId));
             var version = agentVersions.TryGetValue(c.ClientId, out var v) ? v : ((string Version, string UpdatedAt)?)null;
+            // Offset jam terakhir (null bila client belum pernah melapor
+            // field clock_*): badge selisih jam di Daftar PC.
+            var clock = clockOffsets.TryGetValue(c.ClientId, out var co) ? co : null;
             // last_seen = sinyal terbaru di antara live/upload/discovery
             // (sama seperti /clients/agents), supaya "Terakhir terlihat" di
             // halaman Detail benar untuk PC yang sedang live.
@@ -119,6 +123,12 @@ public sealed class ReadEndpoints
                 status_reason = health.StatusReason,
                 agent_version = version?.Version,
                 agent_version_updated_at = version?.UpdatedAt,
+                clock_offset_seconds = clock?.OffsetSeconds,
+                clock_last_client_time = clock?.ClientTime.ToString("O"),
+                clock_server_time = clock?.ServerTime.ToString("O"),
+                clock_threshold_seconds = clock?.ThresholdSeconds,
+                clock_exceeds_threshold = clock?.ExceedsThreshold,
+                clock_sync_status = clock?.SyncStatus,
             };
         }).ToList();
         return Results.Ok(result);

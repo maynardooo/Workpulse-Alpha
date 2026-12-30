@@ -109,6 +109,22 @@ public sealed class SqliteStorage : IDisposable
                 updated_at TEXT NOT NULL
             );
 
+            -- Selisih jam per client vs jam server (UTC), dilaporkan lewat
+            -- POST /live (field clock_* opsional). CREATE TABLE IF NOT
+            -- EXISTS aman untuk DB yang sudah ada. TIDAK pernah dibersihkan
+            -- oleh RebuildFromJsonl, seperti client_agent_versions: offset
+            -- terakhir bertahan lewat restart server/container.
+            CREATE TABLE IF NOT EXISTS client_clock_offsets (
+                client_id TEXT PRIMARY KEY,
+                offset_seconds REAL NOT NULL,
+                client_time TEXT NOT NULL,
+                server_time TEXT NOT NULL,
+                threshold_seconds INTEGER NOT NULL,
+                exceeds_threshold INTEGER NOT NULL,
+                sync_status TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
             -- Nama tampilan (alias) client, diatur admin dari dashboard
             -- (POST /clients/{id}/rename). TIDAK pernah dibersihkan oleh
             -- RebuildFromJsonl — alias bertahan lewat restart container,
@@ -730,6 +746,90 @@ public sealed class SqliteStorage : IDisposable
         }
         return result;
     }
+
+    // ================= Selisih jam per client =================
+    // Dilaporkan client lewat POST /live (field clock_* opsional).
+    // Disimpan di SQLite (bukan hanya memori) supaya offset terakhir tetap
+    // tampil setelah restart server. Tabel TIDAK pernah dibersihkan
+    // RebuildFromJsonl. Pola sama seperti client_agent_versions.
+
+    /// <summary>Simpan/ubah offset jam terakhir client (upsert).</summary>
+    public void SetClockOffset(ClockOffset offset)
+    {
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"
+                INSERT INTO client_clock_offsets (client_id, offset_seconds, client_time, server_time, threshold_seconds, exceeds_threshold, sync_status, updated_at)
+                VALUES (@client_id, @offset_seconds, @client_time, @server_time, @threshold_seconds, @exceeds_threshold, @sync_status, @updated_at)
+                ON CONFLICT(client_id) DO UPDATE SET
+                    offset_seconds = @offset_seconds,
+                    client_time = @client_time,
+                    server_time = @server_time,
+                    threshold_seconds = @threshold_seconds,
+                    exceeds_threshold = @exceeds_threshold,
+                    sync_status = @sync_status,
+                    updated_at = @updated_at";
+            cmd.Parameters.AddWithValue("@client_id", offset.ClientId);
+            cmd.Parameters.AddWithValue("@offset_seconds", offset.OffsetSeconds);
+            cmd.Parameters.AddWithValue("@client_time", offset.ClientTime.ToString("O"));
+            cmd.Parameters.AddWithValue("@server_time", offset.ServerTime.ToString("O"));
+            cmd.Parameters.AddWithValue("@threshold_seconds", offset.ThresholdSeconds);
+            cmd.Parameters.AddWithValue("@exceeds_threshold", offset.ExceedsThreshold ? 1 : 0);
+            cmd.Parameters.AddWithValue("@sync_status", offset.SyncStatus);
+            cmd.Parameters.AddWithValue("@updated_at", offset.UpdatedAt.ToString("O"));
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>Offset jam tersimpan satu client; null bila belum pernah ada.</summary>
+    public ClockOffset? GetClockOffset(string clientId)
+    {
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT offset_seconds, client_time, server_time, threshold_seconds, exceeds_threshold, sync_status, updated_at FROM client_clock_offsets WHERE client_id = @client_id";
+            cmd.Parameters.AddWithValue("@client_id", clientId);
+            using var reader = cmd.ExecuteReader();
+            if (!reader.Read())
+            {
+                return null;
+            }
+
+            return ReadClockOffset(clientId, reader);
+        }
+    }
+
+    /// <summary>Semua offset jam tersimpan (client_id -> ClockOffset), satu query.</summary>
+    public Dictionary<string, ClockOffset> GetClockOffsets()
+    {
+        var result = new Dictionary<string, ClockOffset>(StringComparer.Ordinal);
+        lock (_gate)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = "SELECT client_id, offset_seconds, client_time, server_time, threshold_seconds, exceeds_threshold, sync_status, updated_at FROM client_clock_offsets";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                var clientId = reader.GetString(0);
+                result[clientId] = ReadClockOffset(clientId, reader, offset: 1);
+            }
+        }
+        return result;
+    }
+
+    private static ClockOffset ReadClockOffset(string clientId, SqliteDataReader reader, int offset = 0) =>
+        new()
+        {
+            ClientId = clientId,
+            OffsetSeconds = reader.GetDouble(offset),
+            ClientTime = DateTimeOffset.Parse(reader.GetString(offset + 1)),
+            ServerTime = DateTimeOffset.Parse(reader.GetString(offset + 2)),
+            ThresholdSeconds = reader.GetInt32(offset + 3),
+            ExceedsThreshold = reader.GetInt32(offset + 4) != 0,
+            SyncStatus = reader.GetString(offset + 5),
+            UpdatedAt = DateTimeOffset.Parse(reader.GetString(offset + 6)),
+        };
 
     // ================= Nama tampilan client (alias) =================
     // SEMUA metode di sini mengunci _gate seperti metode lain di kelas ini.

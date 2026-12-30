@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.AspNetCore.Http.Json;
 using WorkPulse.Server.Endpoints;
 using WorkPulse.Server.Services;
+using WorkPulse.Server.Storage;
 using Xunit;
 
 namespace WorkPulse.Server.Tests;
@@ -34,7 +35,10 @@ public class TimeEndpointsTests : IClassFixture<TestFixture>
     private static TimeEndpoints CreateEndpoints(string settingsPath)
     {
         var serverTime = new ServerTime(settingsPath);
-        return new TimeEndpoints(serverTime, NullLogger<TimeEndpoints>.Instance);
+        var dbDir = Path.Combine(Path.GetTempPath(), $"workpulse-time-test-db-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dbDir);
+        var storage = new SqliteStorage(Path.Combine(dbDir, "workpulse.db"));
+        return new TimeEndpoints(serverTime, storage, NullLogger<TimeEndpoints>.Instance);
     }
 
     private static async Task<(int StatusCode, string Body)> ExecuteAsync(IResult result)
